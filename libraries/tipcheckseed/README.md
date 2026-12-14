@@ -33,3 +33,8 @@ python -m pytest libraries/tipcheckseed
 The tests build from `tests/fixtures/`, a two-company slice of the real study files (NAZARA and
 PVRINOX, which between them carry a rename, a re-issued ISIN, the share-count correction and a
 release both study files answer). They need no network and no large data.
+
+## Note on coverage
+
+1,004 companies were accepted on 14 Dec 2026 ("accept 1,004 now"). 8 companies appear only in the
+not-yet-recovered dividend/NSE corporate-action list; they arrive with the first live data pull.
