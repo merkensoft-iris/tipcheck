@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import SEED_DIR
+from storetest import SEED_DIR
 from tipcheckstore import connect, read
 from tipcheckstore.loadseed import load_seed
 

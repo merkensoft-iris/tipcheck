@@ -2,21 +2,11 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
-for package in ("tipcheckstore", "tipcheckseed"):
-    sys.path.insert(0, str(ROOT / "libraries" / package / "src"))
-
-FIXTURES = Path(__file__).resolve().parent / "fixtures"
-STAGED = FIXTURES / "staged"
-RECOVERED = FIXTURES / "recovered"
-
-from tipcheckseed.build import Builder  # noqa: E402
-from tipcheckseed.inputs import Inputs  # noqa: E402
+from seedtest import RECOVERED, STAGED
+from tipcheckseed.build import Builder
+from tipcheckseed.inputs import Inputs
 
 
 @pytest.fixture(scope="session")

@@ -10,7 +10,7 @@ import collections
 
 import pytest
 
-from conftest import RECOVERED, STAGED
+from seedtest import RECOVERED, STAGED
 from tipcheckseed.build import Builder
 from tipcheckseed.inputs import Inputs
 from tipcheckstore import connect, pack as packmod, read

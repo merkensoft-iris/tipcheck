@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import AT, add_filing, add_series, add_source
+from storetest import AT, add_filing, add_series, add_source
 from tipcheckstore import read
 from tipcheckstore.save import Answer, Correction, Measure, RunSpec, save_run
 

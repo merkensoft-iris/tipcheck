@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from conftest import AT, add_source
+from storetest import AT, add_source
 from tipcheckstore import read
 from tipcheckstore.save import Answer, Measure, RunSpec, save_run
 
