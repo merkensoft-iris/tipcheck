@@ -15,7 +15,7 @@ study produced it; a missing one names every missing one at once rather than fai
 |---|---|
 | `inputs.py` | Where each study file is, and how to read it |
 | `identity.py` | The company register: symbols and ISINs merged only where a file shows them together, with dated aliases |
-| `normalise.py` | The four spellings of a quarter, the three of a time, lakh against rupees, and `0.3398` against `33.98` |
+| `normalise.py` | The four spellings of a quarter, the two of a time, lakh against rupees, and `0.3398` against `33.98` |
 | `factors.py` | The split and bonus factors carried over from `results-reaction-18-v4/scripts/factors.py:15` |
 | `correct.py` | `share_count_from_shp/1`: the import correction, and what it holds back instead |
 | `measures.py` | Every number an answer can report, with its label, unit and card |
