@@ -42,7 +42,6 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                         help="the store file, under the app's user-data directory")
     parser.add_argument("--seed", required=True, type=Path,
                         help="the seed pack to build the store from when the file is not there")
-    parser.add_argument("--port", type=int, default=0, help="port to bind (0: the OS picks one)")
     parser.add_argument("--watch-stdin", action="store_true",
                         help="exit when stdin closes (the app that started this one is gone)")
     return parser.parse_args(argv)
@@ -62,9 +61,9 @@ def main(argv: list[str] | None = None) -> int:
         f", frozen={getattr(sys, 'frozen', False)}")
     store = StoreState(db=args.db.resolve(), seed=args.seed.resolve())
     try:
-        server = Sidecar((HOST, args.port), token, store, log=log)
+        server = Sidecar((HOST, 0), token, store, log=log)
     except OSError as exc:
-        log(f"could not bind {HOST}:{args.port}: {exc}")
+        log(f"could not bind {HOST}:0: {exc}")
         return 1
     port = server.server_address[1]
     print(json.dumps({"event": "ready", "port": port}), flush=True)

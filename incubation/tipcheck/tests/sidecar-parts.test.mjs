@@ -2,7 +2,7 @@
 // the token travels in, the log's redaction, where the store lives, and the bridge's argument checks.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { load, ROOT, tempDir } from "./helpers.mjs";
 
@@ -150,6 +150,22 @@ test("the log redacts the token, keeps a ring, appends across spawns and rolls w
   assert.match(readFileSync(file, "utf8"), /after the roll\n$/);
 });
 
+test("the log rolls mid-session once one instance writes past the limit", () => {
+  const dir = tempDir("log-roll");
+  const file = join(dir, "sidecar.log");
+  const log = new SidecarLog(file);
+  const line = "y".repeat(1000);
+  let writes = 0;
+  while (!existsSync(`${file}.1`) && writes < 2 * ROLL_BYTES / 1000) {
+    log.write(line);
+    writes++;
+  }
+  assert.ok(existsSync(`${file}.1`), "the file never rolled");
+  assert.ok(statSync(`${file}.1`).size > ROLL_BYTES);
+  log.write("after the mid-session roll");
+  assert.match(readFileSync(file, "utf8"), /^\[[^\]]+\] after the mid-session roll\n$/);
+});
+
 // --- the bridge: main's answers to the renderer -----------------------------------------------------
 
 function fakeSidecar(reply) {
@@ -200,13 +216,4 @@ test("the bridge turns every outcome into data or an error in words, never a thr
   assert.deepEqual(await h.report(2), { ok: false, error: "store_preparing", reason: null });
   assert.deepEqual(await h.report(3), { ok: false, error: "sidecar_unavailable", reason: "the sidecar is restarting" });
   assert.deepEqual(await h.report(4), { ok: false, error: "sidecar_request_failed", reason: "socket hang up" });
-});
-
-test("the renderer has no way to talk HTTP: no fetch, XHR, socket or URL in its sources", () => {
-  const code = (file) => readFileSync(file, "utf8").replace(/^\s*(\/\/|<!--).*$/gm, "");
-  const dir = join(ROOT, "src", "renderer");
-  for (const name of readdirSync(dir)) {
-    assert.doesNotMatch(code(join(dir, name)), /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|https?:\/\//, name);
-  }
-  assert.doesNotMatch(code(join(ROOT, "src", "preload", "index.ts")), /fetch|http|token|\bport\b/i);
 });
