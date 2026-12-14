@@ -227,6 +227,8 @@ CREATE TABLE result_superseded (
   code TEXT, text TEXT, status TEXT NOT NULL, reason TEXT,
   measures      TEXT NOT NULL,       -- JSON {name: [value, text, status, reason]} as it was
   inputs        TEXT NOT NULL,       -- JSON [[kind, ref], ...] as it was
+  corrections   TEXT NOT NULL,       -- JSON [{name, action, as_imported, corrected, rule, why,
+                                     --   evidence, source_ref}, ...]: its import_correction rows
   computed_at   TEXT NOT NULL,
   replaced_at   TEXT NOT NULL
 );

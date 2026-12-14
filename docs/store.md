@@ -94,6 +94,10 @@ check runs. Per subject:
      basis;
    - **a corporate-action adjustment** — the subject now reads a price series that supersedes the
      one it used (a full re-pull after a split or bonus).
+
+   The kept row carries the answer as it stood: its measures, its inputs and its
+   `import_correction` rows (the study's value, the corrected one, the rule, the reason and the
+   evidence), so a corrected study answer keeps the record of what was corrected and why.
 6. **Each run that writes something is one `check_run` row** with its counts (added / overwritten /
    kept). A run that found nothing new writes **no row**; it moves `last_checked_at` on the latest
    one, so a card can say "checked 25 Jan, nothing new".
@@ -104,7 +108,8 @@ check runs. Per subject:
    overwritten under rule 4 shows the event but not the old placeholder.
 8. **Imported study answers** are `result` rows written by `study_import` runs, version
    `study:<study-id>`. The first `recomputed` or app run of the same check is a version change, so
-   the study's answer moves into the trail and stays as the regression target.
+   the study's answer moves into the trail, with its import corrections, and stays as the
+   regression target.
 9. **A saved check** records which answers it showed, with their version and digest, so opening it
    later can say what changed since.
 10. **A new check version** makes every company's answers for that check stale; they are recomputed
@@ -189,7 +194,9 @@ valuation is wrong by exactly that ratio — NAZARA's July-September 2025 releas
 
 Every outcome — corrected, held back or checked and unchanged — is one `import_correction` row with
 the study's value, the corrected one, the rule, the reason in words and the evidence (the filing
-and the actions used). Nothing is silently changed, and nothing is silently left wrong.
+and the actions used). Nothing is silently changed, and nothing is silently left wrong. When a
+later run supersedes the corrected answer, its corrections move into the `result_superseded` row
+with it (rule 5 above), so the record outlives the answer it was made for.
 
 ## What the seed holds, and what it cannot
 

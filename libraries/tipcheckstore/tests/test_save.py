@@ -10,7 +10,7 @@ import pytest
 
 from conftest import AT, add_filing, add_series, add_source
 from tipcheckstore import read
-from tipcheckstore.save import Answer, Measure, RunSpec, save_run
+from tipcheckstore.save import Answer, Correction, Measure, RunSpec, save_run
 
 STUDY = "study:results-reaction-18-v4-forward"
 LATER = "2027-01-24T09:00:00+05:30"
@@ -147,6 +147,38 @@ def test_the_run_log_counts_what_it_did_and_history_reads_it_back(store, source)
     assert [h["run"]["version"] for h in history] == ["1.0.0", STUDY]
     assert history[0]["kept"][0]["why"] == "check_version"
     assert history[0]["kept"][0]["measures"] == {"fwd21_x_nb": [None, None, "too_recent", None]}
+
+
+def test_a_superseded_corrected_answer_keeps_what_was_corrected_and_why(store, source):
+    """NAZARA's P/E, corrected at import, keeps its correction when a recompute supersedes it."""
+    correction = Correction(
+        name="fwd21_x_nb", action="corrected", as_imported=29.0, corrected=134.4,
+        rule="share_count_from_shp/1", why="79.9M implied shares against 370.5M filed",
+        source_ref="results-reaction-18-v4/events.csv:812", evidence='{"shp_filing": 7}',
+    )
+    imported = Answer(
+        company_id=1, check_id="vs_market", subject="release/2025-09-30/C",
+        measures=[Measure("fwd21_x_nb", value=134.4)], inputs=[("source", source)],
+        corrections=[correction],
+    )
+    save_run(store, run_spec(), [imported])
+    recomputed = save_run(
+        store, run_spec(version="1.0.0", origin="recomputed", started_at=LATER),
+        [answer([("source", source)], value=131.0, subject="release/2025-09-30/C")],
+    )
+    assert recomputed.kept == 1
+
+    kept = read.history(store, 1, "vs_market")[0]["kept"][0]
+    assert kept["version"] == STUDY
+    assert kept["corrections"] == [
+        {
+            "name": "fwd21_x_nb", "action": "corrected", "as_imported": 29.0, "corrected": 134.4,
+            "rule": "share_count_from_shp/1", "why": "79.9M implied shares against 370.5M filed",
+            "evidence": '{"shp_filing": 7}', "source_ref": "results-reaction-18-v4/events.csv:812",
+        }
+    ]
+    current = store.execute("SELECT result_id FROM result").fetchone()["result_id"]
+    assert read.corrections(store, current) == []
 
 
 def test_an_answer_that_claims_an_input_the_store_has_not_got_is_refused(store):

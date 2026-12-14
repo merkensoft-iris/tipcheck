@@ -98,7 +98,12 @@ def history(conn: sqlite3.Connection, company_id: int, check_id: str) -> list[di
             (run["run_id"],),
         ).fetchall()
         kept = [
-            dict(row, measures=json.loads(row["measures"]), inputs=json.loads(row["inputs"]))
+            dict(
+                row,
+                measures=json.loads(row["measures"]),
+                inputs=json.loads(row["inputs"]),
+                corrections=json.loads(row["corrections"]),
+            )
             for row in conn.execute(
                 "SELECT s.*, r.subject, r.subject_date, r.code AS current_code,"
                 "       r.status AS current_status"

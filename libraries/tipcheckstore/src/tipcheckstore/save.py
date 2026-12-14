@@ -355,7 +355,7 @@ def _insert_run(
 
 
 def _keep_prior(conn: sqlite3.Connection, plan: _Plan, replaced_by_run: int) -> None:
-    """Rule 5: copy the answer as it stood, with its measures and lineage, into the trail."""
+    """Rule 5: copy the answer as it stood, measures, lineage and corrections, into the trail."""
     existing = plan.existing
     assert existing is not None
     measures = {
@@ -372,10 +372,18 @@ def _keep_prior(conn: sqlite3.Connection, plan: _Plan, replaced_by_run: int) -> 
             (existing["result_id"],),
         )
     ]
+    corrections = [
+        dict(row)
+        for row in conn.execute(
+            "SELECT name, action, as_imported, corrected, rule, why, evidence, source_ref"
+            "  FROM import_correction WHERE result_id = ? ORDER BY name, correction_id",
+            (existing["result_id"],),
+        )
+    ]
     conn.execute(
         "INSERT INTO result_superseded (result_id, why, cause_ref, run_id, replaced_by_run,"
-        " version, inputs_digest, code, text, status, reason, measures, inputs, computed_at,"
-        " replaced_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        " version, inputs_digest, code, text, status, reason, measures, inputs, corrections,"
+        " computed_at, replaced_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             existing["result_id"],
             plan.why,
@@ -390,6 +398,7 @@ def _keep_prior(conn: sqlite3.Connection, plan: _Plan, replaced_by_run: int) -> 
             existing["reason"],
             json.dumps(measures, sort_keys=True, separators=(",", ":")),
             json.dumps(inputs, separators=(",", ":")),
+            json.dumps(corrections, sort_keys=True, separators=(",", ":")),
             existing["computed_at"],
             conn.execute("SELECT started_at FROM check_run WHERE run_id = ?", (replaced_by_run,))
             .fetchone()["started_at"],
