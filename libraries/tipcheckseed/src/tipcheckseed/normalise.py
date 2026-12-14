@@ -1,8 +1,7 @@
 """Settling the spellings, once, at the load.
 
 A quarter is spelled four ways across the studies (`2609`, `Sep-2026 C`, `30-SEP-2026`,
-`SEP-2026`), a time three (`2026-10-26 23:46` with no zone, `21-OCT-2026 17:03:47`, `15 May`
-with no year), money two (profit in Rs lakh beside market value in rupees, in the same record),
+`SEP-2026`), a time two (`2026-10-26 23:46` with no zone, `21-OCT-2026 17:03:47`), money two (profit in Rs lakh beside market value in rupees, in the same record),
 and a percentage two (`33.98` and `0.3398`). The store holds one of each: ISO dates, ISO 8601
 times with `+05:30`, rupees, and percent as percent.
 """
