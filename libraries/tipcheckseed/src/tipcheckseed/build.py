@@ -310,12 +310,22 @@ class Builder:
                 quarter_context=row.get("qc"),
                 facts={"profit": (nz.lakh_to_rupees(row.get("pat")), "INR")},
             )
-        for row in self.inputs.rows("financials"):
+        financials = self.inputs.rows("financials")
+        # A file listed for two periods belongs to the later one, whichever row comes first.
+        latest: dict[str, tuple[str, str, str]] = {}
+        for row in financials:
             period_end = nz.dmy_to_iso(row["period_end"])
             basis = nz.basis_of(row["cons"])
             locator = _results_locator(row["file"] or None, row["symbol"], period_end, basis)
-            owner = self._period_of.get(locator)
-            if owner is not None and owner != (row["symbol"], period_end, basis):
+            key = (row["symbol"], period_end, basis)
+            if locator not in latest or period_end > latest[locator][1]:
+                latest[locator] = key
+        for row in financials:
+            period_end = nz.dmy_to_iso(row["period_end"])
+            basis = nz.basis_of(row["cons"])
+            locator = _results_locator(row["file"] or None, row["symbol"], period_end, basis)
+            owner = latest[locator]
+            if owner != (row["symbol"], period_end, basis):
                 held_back.append({
                     "symbol": row["symbol"], "period_end": period_end, "basis": basis,
                     "file": row["file"], "loaded_against": owner[1],

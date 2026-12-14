@@ -104,15 +104,3 @@ def test_an_unknown_basis_is_an_error():
 )
 def test_the_taxonomy_family_is_read_off_the_file_name(file_name, family):
     assert nz.xbrl_format(file_name) == family
-
-
-def test_a_yearless_date_is_resolved_from_its_own_window():
-    assert nz.year_for_daymonth("15 May", "2026-05-04", "2026-11-09") == "2026-05-15"
-
-
-def test_a_yearless_date_two_years_could_claim_stays_unresolved():
-    assert nz.year_for_daymonth("15 May", "2025-01-01", "2026-11-09") is None
-
-
-def test_a_yearless_date_outside_the_window_stays_unresolved():
-    assert nz.year_for_daymonth("15 January", "2026-05-04", "2026-11-09") is None

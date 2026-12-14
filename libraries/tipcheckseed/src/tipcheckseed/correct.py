@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+from . import normalise as nz
 from .factors import RULE, Action, factor_between
 
 TOLERANCE = 0.01
@@ -66,7 +67,9 @@ class ShareCounts:
     def add(self, symbol: str, as_of: str | None, broadcast: str | None, total_shares: float | None) -> None:
         if not symbol or not as_of or not total_shares:
             return
-        self._filings.setdefault(symbol, []).append((as_of, broadcast or "", float(total_shares)))
+        # Ties on `as_of` go to the later broadcast, compared as a time, not as the study's text.
+        filed_at = nz.ist_timestamp(broadcast) or ""
+        self._filings.setdefault(symbol, []).append((as_of, filed_at, float(total_shares)))
 
     def at(self, symbol: str, on_date: str) -> ShareCount | None:
         """The count knowable on `on_date`: the latest filing as of that date, moved by any action."""
@@ -97,17 +100,19 @@ def correct_eps_implied(
 ) -> Corrected:
     """Apply `share_count_from_shp/1` to one release the study valued on an EPS-implied count."""
     corrections: list[dict[str, object]] = []
-    if price_date is None or not study_shares:
+    if not study_shares:
         return Corrected(dict(values), (), corrections)
-    count = counts.at(symbol, price_date)
+    count = counts.at(symbol, price_date) if price_date is not None else None
     if count is None:
         held = tuple(n for n in SCALES_WITH_SHARES + HELD_BACK_WHEN_CORRECTED if values.get(n) is not None)
+        why = (
+            "no price date, so the EPS-implied share count could not be checked"
+            if price_date is None
+            else "no shareholding filing as of the price date, so the EPS-implied share count "
+                 "could not be checked"
+        )
         for name in held:
-            corrections.append(
-                _row(name, "held_back", values.get(name), None, source_ref,
-                     "no shareholding filing as of the price date, so the EPS-implied share count "
-                     "could not be checked", None)
-            )
+            corrections.append(_row(name, "held_back", values.get(name), None, source_ref, why, None))
         return Corrected(dict(values), held, corrections)
 
     ratio = count.shares / study_shares

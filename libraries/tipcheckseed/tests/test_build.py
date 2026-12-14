@@ -143,3 +143,36 @@ def test_the_pack_loads_and_the_cards_read_back(tmp_path, fixture_pack):
     card = read.card_shareholding(conn, cid)
     assert round(card["pledged_pct_of_promoter"], 1) == 87.7
     assert load_seed(conn, out).added == 0
+
+
+def _build_with_extra_financials_row(tmp_path, *, extra_first):
+    """The fixture tree with a PVRINOX file the 15's own rows do not carry, listed for two periods."""
+    import shutil
+
+    staged, recovered = tmp_path / "staged", tmp_path / "recovered"
+    shutil.copytree(STAGED, staged)
+    shutil.copytree(RECOVERED, recovered)
+    path = next(recovered.rglob("breakout-550/financials.csv"))
+    header, *body = path.read_text().splitlines()
+    template = next(r for r in body if r.startswith("PVRINOX,"))
+    fields = template.split(",")
+    columns = header.split(",")
+    fields[columns.index("file")] = "xbrl/PVRINOX/TWO_PERIODS.xml"
+    fields[columns.index("period_end")] = "30-JUN-2013"
+    earlier = ",".join(fields)
+    fields[columns.index("period_end")] = "30-JUN-2014"
+    later = ",".join(fields)
+    body = ([earlier, later] if extra_first else [later, earlier]) + body
+    path.write_text("\n".join([header, *body]) + "\n")
+    builder = Builder(Inputs(staged, recovered))
+    builder.run()
+    return builder._notes["results_filings_held_back"]
+
+
+@pytest.mark.parametrize("extra_first", [False, True])
+def test_a_file_listed_for_two_periods_loads_against_the_later_whatever_the_row_order(
+    tmp_path, extra_first
+):
+    held = _build_with_extra_financials_row(tmp_path, extra_first=extra_first)
+    ours = [h for h in held if h["file"] == "xbrl/PVRINOX/TWO_PERIODS.xml"]
+    assert [(h["period_end"], h["loaded_against"]) for h in ours] == [("2013-06-30", "2014-06-30")]

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import calendar
 import re
-from datetime import date
 
 IST = "+05:30"
 LAKH = 100_000.0
@@ -151,28 +150,3 @@ def xbrl_format(file_path: str | None) -> str | None:
         if name.startswith(prefix):
             return family
     return None
-
-
-def year_for_daymonth(text: str, window_start: str, window_end: str) -> str | None:
-    """`15 May` with no year, resolved from the window its own list covers.
-
-    The breakout lists spell a date without its year. The year is the one that puts the date
-    inside the list's own window; if two years would, or none does, the date stays unresolved
-    rather than being guessed.
-    """
-    match = re.fullmatch(r"(\d{1,2})\s+([A-Za-z]{3,})", text.strip())
-    if match is None:
-        return None
-    day, month_name = int(match.group(1)), match.group(2).upper()[:3]
-    month = _MONTHS.get(month_name)
-    if month is None:
-        return None
-    candidates = []
-    for year in range(int(window_start[:4]), int(window_end[:4]) + 1):
-        try:
-            candidate = date(year, month, day).isoformat()
-        except ValueError:
-            continue
-        if window_start <= candidate <= window_end:
-            candidates.append(candidate)
-    return candidates[0] if len(candidates) == 1 else None

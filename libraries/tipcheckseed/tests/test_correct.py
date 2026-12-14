@@ -86,3 +86,20 @@ def test_a_valuation_with_no_price_is_held_back_with_its_reason():
     assert set(out.held_back) == {"pe", "pb", "market_value"}, "a number that is not there is not held back"
     assert all(c["action"] == "held_back" for c in out.corrections)
     assert all(c["why"] == "no close on file" for c in out.corrections)
+
+
+def test_a_tie_on_the_as_of_date_goes_to_the_later_broadcast_across_months():
+    shares = ShareCounts()
+    shares.add("X", "2025-01-31", "28-OCT-2025 10:00:00", 100.0)
+    shares.add("X", "2025-01-31", "03-NOV-2025 10:00:00", 200.0)
+    assert shares.at("X", "2025-12-01").shares == 200.0
+
+
+def test_an_eps_implied_row_with_no_price_date_is_held_back_with_a_record(counts):
+    out = correct_eps_implied(
+        "NAZARA", None, 1_000.0, {"pe": 10.0, "shares": 1_000.0}, counts, "ref"
+    )
+    assert "pe" in out.held_back
+    row = by_name(out.corrections)["pe"]
+    assert row["action"] == "held_back"
+    assert "price date" in row["why"]
