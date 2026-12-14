@@ -1,0 +1,7 @@
+node_modules/
+out/
+dist/
+# scripts/build-sidecar.sh output: the frozen or embedded sidecar electron-builder ships
+build/sidecar/
+# TIPCHECK_USER_DATA for a development run: the store lives here, never commit it
+.dev-data/
