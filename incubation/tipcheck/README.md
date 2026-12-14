@@ -107,10 +107,11 @@ embeddable zip on Windows. Build on the platform you are packaging for.
   sequence for a sidecar that obeys `/shutdown`, one that only obeys SIGTERM and one that needs
   SIGKILL.
 - `sidecar-parts.test.mjs` — the ready-line parse, the launch-mode order, the token's environment,
-  the log's redaction, the paths, the bridge's argument checks, and that nothing in the renderer or
-  the preload can make a request.
-- `screen.test.mjs` — the screen in jsdom, its bridge answered by main's handlers through the real
-  manager and the real Python sidecar on a fresh user-data directory: the first run builds the store
+  the log's redaction and its roll (at start and mid-session), the paths, and the bridge's argument
+  checks.
+- `screen.test.mjs` — the screen in jsdom, with the page's own `fetch` made to throw, its bridge
+  answered by main's handlers through the real manager and the real Python sidecar on a fresh
+  user-data directory: the first run builds the store
   from the seed, then a company is picked, its eight cards read against the Phase 1 figures, a
   card's History opened, a held-back value and a missing card checked, and the sidecar stopped.
 
