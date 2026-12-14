@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Build the TipCheck seed pack. Run `bin/tipcheck-seed --help` for what it needs."""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+for package in ("tipcheckstore", "tipcheckseed"):
+    sys.path.insert(0, str(ROOT / "libraries" / package / "src"))
+
+from tipcheckseed.__main__ import main
+
+if __name__ == "__main__":
+    sys.exit(main())

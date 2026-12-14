@@ -1,0 +1,273 @@
+{
+  "built_by": "tipcheckseed",
+  "evidence_pack": "dec-2026",
+  "generator_sha256": "fbe21cfdd701a98beb3e69b81c5987be42b05be1c24e74fbacc0a0c624f75b69",
+  "imported_at": "2026-12-14T00:00:00+05:30",
+  "inputs": [
+    {
+      "bytes": 657459,
+      "name": "rows4_15",
+      "path": "results-reaction-18-v4-forward/inputs/rows4_15.json",
+      "sha256": "3cac0cdf39aef9260942cc039c8755acb9bd46abdb27c202ca9768888930d86c",
+      "study_id": "results-reaction-18-v4-forward",
+      "tier": "staged",
+      "what": "387 releases of 15 companies, with the reaction, quality, balance-sheet and valuation work"
+    },
+    {
+      "bytes": 132196,
+      "name": "cases",
+      "path": "results-reaction-18-v4-forward/data/cases.json",
+      "sha256": "bfb0dedabf41a1ff8573b0756ccb72240a57952dcebb3c80f382e8a477262006",
+      "study_id": "results-reaction-18-v4-forward",
+      "tier": "staged",
+      "what": "forward windows: 75 releases of the 15, and 18 results-led breakouts"
+    },
+    {
+      "bytes": 968262,
+      "name": "b907_shp",
+      "path": "results-reaction-18-v5/data/b907_shp.json",
+      "sha256": "619084dfb374b8f466553c01ff326e83bb3c9bb4909f170d7eeb2078ca419184",
+      "study_id": "breakout-scan",
+      "tier": "staged",
+      "what": "the 907 breakouts' outcome groups and the shareholding state at each"
+    },
+    {
+      "bytes": 12987392,
+      "files": 515,
+      "name": "shp_dir",
+      "path": "results-reaction-18-v5/data/shp",
+      "sha256": "3d19555130cd022d00e6eeb865bc9a6948c3e328a7e3b2b9b240271b89361d59",
+      "study_id": "results-reaction-18-v5",
+      "tier": "staged",
+      "what": "515 companies' shareholding filings, 15,318 in all"
+    },
+    {
+      "bytes": 3887424,
+      "name": "financials",
+      "path": "mnt/ubtwo-data/research-shared/nse-filings/breakout-550/financials.csv",
+      "sha256": "3d0363b9e4d9bc3c3e226b54c9e7fc331cc0a673bf7a7d074a0a787d5c06df76",
+      "study_id": "breakout-550-harvest",
+      "tier": "recovered",
+      "what": "every results filing of 514 companies, 2018-2026, with EPS, revenue and profit"
+    },
+    {
+      "bytes": 3252078,
+      "name": "manifest",
+      "path": "mnt/ubtwo-data/research-shared/nse-filings/breakout-550/manifest.csv",
+      "sha256": "a3344348006972fd6ef428856f92b4889b74b931a5d22adbc4c9f6a0394b7009",
+      "study_id": "breakout-550-harvest",
+      "tier": "recovered",
+      "what": "the harvest's file list: the NSE archive URL each XBRL file can be re-fetched from"
+    },
+    {
+      "bytes": 3094880,
+      "name": "shareholding_csv",
+      "path": "mnt/ubtwo-data/research-shared/nse-filings/breakout-550/shareholding.csv",
+      "sha256": "df91fe2c9a634b7376da5627f2d13f6f2643225b8444fb18f29924d2ae10889f",
+      "study_id": "breakout-550-harvest",
+      "tier": "recovered",
+      "what": "the shareholding listing, cross-checked against the per-company files"
+    },
+    {
+      "bytes": 111875,
+      "name": "breakouts",
+      "path": "home/drylogics/secondmate/data/breakout-scan/breakouts.csv",
+      "sha256": "b297aa4600d1938f2349d14afc8773412236195d1e98cb7aaabd1e97ef0033d5",
+      "study_id": "breakout-scan",
+      "tier": "recovered",
+      "what": "the 907 breakouts' range, depth, volume ratio and gains"
+    },
+    {
+      "bytes": 2597873,
+      "name": "breakouts_long",
+      "path": "home/drylogics/secondmate/data/breakout-long-history/breakouts_long.csv",
+      "sha256": "8123d979669c495c68c819a36d70deb057ac40b669975be2045126197ccf8f76",
+      "study_id": "breakout-long-history",
+      "tier": "recovered",
+      "what": "10,750 breakouts 2014-2025, held or not, against the Nifty"
+    },
+    {
+      "bytes": 74289,
+      "name": "investigation",
+      "path": "home/drylogics/secondmate/data/breakout-investigation-62/summary.csv",
+      "sha256": "d577122d0f52319cf47e3c76997070073f370499becdab91236a08b8d5e3165e",
+      "study_id": "breakout-investigation-62",
+      "tier": "recovered",
+      "what": "125 investigated breakouts: the persona gates' verdicts and the paper records"
+    },
+    {
+      "bytes": 3645816,
+      "name": "events",
+      "path": "home/drylogics/secondmate/data/weighted-selection-breakout/events.csv",
+      "sha256": "698d7a16e1a231dea4bfb007eaaed19315a92d71315a2b1439a94364037bf763",
+      "study_id": "weighted-selection-breakout",
+      "tier": "recovered",
+      "what": "every priced release of the 550: the label, the signs, the valuation and the windows"
+    },
+    {
+      "bytes": 3645816,
+      "name": "events_trailing_stop",
+      "path": "home/drylogics/secondmate/data/breakout-trailing-stop/inputs/events.csv",
+      "sha256": "698d7a16e1a231dea4bfb007eaaed19315a92d71315a2b1439a94364037bf763",
+      "study_id": "breakout-trailing-stop",
+      "tier": "recovered",
+      "what": "a copy of events.csv, checked and recorded as a duplicate"
+    },
+    {
+      "bytes": 3276359,
+      "name": "events_v5_weighted",
+      "path": "home/drylogics/secondmate/data/results-reaction-18-v5/weighted/events.csv",
+      "sha256": "e923c9cfbc9e942c379f36367a9d4a47a424154b3695c58030fc6c2fb5cc8cff",
+      "study_id": "results-reaction-18-v5",
+      "tier": "recovered",
+      "what": "a column subset of events.csv, checked and recorded as a duplicate"
+    },
+    {
+      "bytes": 3042444,
+      "name": "events_weighted_model",
+      "path": "home/drylogics/secondmate/data/weighted-selection-model/events.csv",
+      "sha256": "94991f01aa117f8c501aff8853c2e88dc269358cfe3db3257e226099151b0b56",
+      "study_id": "weighted-selection-model",
+      "tier": "recovered",
+      "what": "a column subset of events.csv, checked and recorded as a duplicate"
+    }
+  ],
+  "notes": {
+    "breakouts_csv_rows_matching_an_outcome": 907,
+    "corporate_actions_skipped_no_company": [],
+    "events_csv_copies": {
+      "events_trailing_stop": {
+        "columns": 133,
+        "rows": 3662,
+        "rows_differing_on_a_shared_column": 0,
+        "sha256": "698d7a16e1a231dea4bfb007eaaed19315a92d71315a2b1439a94364037bf763",
+        "shared_columns": 133,
+        "verdict": "duplicate"
+      },
+      "events_v5_weighted": {
+        "columns": 103,
+        "rows": 3662,
+        "rows_differing_on_a_shared_column": 0,
+        "sha256": "e923c9cfbc9e942c379f36367a9d4a47a424154b3695c58030fc6c2fb5cc8cff",
+        "shared_columns": 103,
+        "verdict": "duplicate"
+      },
+      "events_weighted_model": {
+        "columns": 96,
+        "rows": 3662,
+        "rows_differing_on_a_shared_column": 0,
+        "sha256": "94991f01aa117f8c501aff8853c2e88dc269358cfe3db3257e226099151b0b56",
+        "shared_columns": 94,
+        "verdict": "duplicate"
+      }
+    },
+    "events_rows_shared_with_the_15": 106,
+    "long_history_subjects_colliding_with_the_907": 0,
+    "results_filings_held_back": [
+      {
+        "basis": "C",
+        "file": "xbrl/BALKRISIND/INDAS_44347_102708_17052019072848_WEB_2.xml",
+        "loaded_against": "2019-03-31",
+        "period_end": "2018-03-31",
+        "symbol": "BALKRISIND"
+      },
+      {
+        "basis": "C",
+        "file": "xbrl/DLF/INDAS_48363_135428_07092019121635_WEB.xml",
+        "loaded_against": "2019-06-30",
+        "period_end": "2019-03-31",
+        "symbol": "DLF"
+      },
+      {
+        "basis": "C",
+        "file": "xbrl/FINCABLES/INDAS_48119_132881_14082019074744_WEB.xml",
+        "loaded_against": "2019-06-30",
+        "period_end": "2018-06-30",
+        "symbol": "FINCABLES"
+      },
+      {
+        "basis": "C",
+        "file": "xbrl/GPPL/INDAS_48918_157825_25102019110421_WEB_2.xml",
+        "loaded_against": "2019-09-30",
+        "period_end": "2018-09-30",
+        "symbol": "GPPL"
+      },
+      {
+        "basis": "C",
+        "file": "xbrl/JINDALSAW/INDAS_49099_159025_31102019064859_WEB_2.xml",
+        "loaded_against": "2019-09-30",
+        "period_end": "2018-09-30",
+        "symbol": "JINDALSAW"
+      },
+      {
+        "basis": "C",
+        "file": "xbrl/JKPAPER/INDAS_48873_157535_24102019035749_WEB_2.xml",
+        "loaded_against": "2018-09-30",
+        "period_end": "2019-09-30",
+        "symbol": "JKPAPER"
+      },
+      {
+        "basis": "C",
+        "file": "xbrl/JMFINANCIL/INDAS_44031_101421_10052019091925_WEB_2.xml",
+        "loaded_against": "2018-03-31",
+        "period_end": "2019-03-31",
+        "symbol": "JMFINANCIL"
+      },
+      {
+        "basis": "C",
+        "file": "xbrl/JSL/INDAS_44480_103233_21052019033529_WEB_2.xml",
+        "loaded_against": "2019-03-31",
+        "period_end": "2018-03-31",
+        "symbol": "JSL"
+      },
+      {
+        "basis": "C",
+        "file": "xbrl/SHRIPISTON/INDAS_44022_101385_10052019070825_WEB_2.xml",
+        "loaded_against": "2019-03-31",
+        "period_end": "2018-03-31",
+        "symbol": "SHRIPISTON"
+      },
+      {
+        "basis": "C",
+        "file": "xbrl/SUNTV/INDAS_44676_103918_23052019061159_WEB_2.xml",
+        "loaded_against": "2018-03-31",
+        "period_end": "2019-03-31",
+        "symbol": "SUNTV"
+      },
+      {
+        "basis": "C",
+        "file": "xbrl/TEXRAIL/INDAS_48849_157391_24102019124225_WEB_2.xml",
+        "loaded_against": "2019-09-30",
+        "period_end": "2018-09-30",
+        "symbol": "TEXRAIL"
+      },
+      {
+        "basis": "S",
+        "file": "xbrl/ZFCVINDIA/INDAS_48106_132838_14082019073711_WEB.xml",
+        "loaded_against": "2019-06-30",
+        "period_end": "2019-03-31",
+        "symbol": "ZFCVINDIA"
+      }
+    ],
+    "rows4_15_subjects": 387
+  },
+  "seed_version": "2026-12-v1",
+  "tables": {
+    "check_def": 15,
+    "company": 1004,
+    "company_alias": 2163,
+    "corporate_action": 6,
+    "evidence": 35,
+    "filing": 29447,
+    "filing_fact": 40780,
+    "import_correction": 12152,
+    "measure": 462169,
+    "measure_def": 194,
+    "news_item": 4,
+    "result": 30364,
+    "result_input": 49796,
+    "seed_run": 4094,
+    "shareholding": 15318,
+    "source": 29989
+  }
+}

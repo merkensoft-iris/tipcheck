@@ -1,0 +1,81 @@
+name: ci
+
+# Every check this repository runs. Both libraries are standard-library Python 3.12, so the suite
+# needs nothing but an interpreter and pytest, and it runs with no network: the seed builder reads
+# files given on the command line and the store is one SQLite file.
+#
+# `ci-required` is the one aggregate check a ruleset should require: it always runs and fails if
+# any job finished failure or cancelled.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A pull request's superseded run is cancelled; a push to main is left to finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: tests
+    # A draft pull request runs nothing; marking it ready for review runs the full check.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pytest
+        run: python -m pip install --disable-pip-version-check "pytest>=8.0"
+      - name: tipcheckstore
+        run: python -m pytest libraries/tipcheckstore -q
+      - name: tipcheckseed
+        run: python -m pytest libraries/tipcheckseed -q
+
+  seed-pack:
+    name: seed-pack
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The committed pack says what it contains or it is not loaded. This is the same check the
+      # loader makes at first start, run here so a pack can never be committed half-updated.
+      - name: The committed seed pack matches its own SHA256SUMS
+        run: |
+          cd seed/2026-12-v1
+          sha256sum --check --strict SHA256SUMS
+
+  ci-required:
+    name: ci-required
+    if: always()
+    needs: [tests, seed-pack]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed, or was skipped because the pull request is a draft
+        run: |
+          for result in "${{ needs.tests.result }}" "${{ needs['seed-pack'].result }}"; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "a job finished $result"; exit 1 ;;
+            esac
+          done
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ github.event.pull_request.draft }}" = "true" ]; then
+            echo "this pull request is a draft: mark it ready for review to run the checks"
+            exit 1
+          fi
+          echo ok

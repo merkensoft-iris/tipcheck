@@ -1,0 +1,31 @@
+# Credentials — never committed. TipCheck keeps the Upstox token in the OS keychain
+# (Electron's safeStorage), never in the repository, the database or the data folder.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+**/secrets/
+**/*credentials*.json
+.upstox_token
+
+# macOS
+.DS_Store
+._*
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# `pip install -e .` / `python -m build` output for a library package under libraries/
+libraries/*/build/
+libraries/*/src/*.egg-info/
+
+# `/data/` is RUNTIME-OWNED AND WHOLLY IGNORED — the TipCheck data folder of
+# docs/store.md ("Where the data lives"): `tipcheck.sqlite`, `raw/` (every Upstox and
+# NSE answer as served), `exports/` and the unpacked `seed/` copy. Anchored at the repo
+# root so a `data/` directory inside a library tree keeps its own rules. Nothing the
+# running app writes is ever tracked; the committed seed pack lives in `/seed/` instead.
+/data/

@@ -1,2 +1,47 @@
-# tipcheck
+# TipCheck
+
 TipCheck: check a stock tip against the company's own filings and its price record before you invest.
+
+Your broker says a company is a good investment. TipCheck pulls that company's own quarterly
+filings, its shareholding filings and its price record, runs the checks the fleet's studies
+already validated, and reports what they say — so the tip is checked against the record rather
+than taken on trust.
+
+## What is here now
+
+The **results store** and its **seed**: the database every later slice reads and writes, and the
+one-time load of what the studies have already found. There is no screen, no sign-in and no
+network call in this slice; see `docs/store.md` for the store's rules and
+[Layout](#layout) for where everything lives.
+
+| Library | What it is |
+|---|---|
+| `libraries/tipcheckstore/` | The store: the schema and its migrations, the save routine and run log (the only writer of answers), the card read queries, and the first-start seed loader |
+| `libraries/tipcheckseed/` | The one-time seed builder: reads the studies' own output files from a path given on the command line, never fetches, and writes the committed `seed/<version>/` pack |
+
+## Layout
+
+| Directory | What lives there |
+|---|---|
+| `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/` |
+| `bin/` | Command-line entry points |
+| `seed/<version>/` | The committed seed pack: one CSV per table, `MANIFEST.json` and `SHA256SUMS` |
+| `docs/` | The rules later slices build on |
+| `data/` | **Gitignored.** The runtime data folder: `tipcheck.sqlite`, `raw/`, `exports/` |
+
+## Running it
+
+Everything is Python 3.12, standard library only.
+
+```sh
+# Load the committed seed into a fresh database
+bin/tipcheck-load-seed --db data/tipcheck.sqlite --seed seed/2026-12-v1
+
+# Rebuild the seed pack from the studies' own files (needs those files; never fetches)
+bin/tipcheck-seed --staged <staged-dir> --recovered <recovered-dir> --out seed/2026-12-v1
+```
+
+```sh
+# Tests (no network)
+python -m pytest libraries/tipcheckstore libraries/tipcheckseed
+```

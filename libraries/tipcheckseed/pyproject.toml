@@ -1,0 +1,20 @@
+[project]
+name = "tipcheckseed"
+version = "0.1.0"
+description = "The one-time seed builder: reads the fleet's study files from a path given on the command line, never fetches, and writes the committed seed pack the store loads"
+requires-python = ">=3.12"
+dependencies = ["tipcheckstore"]    # for the pack format; standard library otherwise
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../tipcheckstore/src"]
