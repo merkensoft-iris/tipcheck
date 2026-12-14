@@ -257,10 +257,19 @@ def _plan(conn: sqlite3.Connection, run: RunSpec, answer: Answer) -> _Plan:
         return _Plan(answer, digest, None, "add")
     if existing["version"] == run.version and existing["inputs_digest"] == digest:
         return _Plan(answer, digest, existing, "skip")
+    if run.origin == "study_import" and _written_by(conn, existing) != "study_import":
+        return _Plan(answer, digest, existing, "skip")
     why, cause = _why_kept(conn, run, answer, existing)
     if why is None:
         return _Plan(answer, digest, existing, "overwrite")
     return _Plan(answer, digest, existing, "keep", why, cause)
+
+
+def _written_by(conn: sqlite3.Connection, existing: sqlite3.Row) -> str:
+    """The origin of the run that last wrote an answer: an import never replaces a recompute's."""
+    return conn.execute(
+        "SELECT origin FROM check_run WHERE run_id = ?", (existing["run_id"],)
+    ).fetchone()["origin"]
 
 
 def _why_kept(

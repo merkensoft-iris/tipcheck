@@ -110,6 +110,8 @@ check runs. Per subject:
    `study:<study-id>`. The first `recomputed` or app run of the same check is a version change, so
    the study's answer moves into the trail, with its import corrections, and stays as the
    regression target.
+   The reverse never happens: a `study_import` run (a seed loaded again, or a newer one) skips a
+   subject whose current answer a `recomputed` or app run wrote.
 9. **A saved check** records which answers it showed, with their version and digest, so opening it
    later can say what changed since.
 10. **A new check version** makes every company's answers for that check stale; they are recomputed

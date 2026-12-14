@@ -181,6 +181,20 @@ def test_a_superseded_corrected_answer_keeps_what_was_corrected_and_why(store, s
     assert read.corrections(store, current) == []
 
 
+def test_a_seed_loaded_again_never_replaces_an_answer_the_app_has_since_written(store, source):
+    save_run(store, run_spec(), [answer([("source", source)], value=1.0)])
+    save_run(
+        store, run_spec(version="1.0.0", origin="app", started_at=LATER),
+        [answer([("source", source)], value=2.0)],
+    )
+    reloaded = save_run(store, run_spec(started_at=LATER_STILL), [answer([("source", source)])])
+    assert (reloaded.skipped, reloaded.kept, reloaded.run_id) == (1, 0, None)
+    current = store.execute("SELECT version FROM result").fetchone()["version"]
+    assert current == "1.0.0"
+    assert store.execute("SELECT value FROM measure").fetchone()[0] == 2.0
+    assert store.execute("SELECT count(*) FROM result_superseded").fetchone()[0] == 1
+
+
 def test_an_answer_that_claims_an_input_the_store_has_not_got_is_refused(store):
     with pytest.raises(ValueError):
         save_run(store, run_spec(), [answer([("source", 9999)])])
