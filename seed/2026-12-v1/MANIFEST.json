@@ -1,7 +1,7 @@
 {
   "built_by": "tipcheckseed",
   "evidence_pack": "dec-2026",
-  "generator_sha256": "fbe21cfdd701a98beb3e69b81c5987be42b05be1c24e74fbacc0a0c624f75b69",
+  "generator_sha256": "93d87958dcd415c2f558476c7aedc9abe3f40c1135c71e477b79bd437cc43259",
   "imported_at": "2026-12-14T00:00:00+05:30",
   "inputs": [
     {
@@ -202,15 +202,15 @@
       {
         "basis": "C",
         "file": "xbrl/JKPAPER/INDAS_48873_157535_24102019035749_WEB_2.xml",
-        "loaded_against": "2018-09-30",
-        "period_end": "2019-09-30",
+        "loaded_against": "2019-09-30",
+        "period_end": "2018-09-30",
         "symbol": "JKPAPER"
       },
       {
         "basis": "C",
         "file": "xbrl/JMFINANCIL/INDAS_44031_101421_10052019091925_WEB_2.xml",
-        "loaded_against": "2018-03-31",
-        "period_end": "2019-03-31",
+        "loaded_against": "2019-03-31",
+        "period_end": "2018-03-31",
         "symbol": "JMFINANCIL"
       },
       {
@@ -230,8 +230,8 @@
       {
         "basis": "C",
         "file": "xbrl/SUNTV/INDAS_44676_103918_23052019061159_WEB_2.xml",
-        "loaded_against": "2018-03-31",
-        "period_end": "2019-03-31",
+        "loaded_against": "2019-03-31",
+        "period_end": "2018-03-31",
         "symbol": "SUNTV"
       },
       {

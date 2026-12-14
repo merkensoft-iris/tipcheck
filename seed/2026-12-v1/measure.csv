@@ -402619,11 +402619,11 @@ result_key,name,value,text,status,reason
 5309,signs_list,,tax rate higher,ok,
 5309,size,,medium 25-100%,ok,
 5309,tax_change,9.1441,,ok,
-531,market_value,12097712211.199999,,ok,
-531,pb,1.807676488918043,,ok,
+531,market_value,12708235083.519999,,ok,
+531,pb,1.8989026499452364,,ok,
 531,price,177.92,,ok,
 531,price_date,,2026-05-11,ok,
-531,shares,67995235.0,,ok,
+531,shares,71426681.0,,ok,
 531,shares_source,,EPS-implied,ok,
 5310,ev_ebitda,,,held_back,"events.csv carries this valuation but not the close it was struck on, so the share count behind it cannot be checked against the shareholding filing at import. The recompute prices these releases again under the same rule."
 5310,market_value,,,held_back,"events.csv carries this valuation but not the close it was struck on, so the share count behind it cannot be checked against the shareholding filing at import. The recompute prices these releases again under the same rule."

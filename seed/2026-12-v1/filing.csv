@@ -2258,7 +2258,7 @@ filing_key,company_key,kind,period_end,period_months,basis,xbrl_format,revision,
 12028,SUNTV,results,2018-06-30,,C,,original,2019-08-09T18:09:30+05:30,,12565
 12029,SUNTV,results,2019-06-30,,C,,original,2019-08-09T18:09:29+05:30,,12566
 1203,APLLTD,results,2023-09-30,3,C,indas,original,2023-11-07T20:19:40+05:30,2023-11-07,1731
-12030,SUNTV,results,2018-03-31,,C,indas,original,2019-05-23T18:12:01+05:30,,12567
+12030,SUNTV,results,2019-03-31,,C,indas,original,2019-05-23T18:12:00+05:30,,12568
 12031,SUNTV,results,2018-12-31,3,S,indas,original,2019-02-13T14:30:55+05:30,,12569
 12032,SUNTV,results,2018-09-30,3,S,indas,original,2018-11-22T11:30:45+05:30,,12570
 12033,SUPREMEIND,results,2025-09-30,3,C,indas,original,2025-10-27T18:41:39+05:30,2025-10-27,12571
@@ -26031,7 +26031,7 @@ filing_key,company_key,kind,period_end,period_months,basis,xbrl_format,revision,
 6922,JKPAPER,results,2020-06-30,3,C,indas,original,2020-07-30T14:21:19+05:30,,7455
 6923,JKPAPER,results,2020-03-31,3,C,indas,original,2020-05-15T12:36:18+05:30,,7456
 6924,JKPAPER,results,2019-12-31,3,C,indas,original,2020-01-28T15:15:02+05:30,,7457
-6925,JKPAPER,results,2018-09-30,3,C,indas,original,2019-10-24T15:57:50+05:30,,7458
+6925,JKPAPER,results,2019-09-30,3,C,indas,original,2019-10-24T15:57:49+05:30,,7459
 6926,JKPAPER,results,2019-06-30,,C,,original,2019-07-24T13:15:57+05:30,,7460
 6927,JKPAPER,results,2018-06-30,,C,,original,2019-07-24T13:15:57+05:30,,7461
 6928,JKPAPER,results,2019-03-31,3,S,indas,original,2019-06-26T12:40:00+05:30,,7462
@@ -26070,7 +26070,7 @@ filing_key,company_key,kind,period_end,period_months,basis,xbrl_format,revision,
 6958,JMFINANCIL,results,2019-09-30,,C,,original,2019-11-04T13:36:25+05:30,,7492
 6959,JMFINANCIL,results,2019-06-30,,C,,original,2019-09-09T20:05:33+05:30,,7493
 696,ADANIENT,results,2025-06-30,3,C,indas,original,2025-07-31T18:33:26+05:30,2025-07-31,1224
-6960,JMFINANCIL,results,2018-03-31,,C,indas,original,2019-05-10T21:19:28+05:30,,7494
+6960,JMFINANCIL,results,2019-03-31,,C,indas,original,2019-05-10T21:19:27+05:30,,7495
 6961,JMFINANCIL,results,2018-12-31,3,C,indas,original,2019-01-24T18:04:49+05:30,,7496
 6962,JMFINANCIL,results,2018-09-30,3,C,indas,original,2018-10-29T19:30:52+05:30,,7497
 6963,JMFINANCIL,results,2018-06-30,,C,,original,2018-08-03T17:05:36+05:30,,7498
