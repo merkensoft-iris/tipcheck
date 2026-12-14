@@ -1,0 +1,213 @@
+"""The sidecar's HTTP contract: loopback only, a per-launch token, and the store's read queries.
+
+Every request but `GET /health` must carry `X-Sidecar-Token`, compared with `hmac.compare_digest`;
+without it the answer is 401 and nothing is read. There are no CORS headers, so a web page that
+guesses the port can neither pass the check nor read an answer.
+
+    GET  /health                                  open: alive, and where the store is
+    POST /shutdown                                stop serving and exit
+    GET  /companies?q=<text>                      "pick a company": symbol, ISIN or name prefix
+    GET  /companies/<id>                          one company and its dated aliases
+    GET  /companies/<id>/report                   the eight cards, in order, with their latest runs
+    GET  /companies/<id>/cards/<card>             one card
+    GET  /companies/<id>/latest-runs              every check's latest run
+    GET  /companies/<id>/history/<check>          a check's run log, newest first
+
+Answers are JSON. A store that is still being built from the seed answers 503 `store_preparing`;
+one that failed answers 503 `store_failed` with the reason in words.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hmac
+import json
+import re
+import sqlite3
+import sys
+import threading
+import time
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Callable
+from urllib.parse import parse_qs, urlsplit
+
+from tipcheckstore import read
+
+from .store import FAILED, READY, StoreState, open_read
+
+TOKEN_HEADER = "X-Sidecar-Token"
+SEARCH_LIMIT = 50
+MAX_QUERY = 64
+
+_COMPANY = re.compile(r"^/companies/(\d{1,9})(/.*)?$")
+_CHECK_ID = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+
+
+class HttpError(Exception):
+    def __init__(self, status: HTTPStatus, error: str, reason: str | None = None) -> None:
+        super().__init__(error)
+        self.status = status
+        self.error = error
+        self.reason = reason
+
+
+def jsonable(value: Any) -> Any:
+    """Rows, tallies and nested dicts as plain JSON values."""
+    if isinstance(value, sqlite3.Row):
+        return {key: jsonable(value[key]) for key in value.keys()}
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return jsonable(dataclasses.asdict(value))
+    if isinstance(value, dict):
+        return {str(key): jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [jsonable(item) for item in value]
+    return value
+
+
+class Sidecar(ThreadingHTTPServer):
+    """The server, with the token and the store state the handler reads."""
+
+    daemon_threads = True
+
+    def __init__(self, address: tuple[str, int], token: str, store: StoreState, log=None) -> None:
+        super().__init__(address, Handler)
+        self.token = token
+        self.store = store
+        self.log = log or (lambda line: print(line, file=sys.stderr, flush=True))
+
+    def stop_soon(self) -> None:
+        """Stop serving from outside the request thread, so the reply still goes out."""
+        threading.Thread(target=self.shutdown, daemon=True).start()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: Sidecar
+    protocol_version = "HTTP/1.1"
+    server_version = "tipcheck-sidecar"
+    sys_version = ""
+
+    def do_GET(self) -> None:  # noqa: N802 - the stdlib's spelling
+        self._handle("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._handle("POST")
+
+    def do_PUT(self) -> None:  # noqa: N802
+        self._handle("PUT")
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        self._handle("DELETE")
+
+    def _handle(self, method: str) -> None:
+        started = time.monotonic()
+        split = urlsplit(self.path)
+        status = HTTPStatus.INTERNAL_SERVER_ERROR
+        after: Callable[[], None] | None = None
+        try:
+            if split.path != "/health" and not self._authorised():
+                raise HttpError(HTTPStatus.UNAUTHORIZED, "unauthorized")
+            status, body, after = self._route(method, split.path, parse_qs(split.query))
+        except HttpError as err:
+            status = err.status
+            body = {"error": err.error, "reason": err.reason}
+        except Exception as exc:  # noqa: BLE001 - a bug answers 500 in words, never a hang
+            status = HTTPStatus.INTERNAL_SERVER_ERROR
+            body = {"error": "internal", "reason": f"{type(exc).__name__}: {exc}"}
+        self._send(status, body)
+        ms = (time.monotonic() - started) * 1000
+        self.server.log(f"{method} {split.path} {int(status)} {ms:.0f}ms")
+        if after is not None:
+            after()
+
+    def _authorised(self) -> bool:
+        provided = self.headers.get(TOKEN_HEADER, "")
+        return hmac.compare_digest(provided.encode(), self.server.token.encode())
+
+    def _route(self, method: str, path: str, query: dict[str, list[str]]):
+        if path == "/health":
+            _only(method, "GET")
+            return HTTPStatus.OK, {"status": "ok", "store": self.server.store.as_dict()}, None
+        if path == "/shutdown":
+            _only(method, "POST")
+            return HTTPStatus.OK, {"status": "shutting_down"}, self.server.stop_soon
+        _only(method, "GET")
+        if path == "/companies":
+            text = (query.get("q") or [""])[0].strip()
+            if not text:
+                raise HttpError(HTTPStatus.BAD_REQUEST, "bad_request", "q is required")
+            if len(text) > MAX_QUERY:
+                raise HttpError(HTTPStatus.BAD_REQUEST, "bad_request", "q is too long")
+            return HTTPStatus.OK, self._read(lambda conn: _search(conn, text)), None
+        match = _COMPANY.match(path)
+        if match:
+            company_id, rest = int(match.group(1)), match.group(2) or ""
+            return HTTPStatus.OK, self._read(lambda conn: _company_route(conn, company_id, rest)), None
+        raise HttpError(HTTPStatus.NOT_FOUND, "not_found")
+
+    def _read(self, fn: Callable[[sqlite3.Connection], Any]) -> Any:
+        store = self.server.store
+        state = store.as_dict()
+        if state["state"] == FAILED:
+            raise HttpError(HTTPStatus.SERVICE_UNAVAILABLE, "store_failed", state["reason"])
+        if state["state"] != READY:
+            raise HttpError(HTTPStatus.SERVICE_UNAVAILABLE, "store_preparing")
+        conn = open_read(store.db)
+        try:
+            return jsonable(fn(conn))
+        finally:
+            conn.close()
+
+    def _send(self, status: HTTPStatus, body: Any) -> None:
+        data = json.dumps(body, allow_nan=False, separators=(",", ":")).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - stdlib signature
+        # The default line carries the request line only, but `_handle` writes a shorter one of its
+        # own; this keeps the stdlib's from doubling it.
+        return
+
+
+def _only(method: str, allowed: str) -> None:
+    if method != allowed:
+        raise HttpError(HTTPStatus.METHOD_NOT_ALLOWED, "method_not_allowed")
+
+
+def _search(conn: sqlite3.Connection, text: str) -> dict:
+    rows = read.find_company(conn, text)
+    return {"query": text, "companies": rows[:SEARCH_LIMIT], "more": len(rows) > SEARCH_LIMIT}
+
+
+def _company_route(conn: sqlite3.Connection, company_id: int, rest: str) -> Any:
+    company = conn.execute("SELECT * FROM company WHERE company_id = ?", (company_id,)).fetchone()
+    if company is None:
+        raise HttpError(HTTPStatus.NOT_FOUND, "no_such_company")
+    if rest in ("", "/"):
+        return {"company": company, "aliases": read.company_aliases(conn, company_id)}
+    if rest == "/report":
+        return {
+            "company": company,
+            "aliases": read.company_aliases(conn, company_id),
+            "cards": list(read.CARDS),
+            "report": read.report(conn, company_id),
+            "latest_runs": read.latest_runs(conn, company_id),
+        }
+    if rest == "/latest-runs":
+        return {"latest_runs": read.latest_runs(conn, company_id)}
+    parts = rest.strip("/").split("/")
+    if len(parts) == 2 and parts[0] == "cards":
+        card = parts[1]
+        if card not in read.CARDS:
+            raise HttpError(HTTPStatus.NOT_FOUND, "no_such_card")
+        return {"card": card, "data": getattr(read, f"card_{card}")(conn, company_id)}
+    if len(parts) == 2 and parts[0] == "history":
+        check = parts[1]
+        if not _CHECK_ID.match(check):
+            raise HttpError(HTTPStatus.BAD_REQUEST, "bad_request", "not a check id")
+        return {"check_id": check, "runs": read.history(conn, company_id, check)}
+    raise HttpError(HTTPStatus.NOT_FOUND, "not_found")

@@ -10,20 +10,26 @@ than taken on trust.
 ## What is here now
 
 The **results store** and its **seed**: the database every later slice reads and writes, and the
-one-time load of what the studies have already found. There is no screen, no sign-in and no
-network call in this slice; see `docs/store.md` for the store's rules and
-[Layout](#layout) for where everything lives.
+one-time load of what the studies have already found. And the **desktop app's shell**: an Electron
+app whose main process runs the store's read queries in a Python sidecar, with one screen — pick a
+company, read its latest stored report and each card's history. There is no sign-in, no check run
+and no network call yet; see `docs/store.md` for the store's rules and [Layout](#layout) for where
+everything lives.
 
-| Library | What it is |
+| Package | What it is |
 |---|---|
 | `libraries/tipcheckstore/` | The store: the schema and its migrations, the save routine and run log (the only writer of answers), the card read queries, and the first-start seed loader |
 | `libraries/tipcheckseed/` | The one-time seed builder: reads the studies' own output files from a path given on the command line, never fetches, and writes the committed `seed/<version>/` pack |
+| `sidecar/` | The sidecar: the store's read queries over loopback HTTP, behind a per-launch token, for the app's main process only |
+| `incubation/tipcheck/` | The desktop app: Electron main, preload and renderer; the SidecarManager and its three launch modes; packaging |
 
 ## Layout
 
 | Directory | What lives there |
 |---|---|
 | `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/` |
+| `sidecar/` | The thin Python entry the app runs over `libraries/`, laid out the same way |
+| `incubation/tipcheck/` | The Electron app, with its own `package.json` and `npm test` |
 | `bin/` | Command-line entry points |
 | `seed/<version>/` | The committed seed pack: one CSV per table, `MANIFEST.json` and `SHA256SUMS` |
 | `docs/` | The rules later slices build on |
@@ -42,6 +48,13 @@ bin/tipcheck-seed --staged <staged-dir> --recovered <recovered-dir> --out seed/2
 ```
 
 ```sh
-# Tests (no network)
+# The app, from a checkout (Node 22; the sidecar runs on this checkout's Python 3.12)
+cd incubation/tipcheck && npm install && npm run dev
+```
+
+```sh
+# Tests (no network beyond loopback)
 python -m pytest libraries/tipcheckstore libraries/tipcheckseed
+python -m pytest sidecar
+(cd incubation/tipcheck && npm test)
 ```

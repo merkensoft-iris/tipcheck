@@ -1,0 +1,29 @@
+# Packaging (configured, not run in CI; signing and installers are a later slice). `npm run dist`
+# expects scripts/build-sidecar.sh to have staged build/sidecar/ first, in one of its two packaged
+# launch modes. The app's code is an asar archive; the sidecar and the seed pack ship beside it as
+# extraResources, because a Python process cannot read from inside an asar. Nothing is ever written
+# under resources/: the store is built in the user-data directory.
+appId: com.merkensoft.tipcheck
+productName: TipCheck
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - package.json
+asar: true
+npmRebuild: false
+extraResources:
+  - from: build/sidecar
+    to: sidecar
+  - from: ../../seed
+    to: seed
+mac:
+  target: dmg
+  category: public.app-category.finance
+win:
+  target: nsis
+linux:
+  target: AppImage
