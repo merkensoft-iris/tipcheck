@@ -360725,7 +360725,7 @@ result_key,name,value,text,status,reason
 29699,volume_ratio_50d,14.909,,ok,
 297,market_value,3812480015335.0005,,ok,
 297,pe,19.87672982069923,,ok,
-297,pe_vs_own_median,,,held_back,"the share count this release was valued on was corrected at import, and this number cannot be put right from the study's row"
+297,pe_vs_own_median,,,held_back,"the share count this release was valued on was corrected, and this cannot be recomputed from the study's row: it needs EBITDA and net debt, or a corrected P/E history"
 297,price,383.3,,ok,
 297,price_date,,2026-04-30,ok,
 297,shares,9946464950.0,,ok,
@@ -377844,11 +377844,11 @@ result_key,name,value,text,status,reason
 3329,signs_list,,margin down; tax rate lower; core profit against headline,ok,
 3329,size,,medium 25-100%,ok,
 3329,tax_change,-26.4318,,ok,
-333,ev_ebitda,,,held_back,"the share count this release was valued on was corrected at import, and this number cannot be put right from the study's row"
+333,ev_ebitda,,,held_back,"the share count this release was valued on was corrected, and this cannot be recomputed from the study's row: it needs EBITDA and net debt, or a corrected P/E history"
 333,market_value,129801682784.0,,ok,
 333,pb,4.533685502663244,,ok,
 333,pe,106.42099105025825,,ok,
-333,pe_vs_own_median,,,held_back,"the share count this release was valued on was corrected at import, and this number cannot be put right from the study's row"
+333,pe_vs_own_median,,,held_back,"the share count this release was valued on was corrected, and this cannot be recomputed from the study's row: it needs EBITDA and net debt, or a corrected P/E history"
 333,price,1401.5,,ok,
 333,price_date,,2025-08-11,ok,
 333,shares,92616256.0,,ok,
@@ -378398,11 +378398,11 @@ result_key,name,value,text,status,reason
 3369,signs_list,,exceptional gain,ok,
 3369,size,,medium 25-100%,ok,
 3369,tax_change,-3.7573,,ok,
-337,ev_ebitda,,,held_back,"the share count this release was valued on was corrected at import, and this number cannot be put right from the study's row"
+337,ev_ebitda,,,held_back,"the share count this release was valued on was corrected, and this cannot be recomputed from the study's row: it needs EBITDA and net debt, or a corrected P/E history"
 337,market_value,94987232153.59999,,ok,
 337,pb,2.7978978233434955,,ok,
 337,pe,134.44760389752298,,ok,
-337,pe_vs_own_median,,,held_back,"the share count this release was valued on was corrected at import, and this number cannot be put right from the study's row"
+337,pe_vs_own_median,,,held_back,"the share count this release was valued on was corrected, and this cannot be recomputed from the study's row: it needs EBITDA and net debt, or a corrected P/E history"
 337,price,256.4,,ok,
 337,price_date,,2025-11-11,ok,
 337,shares,370465024.0,,ok,
@@ -402081,7 +402081,7 @@ result_key,name,value,text,status,reason
 5269,signs_against,0.0,,ok,
 5269,size,,medium 25-100%,ok,
 5269,tax_change,-1.8489,,ok,
-527,ev_ebitda,,,held_back,"the share count this release was valued on was corrected at import, and this number cannot be put right from the study's row"
+527,ev_ebitda,,,held_back,"the share count this release was valued on was corrected, and this cannot be recomputed from the study's row: it needs EBITDA and net debt, or a corrected P/E history"
 527,market_value,10390289180.67,,ok,
 527,pb,2.4580822714674033,,ok,
 527,pe,17.91861687419377,,ok,
@@ -418223,11 +418223,11 @@ result_key,name,value,text,status,reason
 6559,signs_against,0.0,,ok,
 6559,size,,medium 25-100%,ok,
 6559,tax_change,-1.446,,ok,
-656,ev_ebitda,,,held_back,"the share count this release was valued on was corrected at import, and this number cannot be put right from the study's row"
+656,ev_ebitda,,,held_back,"the share count this release was valued on was corrected, and this cannot be recomputed from the study's row: it needs EBITDA and net debt, or a corrected P/E history"
 656,market_value,61784295674.399994,,ok,
 656,pb,2.5350539020272658,,ok,
 656,pe,41.17750661766763,,ok,
-656,pe_vs_own_median,,,held_back,"the share count this release was valued on was corrected at import, and this number cannot be put right from the study's row"
+656,pe_vs_own_median,,,held_back,"the share count this release was valued on was corrected, and this cannot be recomputed from the study's row: it needs EBITDA and net debt, or a corrected P/E history"
 656,price,315.9,,ok,
 656,price_date,,2026-02-05,ok,
 656,shares,195581816.0,,ok,

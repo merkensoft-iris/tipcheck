@@ -103,3 +103,33 @@ def test_an_eps_implied_row_with_no_price_date_is_held_back_with_a_record(counts
     row = by_name(out.corrections)["pe"]
     assert row["action"] == "held_back"
     assert "price date" in row["why"]
+
+
+class _AnswerRecorder:
+    def __init__(self, share_counts):
+        self._share_counts = share_counts
+        self.answers = []
+
+    def _run_for(self, *key):
+        return key
+
+    def _answer(self, run, subject, subject_date, **kwargs):
+        self.answers.append(kwargs)
+
+
+@pytest.mark.parametrize("pdate, words", [
+    (None, "no price date"),
+    ("2020-01-01", "no shareholding filing as of the price date"),
+])
+def test_a_held_back_measure_gives_the_reason_it_was_held_back(counts, pdate, words):
+    from tipcheckseed.answers import _valuation_from_rows15
+
+    builder = _AnswerRecorder(counts)
+    quality = {"pe": 10.0, "shares": 1_000.0, "shares_src": "EPS-implied", "pdate": pdate}
+    _valuation_from_rows15(builder, "c1", "s1", "2025-09-30", {"sym": "NAZARA"}, quality, [], "ref")
+    (answer,) = builder.answers
+    held = {m[0]: m[4] for m in answer["measures_"] if m[3] == "held_back"}
+    why = by_name(answer["corrections"])
+    assert set(held) == {"pe", "shares"}
+    for name, reason in held.items():
+        assert words in reason and reason == why[name]["why"]

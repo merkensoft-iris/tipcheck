@@ -191,15 +191,12 @@ def _valuation_from_rows15(builder, company, subject, period_end, row, quality, 
             builder._share_counts, ref,
         )
         values, held, corrections = outcome.values, outcome.held_back, outcome.corrections
+    why_held = {c["name"]: c["why"] for c in corrections if c["action"] == "held_back"}
     measures = []
     for name in ("pe", "pb", "ev_ebitda", "pe_vs_own_median", "market_value", "shares"):
         value = values.get(name)
         if name in held:
-            measures.append(_m(
-                name, value=None, status="held_back",
-                reason="the share count this release was valued on was corrected at import, and "
-                       "this number cannot be put right from the study's row",
-            ))
+            measures.append(_m(name, value=None, status="held_back", reason=why_held[name]))
         elif value is not None:
             measures.append(_m(name, value=value))
     measures += _nums(quality, {"price": "px", "ttm_profit": "ttm", "pe_vs_sector": "pe_sector"})

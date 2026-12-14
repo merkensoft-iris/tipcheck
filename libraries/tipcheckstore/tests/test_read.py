@@ -53,7 +53,8 @@ def test_the_vs_market_tally_counts_only_complete_windows(store, source):
     assert card["windows"][21].counts["beat"] == 1
     assert card["windows"][21].total == 2
     assert card["windows"][63].counts["beat"] == 2
-    assert "too_recent" not in card["windows"][21].counts, "a sealed-off window is not tallied"
+    stored = [row["status"] for row in read.measure_values(store, 1, "vs_market", "fwd21_x_nb")]
+    assert sorted(stored) == ["ok", "ok", "too_recent"], "the sealed-off window is stored, not tallied"
 
 
 def test_the_tally_says_what_rule_produced_it(store, source):

@@ -88,7 +88,6 @@ class Builder:
         self._share_counts = ShareCounts()
         self._notes: dict[str, Any] = {}
         self._file_sources: dict[str, str] = {}
-        self._period_of: dict[str, tuple[str, str, str]] = {}
         self._facts: set[tuple[str, str, str]] = set()
         self._check_versions: dict[tuple[str, str], str] = {}
         self._filing_by_release: dict[tuple[str, str, str], str] = {}
@@ -373,7 +372,6 @@ class Builder:
         )
         key = self._key("filing")
         self._filing_keys[locator] = key
-        self._period_of[locator] = (symbol, period_end, basis)
         self._filing_by_release.setdefault(
             (self.company_of(symbol), period_end, basis), key
         )
