@@ -1,0 +1,248 @@
+[
+ {
+  "sym": "NAZARA",
+  "date": "2026-05-15",
+  "good": "no",
+  "failed": "yes",
+  "group": "failed without rising 5%",
+  "b5": {
+   "Shareholding: promoter holding": "30-50%",
+   "Shareholding: promoter holding change QoQ": "within 0.1pp",
+   "Shareholding: promoter encumbrance (% of promoter holding)": "25% or more",
+   "Shareholding: encumbrance change QoQ (pp of promoter holding)": "held (within 1pp)",
+   "Shareholding: promoter encumbrance (% of all shares)": "10% or more",
+   "Shareholding: signs (cut 1pp+, encumbrance up 1pp+ or new, encumbrance 25%+)": "1 or more",
+   "Signs against the headline, v4 plus shareholding": "n/a (either set unreadable)"
+  },
+  "signs": [
+   "encumbrance 25%+ of promoter holding"
+  ],
+  "shp": {
+   "as_of": "2026-03-31",
+   "broadcast": "2026-04-21 21:38",
+   "prom": 35.46,
+   "status": "number",
+   "enc_pct": 55.94497734414968,
+   "enc_tot": 19.83656411245991,
+   "pledge_pct": 55.94497734414968,
+   "prev_as_of": "2025-12-31",
+   "revised": "N",
+   "file": "shp_xbrl/NAZARA/SHP_1656873_21042026093838_WEB.xml",
+   "dprom": 0.0,
+   "denc": 0.0,
+   "denc_tot": 0.0,
+   "enc_new": false
+  }
+ },
+ {
+  "sym": "NAZARA",
+  "date": "2026-06-16",
+  "good": "no",
+  "failed": "yes",
+  "group": "failed without rising 5%",
+  "b5": {
+   "Shareholding: promoter holding": "30-50%",
+   "Shareholding: promoter holding change QoQ": "within 0.1pp",
+   "Shareholding: promoter encumbrance (% of promoter holding)": "25% or more",
+   "Shareholding: encumbrance change QoQ (pp of promoter holding)": "held (within 1pp)",
+   "Shareholding: promoter encumbrance (% of all shares)": "10% or more",
+   "Shareholding: signs (cut 1pp+, encumbrance up 1pp+ or new, encumbrance 25%+)": "1 or more",
+   "Signs against the headline, v4 plus shareholding": "n/a (either set unreadable)"
+  },
+  "signs": [
+   "encumbrance 25%+ of promoter holding"
+  ],
+  "shp": {
+   "as_of": "2026-03-31",
+   "broadcast": "2026-04-21 21:38",
+   "prom": 35.46,
+   "status": "number",
+   "enc_pct": 55.94497734414968,
+   "enc_tot": 19.83656411245991,
+   "pledge_pct": 55.94497734414968,
+   "prev_as_of": "2025-12-31",
+   "revised": "N",
+   "file": "shp_xbrl/NAZARA/SHP_1656873_21042026093838_WEB.xml",
+   "dprom": 0.0,
+   "denc": 0.0,
+   "denc_tot": 0.0,
+   "enc_new": false
+  }
+ },
+ {
+  "sym": "PVRINOX",
+  "date": "2026-07-24",
+  "good": "yes",
+  "failed": "no",
+  "group": "good",
+  "b5": {
+   "Shareholding: promoter holding": "under 30%",
+   "Shareholding: promoter holding change QoQ": "within 0.1pp",
+   "Shareholding: promoter encumbrance (% of promoter holding)": "10-25%",
+   "Shareholding: encumbrance change QoQ (pp of promoter holding)": "held (within 1pp)",
+   "Shareholding: promoter encumbrance (% of all shares)": "2-10%",
+   "Shareholding: signs (cut 1pp+, encumbrance up 1pp+ or new, encumbrance 25%+)": "none",
+   "Signs against the headline, v4 plus shareholding": "n/a (either set unreadable)"
+  },
+  "signs": [],
+  "shp": {
+   "as_of": "2026-06-30",
+   "broadcast": "2026-07-21 12:45",
+   "prom": 27.53,
+   "status": "number",
+   "enc_pct": 10.891606168306314,
+   "enc_tot": 2.9984166388984956,
+   "pledge_pct": 10.891606168306314,
+   "prev_as_of": "2026-03-31",
+   "revised": "N",
+   "file": "shp_xbrl/PVRINOX/SHP_1697895_21072026124538_WEB.xml",
+   "dprom": 0.0,
+   "denc": 0.0,
+   "denc_tot": 0.0,
+   "enc_new": false
+  }
+ },
+ {
+  "sym": "NAZARA",
+  "date": "2026-07-31",
+  "good": "yes",
+  "failed": "no",
+  "group": "good",
+  "b5": {
+   "Shareholding: promoter holding": "30-50%",
+   "Shareholding: promoter holding change QoQ": "within 0.1pp",
+   "Shareholding: promoter encumbrance (% of promoter holding)": "25% or more",
+   "Shareholding: encumbrance change QoQ (pp of promoter holding)": "held (within 1pp)",
+   "Shareholding: promoter encumbrance (% of all shares)": "10% or more",
+   "Shareholding: signs (cut 1pp+, encumbrance up 1pp+ or new, encumbrance 25%+)": "1 or more",
+   "Signs against the headline, v4 plus shareholding": "n/a (either set unreadable)"
+  },
+  "signs": [
+   "encumbrance 25%+ of promoter holding"
+  ],
+  "shp": {
+   "as_of": "2026-03-31",
+   "broadcast": "2026-04-21 21:38",
+   "prom": 35.46,
+   "status": "number",
+   "enc_pct": 55.94497734414968,
+   "enc_tot": 19.83656411245991,
+   "pledge_pct": 55.94497734414968,
+   "prev_as_of": "2025-12-31",
+   "revised": "N",
+   "file": "shp_xbrl/NAZARA/SHP_1656873_21042026093838_WEB.xml",
+   "dprom": 0.0,
+   "denc": 0.0,
+   "denc_tot": 0.0,
+   "enc_new": false
+  }
+ },
+ {
+  "sym": "NAZARA",
+  "date": "2026-08-28",
+  "good": "no",
+  "failed": "yes",
+  "group": "failed without rising 5%",
+  "b5": {
+   "Shareholding: promoter holding": "30-50%",
+   "Shareholding: promoter holding change QoQ": "within 0.1pp",
+   "Shareholding: promoter encumbrance (% of promoter holding)": "25% or more",
+   "Shareholding: encumbrance change QoQ (pp of promoter holding)": "held (within 1pp)",
+   "Shareholding: promoter encumbrance (% of all shares)": "10% or more",
+   "Shareholding: signs (cut 1pp+, encumbrance up 1pp+ or new, encumbrance 25%+)": "1 or more",
+   "Signs against the headline, v4 plus shareholding": "n/a (either set unreadable)"
+  },
+  "signs": [
+   "encumbrance 25%+ of promoter holding"
+  ],
+  "shp": {
+   "as_of": "2026-03-31",
+   "broadcast": "2026-04-21 21:38",
+   "prom": 35.46,
+   "status": "number",
+   "enc_pct": 55.94497734414968,
+   "enc_tot": 19.83656411245991,
+   "pledge_pct": 55.94497734414968,
+   "prev_as_of": "2025-12-31",
+   "revised": "N",
+   "file": "shp_xbrl/NAZARA/SHP_1656873_21042026093838_WEB.xml",
+   "dprom": 0.0,
+   "denc": 0.0,
+   "denc_tot": 0.0,
+   "enc_new": false
+  }
+ },
+ {
+  "sym": "NAZARA",
+  "date": "2026-09-29",
+  "good": "no",
+  "failed": "yes",
+  "group": "failed after rising 5%",
+  "b5": {
+   "Shareholding: promoter holding": "30-50%",
+   "Shareholding: promoter holding change QoQ": "cut 1pp or more",
+   "Shareholding: promoter encumbrance (% of promoter holding)": "25% or more",
+   "Shareholding: encumbrance change QoQ (pp of promoter holding)": "up 1pp or more (incl. new)",
+   "Shareholding: promoter encumbrance (% of all shares)": "10% or more",
+   "Shareholding: signs (cut 1pp+, encumbrance up 1pp+ or new, encumbrance 25%+)": "1 or more",
+   "Signs against the headline, v4 plus shareholding": "n/a (either set unreadable)"
+  },
+  "signs": [
+   "promoter cut 1pp+",
+   "encumbrance up 1pp+ or new",
+   "encumbrance 25%+ of promoter holding"
+  ],
+  "shp": {
+   "as_of": "2026-06-30",
+   "broadcast": "2026-09-18 12:04",
+   "prom": 34.25,
+   "status": "number",
+   "enc_pct": 89.61109230261766,
+   "enc_tot": 30.691059245582114,
+   "pledge_pct": 89.61109230261766,
+   "prev_as_of": "2026-03-31",
+   "revised": "Revised",
+   "file": "shp_xbrl/NAZARA/SHP_1724573_16092026032612_WEB.xml",
+   "dprom": -1.2100000000000009,
+   "denc": 33.666114958467986,
+   "denc_tot": 10.854495133122203,
+   "enc_new": false
+  }
+ },
+ {
+  "sym": "NAZARA",
+  "date": "2026-11-04",
+  "good": "no",
+  "failed": "yes",
+  "group": "failed without rising 5%",
+  "b5": {
+   "Shareholding: promoter holding": "30-50%",
+   "Shareholding: promoter holding change QoQ": "cut 1pp or more",
+   "Shareholding: promoter encumbrance (% of promoter holding)": "25% or more",
+   "Shareholding: encumbrance change QoQ (pp of promoter holding)": "down 1pp or more (incl. released)",
+   "Shareholding: promoter encumbrance (% of all shares)": "10% or more",
+   "Shareholding: signs (cut 1pp+, encumbrance up 1pp+ or new, encumbrance 25%+)": "1 or more",
+   "Signs against the headline, v4 plus shareholding": "n/a (either set unreadable)"
+  },
+  "signs": [
+   "promoter cut 1pp+",
+   "encumbrance 25%+ of promoter holding"
+  ],
+  "shp": {
+   "as_of": "2026-09-30",
+   "broadcast": "2026-10-21 17:10",
+   "prom": 32.0,
+   "status": "number",
+   "enc_pct": 87.73968192636129,
+   "enc_tot": 28.07290514741338,
+   "pledge_pct": 87.73968192636129,
+   "prev_as_of": "2026-06-30",
+   "revised": "N",
+   "file": "shp_xbrl/NAZARA/SHP_1743126_21102026051025_WEB.xml",
+   "dprom": -2.25,
+   "denc": -1.871410376256378,
+   "denc_tot": -2.618154098168734,
+   "enc_new": false
+  }
+ }
+]

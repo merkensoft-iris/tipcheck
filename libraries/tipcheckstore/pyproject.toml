@@ -1,0 +1,23 @@
+[project]
+name = "tipcheckstore"
+version = "0.1.0"
+description = "The TipCheck results store: the schema and its migrations, the save routine and run log that is the only writer of answers, the card read queries, and the first-start seed loader"
+requires-python = ">=3.12"
+dependencies = []    # standard library only; the store is one SQLite file
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tipcheckstore = ["schema.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

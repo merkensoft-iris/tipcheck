@@ -1,0 +1,357 @@
+"""The read side: what the screens ask the store, as plain functions.
+
+Nothing here writes. Each card reads the *current* answer for every subject of its check, plus
+the latest run for its header and the History control inside it, as the captain asked: "always
+show the latest run, with history within it to navigate further".
+
+Two kinds of number live in TipCheck, and the split is deliberate (docs/store.md "What is cached
+and what is recomputed"): a check's answers are **stored**, and the tallies over them are computed
+**here, at read time**, because the counting rule is a product decision that must stay visible —
+whether the breakout's own release counts flips PVRINOX's verdict.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from typing import Any
+
+CARDS = (
+    "results_quality",
+    "price_reaction",
+    "shareholding",
+    "breakouts",
+    "vs_market",
+    "valuation",
+    "balance_sheet",
+    "risks_news",
+)
+"""The eight cards of the report, in the order they are shown."""
+
+
+# --- picking a company ----------------------------------------------------
+
+
+def find_company(conn: sqlite3.Connection, text: str) -> list[sqlite3.Row]:
+    """Companies whose symbol, ISIN or name starts with `text` — the "pick a company" screen.
+
+    Aliases are dated, so an old symbol still finds the company: PVR finds PVRINOX, and either of
+    NAZARA's two ISINs finds NAZARA. A company is listed once however many of its aliases match.
+    """
+    needle = text.strip().upper()
+    return conn.execute(
+        "SELECT c.company_id, c.display_name, c.sector, c.industry,"
+        "       min(a.kind || ':' || a.value) AS matched"
+        "  FROM company c JOIN company_alias a USING (company_id)"
+        " WHERE upper(a.value) LIKE ? ESCAPE '\\'"
+        " GROUP BY c.company_id, c.display_name, c.sector, c.industry"
+        " ORDER BY (upper(c.display_name) = ?) DESC, c.display_name",
+        (needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", needle),
+    ).fetchall()
+
+
+def company_aliases(conn: sqlite3.Connection, company_id: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT kind, value, valid_from, valid_to FROM company_alias WHERE company_id = ?"
+        " ORDER BY kind, ifnull(valid_from, ''), value",
+        (company_id,),
+    ).fetchall()
+
+
+# --- the run log: the latest run, and the history inside the card ---------
+
+
+def latest_run(conn: sqlite3.Connection, company_id: int, check_id: str) -> sqlite3.Row | None:
+    """The newest run for this company and check — the card's header line."""
+    return conn.execute(
+        "SELECT * FROM latest_run WHERE company_id = ? AND check_id = ?", (company_id, check_id)
+    ).fetchone()
+
+
+def latest_runs(conn: sqlite3.Connection, company_id: int) -> dict[str, sqlite3.Row]:
+    """Every card's latest run in one query, for the report page's eight headers."""
+    return {
+        row["check_id"]: row
+        for row in conn.execute(
+            "SELECT * FROM latest_run WHERE company_id = ? ORDER BY check_id", (company_id,)
+        )
+    }
+
+
+def history(conn: sqlite3.Connection, company_id: int, check_id: str) -> list[dict[str, Any]]:
+    """The History control: every run for this company and check, newest first.
+
+    Each run carries the answers it changed and, for an answer kept under one of the three named
+    reasons, the prior answer beside the current one with why it changed. An answer overwritten
+    under rule 4 shows the event but not the old placeholder, which was only "not yet".
+    """
+    runs = conn.execute(
+        "SELECT * FROM check_run WHERE company_id = ? AND check_id = ? ORDER BY run_id DESC",
+        (company_id, check_id),
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for run in runs:
+        changed = conn.execute(
+            "SELECT subject, subject_date, code, status, reason, version, computed_at"
+            "  FROM result WHERE run_id = ? ORDER BY ifnull(subject_date, ''), subject",
+            (run["run_id"],),
+        ).fetchall()
+        kept = [
+            dict(
+                row,
+                measures=json.loads(row["measures"]),
+                inputs=json.loads(row["inputs"]),
+                corrections=json.loads(row["corrections"]),
+            )
+            for row in conn.execute(
+                "SELECT s.*, r.subject, r.subject_date, r.code AS current_code,"
+                "       r.status AS current_status"
+                "  FROM result_superseded s JOIN result r USING (result_id)"
+                " WHERE s.replaced_by_run = ? ORDER BY r.subject",
+                (run["run_id"],),
+            )
+        ]
+        out.append({"run": run, "changed": changed, "kept": kept})
+    return out
+
+
+def lineage(conn: sqlite3.Connection, result_id: int) -> list[sqlite3.Row]:
+    """"Where every number comes from": the sources and filings behind one answer."""
+    return conn.execute(
+        "SELECT i.kind, i.ref,"
+        "       coalesce(s.kind, fs.kind, ps.vendor)   AS source_kind,"
+        "       coalesce(s.locator, fs.locator, ps.instrument_key) AS locator,"
+        "       coalesce(s.sha256, fs.sha256)          AS sha256,"
+        "       coalesce(s.outcome, fs.outcome)        AS outcome"
+        "  FROM result_input i"
+        "  LEFT JOIN source s ON i.kind = 'source' AND s.source_id = i.ref"
+        "  LEFT JOIN filing f ON i.kind = 'filing' AND f.filing_id = i.ref"
+        "  LEFT JOIN source fs ON fs.source_id = f.source_id"
+        "  LEFT JOIN price_series ps ON i.kind = 'series' AND ps.series_id = i.ref"
+        " WHERE i.result_id = ? ORDER BY i.kind, i.ref",
+        (result_id,),
+    ).fetchall()
+
+
+def corrections(conn: sqlite3.Connection, result_id: int) -> list[sqlite3.Row]:
+    """"Corrected at import": what the one-time load changed about this answer, and why."""
+    return conn.execute(
+        "SELECT * FROM import_correction WHERE result_id = ? ORDER BY name", (result_id,)
+    ).fetchall()
+
+
+# --- the answers behind a card -------------------------------------------
+
+
+def answers(
+    conn: sqlite3.Connection, company_id: int, check_id: str, *, subject_like: str | None = None
+) -> list[dict[str, Any]]:
+    """Every current answer of one check for one company, each with its measures."""
+    where = "WHERE company_id = ? AND check_id = ?"
+    args: list[Any] = [company_id, check_id]
+    if subject_like is not None:
+        where += " AND subject LIKE ?"
+        args.append(subject_like)
+    rows = conn.execute(
+        f"SELECT * FROM result {where} ORDER BY ifnull(subject_date, ''), subject", args
+    ).fetchall()
+    out = []
+    for row in rows:
+        measures = {
+            m["name"]: m
+            for m in conn.execute(
+                "SELECT name, value, text, status, reason FROM measure WHERE result_id = ?"
+                " ORDER BY name",
+                (row["result_id"],),
+            )
+        }
+        out.append({"result": row, "measures": measures})
+    return out
+
+
+def measure_values(
+    conn: sqlite3.Connection, company_id: int, check_id: str, name: str
+) -> list[sqlite3.Row]:
+    """One measure across every subject of a check — the series a tally or a chart reads."""
+    return conn.execute(
+        "SELECT r.subject, r.subject_date, m.value, m.text, m.status, m.reason"
+        "  FROM result r JOIN measure m USING (result_id)"
+        " WHERE r.company_id = ? AND r.check_id = ? AND m.name = ?"
+        " ORDER BY ifnull(r.subject_date, ''), r.subject",
+        (company_id, check_id, name),
+    ).fetchall()
+
+
+# --- the eight cards ------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Tally:
+    """A read-time count over stored answers, with the rule that produced it in words."""
+
+    counts: dict[str, int]
+    total: int
+    rule: str
+
+
+def card_results_quality(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
+    """Card 1: the latest quarter's figures, and the signs underneath them."""
+    rows = answers(conn, company_id, "results_quality", subject_like="release/%")
+    return {
+        "latest": rows[-1] if rows else None,
+        "releases": rows,
+        "run": latest_run(conn, company_id, "results_quality"),
+    }
+
+
+def card_price_reaction(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
+    """Card 2: how the price took past results — the tally the screen shows.
+
+    Counted here, not stored: Phase 1 found that whether the breakout's own release counts flips
+    PVRINOX's verdict, so the counting rule is one visible query rather than a stored number.
+    """
+    rows = answers(conn, company_id, "price_reaction", subject_like="release/%")
+    counts: dict[str, int] = {}
+    judged = 0
+    for row in rows:
+        result = row["result"]
+        if result["status"] != "ok":
+            continue
+        judged += 1
+        counts[result["code"] or "not judged"] = counts.get(result["code"] or "not judged", 0) + 1
+    return {
+        "releases": rows,
+        "tally": Tally(counts, judged, "every priced release with a read, the breakout's own included"),
+        "run": latest_run(conn, company_id, "price_reaction"),
+    }
+
+
+def card_shareholding(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
+    """Card 3: promoters and pledges, read from the filings themselves.
+
+    Keyed on the listing's own quarter label, as Phase 1 read it: keyed on the XBRL `as_of`
+    instead, NAZARA's 12 October event filing (32.00%) displaces the quarter-end one (33.98%).
+    """
+    rows = conn.execute(
+        "SELECT f.filing_id, f.period_end, f.broadcast_at, f.revision, s.*"
+        "  FROM filing f JOIN shareholding s USING (filing_id)"
+        " WHERE f.company_id = ? AND f.kind = 'shareholding'"
+        " ORDER BY f.period_end, f.broadcast_at",
+        (company_id,),
+    ).fetchall()
+    quarter_ends = [r for r in rows if _is_quarter_end(r["period_end"])]
+    latest = quarter_ends[-1] if quarter_ends else None
+    previous = quarter_ends[-2] if len(quarter_ends) > 1 else None
+    return {
+        "filings": rows,
+        "latest": latest,
+        "previous": previous,
+        "pledged_pct_of_promoter": _pct(latest, "enc_shares", "promoter_shares") if latest else None,
+        "pledged_pct_of_all": _pct(latest, "enc_shares", "total_shares") if latest else None,
+        "promoter_change_pp": (
+            None
+            if latest is None or previous is None
+            or latest["promoter_pct"] is None or previous["promoter_pct"] is None
+            else latest["promoter_pct"] - previous["promoter_pct"]
+        ),
+        "run": latest_run(conn, company_id, "shareholding"),
+    }
+
+
+def card_breakouts(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
+    """Card 4: the breakouts out of a base, and how many held."""
+    rows = answers(conn, company_id, "breakouts", subject_like="breakout/%")
+    held = sum(1 for row in rows if row["result"]["code"] == "held")
+    return {
+        "breakouts": rows,
+        "count": len(rows),
+        "held": held,
+        "run": latest_run(conn, company_id, "breakouts"),
+    }
+
+
+def card_vs_market(conn: sqlite3.Connection, company_id: int, windows=(21, 63)) -> dict[str, Any]:
+    """Card 5: "beat the Nifty 3 of 6" — one tally per forward window, over complete windows only."""
+    out: dict[str, Any] = {"windows": {}, "run": latest_run(conn, company_id, "vs_market")}
+    for window in windows:
+        rows = measure_values(conn, company_id, "vs_market", f"fwd{window}_x_nb")
+        complete = [r for r in rows if r["status"] == "ok" and r["value"] is not None]
+        out["windows"][window] = Tally(
+            {"beat": sum(1 for r in complete if r["value"] > 0)},
+            len(complete),
+            "complete windows only; a window the seal cut is too_recent and is not counted",
+        )
+    return out
+
+
+def card_valuation(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
+    """Card 6: the valuation of the latest release, with anything held back said plainly."""
+    rows = answers(conn, company_id, "valuation", subject_like="release/%")
+    latest = rows[-1] if rows else None
+    with_pe = sum(
+        1
+        for row in rows
+        if "pe" in row["measures"] and row["measures"]["pe"]["status"] == "ok"
+    )
+    return {
+        "latest": latest,
+        "releases": rows,
+        "with_a_pe": with_pe,
+        "of": len(rows),
+        "run": latest_run(conn, company_id, "valuation"),
+    }
+
+
+def card_balance_sheet(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
+    """Card 7: borrowings, cash and what the receivables are doing."""
+    rows = answers(conn, company_id, "balance_sheet", subject_like="release/%")
+    return {
+        "latest": rows[-1] if rows else None,
+        "releases": rows,
+        "run": latest_run(conn, company_id, "balance_sheet"),
+    }
+
+
+def card_risks_news(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
+    """Card 8: the dated flags — news items, corporate actions and what the checks flagged."""
+    news = conn.execute(
+        "SELECT * FROM news_item WHERE company_id = ? ORDER BY published_at DESC", (company_id,)
+    ).fetchall()
+    actions = conn.execute(
+        "SELECT * FROM corporate_action WHERE company_id = ? ORDER BY ex_date DESC", (company_id,)
+    ).fetchall()
+    return {
+        "news": news,
+        "corporate_actions": actions,
+        "flags": answers(conn, company_id, "risks_news"),
+        "run": latest_run(conn, company_id, "risks_news"),
+    }
+
+
+def report(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
+    """All eight cards for one company, the way the report screen assembles them."""
+    return {
+        "company": conn.execute(
+            "SELECT * FROM company WHERE company_id = ?", (company_id,)
+        ).fetchone(),
+        "results_quality": card_results_quality(conn, company_id),
+        "price_reaction": card_price_reaction(conn, company_id),
+        "shareholding": card_shareholding(conn, company_id),
+        "breakouts": card_breakouts(conn, company_id),
+        "vs_market": card_vs_market(conn, company_id),
+        "valuation": card_valuation(conn, company_id),
+        "balance_sheet": card_balance_sheet(conn, company_id),
+        "risks_news": card_risks_news(conn, company_id),
+    }
+
+
+def _is_quarter_end(period_end: str) -> bool:
+    return period_end[5:] in ("03-31", "06-30", "09-30", "12-31")
+
+
+def _pct(row: sqlite3.Row, numerator: str, denominator: str) -> float | None:
+    top, bottom = row[numerator], row[denominator]
+    if top is None or not bottom:
+        return None
+    return 100.0 * top / bottom

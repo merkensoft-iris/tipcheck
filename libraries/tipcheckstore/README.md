@@ -1,0 +1,35 @@
+# tipcheckstore
+
+The TipCheck results store: the database the app reads, and the only code that writes it.
+
+```python
+from tipcheckstore import connect, read
+from tipcheckstore.loadseed import load_seed
+
+conn = connect("data/tipcheck.sqlite")      # creates or migrates the file
+load_seed(conn, "seed/2026-12-v1")          # first start; a second call writes nothing
+
+company_id = read.find_company(conn, "PVR")[0]["company_id"]   # the old symbol still finds it
+card = read.card_price_reaction(conn, company_id)
+card["tally"].counts        # {'followed': 4, 'ignored': 2, 'opposed': 1, 'not judged': 1}
+read.history(conn, company_id, "price_reaction")               # the History control's rows
+```
+
+| Module | What it is |
+|---|---|
+| `schema.sql`, `migrate.py` | The five layers, and `PRAGMA user_version` migrations. A file from a newer TipCheck is refused, not opened |
+| `save.py` | The save routine and the run log: **the only writer** of `result`, `measure`, `result_input`, `result_superseded` and `check_run`. Its ten rules are in `docs/store.md` |
+| `read.py` | The eight cards, `latest_run`, History, lineage and corrections, as plain functions the screens will call |
+| `pack.py` | The seed pack format: one CSV per table, `MANIFEST.json`, `SHA256SUMS`. Deterministic to write, checked before it is read |
+| `loadseed.py` | The first-start load, which runs the pack through `save.py` as `study_import` runs |
+
+The rules this package keeps — what a re-run does to an old answer, what a card shows, and what is
+computed at read time rather than stored — are written out in `docs/store.md`. Read that before
+changing anything here.
+
+```sh
+python -m pytest libraries/tipcheckstore
+```
+
+The suite runs with the network off. `test_committed_seed.py` loads the real `seed/2026-12-v1` and
+checks the counts and the Phase 1 figures; it skips if the pack is not there.

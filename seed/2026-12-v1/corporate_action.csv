@@ -1,0 +1,7 @@
+company_key,ex_date,kind,ratio_num,ratio_den,amount,detail,source_key
+KOTAKBANK,2025-10-25,isin_change,,,,INE237A01028 became INE237A01036,29989
+KOTAKBANK,2026-01-14,split,5.0,1.0,,x5,29988
+NAZARA,2025-08-12,isin_change,,,,INE418L01021 became INE418L01047,29989
+NAZARA,2025-09-26,split,4.0,1.0,,"1:1 bonus with a split on the same ex-date, x4",29988
+SHILPAMED,2025-10-03,split,2.0,1.0,,x2,29988
+TFCILTD,2025-08-04,isin_change,,,,INE305A01015 became INE305A01023,29989

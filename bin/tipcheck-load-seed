@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Create or open a TipCheck store and load a seed pack into it."""
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "libraries" / "tipcheckstore" / "src"))
+
+from tipcheckstore import connect
+from tipcheckstore.loadseed import load_seed
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="tipcheck-load-seed",
+        description="Load a committed seed pack into the store, through the save routine.",
+    )
+    parser.add_argument("--db", required=True, type=Path, help="the store file to create or open")
+    parser.add_argument("--seed", required=True, type=Path, help="the seed/<version>/ directory")
+    parser.add_argument("--skip-verify", action="store_true",
+                        help="do not check the pack against its own SHA256SUMS first")
+    args = parser.parse_args(argv)
+
+    conn = connect(args.db)
+    outcome = load_seed(conn, args.seed, verify=not args.skip_verify)
+    print(f"seed {outcome.seed_version} loaded into {args.db}")
+    print(f"  companies  {outcome.companies:>8,}   added        {outcome.added:>8,}")
+    print(f"  sources    {outcome.sources:>8,}   overwritten  {outcome.overwritten:>8,}")
+    print(f"  filings    {outcome.filings:>8,}   kept         {outcome.kept:>8,}")
+    print(f"  runs       {outcome.runs:>8,}   skipped      {outcome.skipped:>8,}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
