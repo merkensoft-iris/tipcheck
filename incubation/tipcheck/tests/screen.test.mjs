@@ -172,6 +172,18 @@ test("a company with nothing stored for a check gets a dashed card that says so"
   assert.equal(card.querySelector("details.history"), null);
 });
 
+test("a company with no judged release gets a dashed price card that names the gap, not 0 of 0", async () => {
+  await pick("AAVAS", "AAVAS");
+  const card = $(`section.card[data-card="price_reaction"]`);
+  assert.ok(card.classList.contains("absent"));
+  assert.equal(card.querySelector("p.run").textContent, "Not run for this company: no stored answer.");
+  const reaction = facts("price_reaction");
+  assert.deepEqual(Object.keys(reaction), ["Releases judged"]);
+  assert.equal(reaction["Releases judged"].className, "na");
+  assert.equal(reaction["Releases judged"].textContent, "no release stored");
+  assert.doesNotMatch(card.textContent, /\b0 of 0\b/);
+});
+
 test("a symbol the store does not hold is answered in words", async () => {
   const input = $("#search");
   input.value = "ZZZNOTACOMPANY";

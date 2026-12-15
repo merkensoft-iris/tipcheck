@@ -360,6 +360,15 @@ export function cardFacts(r: Report, card: CardId): Fact[] {
     }
     case "price_reaction": {
       const t = r.price_reaction.tally;
+      if (!t.total) {
+        const gaps = new Map<string, number>();
+        for (const a of r.price_reaction.releases) {
+          const words = statusWords(a.result.status, null);
+          gaps.set(words, (gaps.get(words) ?? 0) + 1);
+        }
+        const why = [...gaps].map(([words, n]) => `${n} ${words}`).join(", ");
+        return [["Releases judged", text(why ? `none: ${why}` : "no release stored", true)]];
+      }
       const c = (k: string) => t.counts[k] ?? 0;
       const latest = [...r.price_reaction.releases].reverse().find((a) => a.result.status === "ok");
       const facts: Fact[] = [
