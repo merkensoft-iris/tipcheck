@@ -4,8 +4,9 @@ TipCheck: check a stock tip against the company's own filings and its price reco
 invest. An Electron app for an investor holding for a month to a quarter — pick a company, pull its
 filings and prices, run the checks, read the report.
 
-Built in this order, checks last: **the store and its seed** (here now), then the screens, then
-Upstox sign-in and day data, then the recompute of the 550's releases, then the checks themselves.
+Built in this order, checks last: **the store and its seed**, then the screens (here now: the
+Electron shell, its Python sidecar and the first screen), then Upstox sign-in and day data, then the
+recompute of the 550's releases, then the checks themselves.
 
 ## Layout
 

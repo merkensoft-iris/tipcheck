@@ -1,0 +1,29 @@
+{
+  "name": "tipcheck",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TipCheck: check a stock tip against the company's own filings and its price record before you invest.",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
+    "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "build": "npm run typecheck && electron-vite build",
+    "start": "npm run build && electron-vite preview",
+    "sidecar:pyinstaller": "bash scripts/build-sidecar.sh pyinstaller",
+    "sidecar:embedded": "bash scripts/build-sidecar.sh embedded",
+    "dist": "npm run build && electron-builder --config electron-builder.yml",
+    "pretest": "npm run typecheck && tsc -p tsconfig.test.json && node scripts/mark-test-esm.js",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "electron": "^40.10.6",
+    "electron-builder": "^26.0.0",
+    "electron-vite": "5.0.0",
+    "jsdom": "^30.1.1",
+    "typescript": "^5.9.3",
+    "vite": "7.3.6"
+  }
+}

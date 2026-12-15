@@ -1,0 +1,27 @@
+{
+  // A second, test-only compile of every module that needs neither an Electron process nor a
+  // browser, to out/test/ as ES modules the node:test files import (scripts/mark-test-esm.js marks
+  // the directory as ESM). index.ts and the preload are left out: they only wire Electron to the
+  // modules compiled here. Relative imports are spelled with `.js` so Node's ESM loader resolves
+  // them; tsc and Vite map them back to the `.ts` source.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "outDir": "out/test",
+    "rootDir": ".",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src/shared/**/*.ts",
+    "src/main/sidecar/*.ts",
+    "src/main/bridge.ts",
+    "src/main/paths.ts",
+    "src/renderer/app.ts",
+    "src/renderer/format.ts"
+  ]
+}

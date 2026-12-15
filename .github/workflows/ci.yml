@@ -1,8 +1,10 @@
 name: ci
 
-# Every check this repository runs. Both libraries are standard-library Python 3.12, so the suite
-# needs nothing but an interpreter and pytest, and it runs with no network: the seed builder reads
-# files given on the command line and the store is one SQLite file.
+# Every check this repository runs. Both libraries and the sidecar are standard-library Python 3.12,
+# so their suites need nothing but an interpreter and pytest, and they run with no network: the seed
+# builder reads files given on the command line and the store is one SQLite file. The desktop app's
+# suite (incubation/tipcheck) needs Node too, and runs the real sidecar on loopback; no Electron
+# process is launched, so no Electron binary is downloaded.
 #
 # `ci-required` is the one aggregate check a ruleset should require: it always runs and fails if
 # any job finished failure or cancelled.
@@ -41,6 +43,40 @@ jobs:
         run: python -m pytest libraries/tipcheckstore -q
       - name: tipcheckseed
         run: python -m pytest libraries/tipcheckseed -q
+      # The sidecar's contract against a real sidecar process, including a first-run store built
+      # from the committed seed pack.
+      - name: sidecar
+        run: python -m pytest sidecar -q
+
+  app:
+    name: app (incubation/tipcheck)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # The screen test starts the real Python sidecar over the seeded store.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: incubation/tipcheck/package-lock.json
+      - name: Install (npm ci, no Electron binary)
+        working-directory: incubation/tipcheck
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: npm ci
+      - name: Typecheck and test (the manager against a fake sidecar, the screen against the real one)
+        working-directory: incubation/tipcheck
+        env:
+          TIPCHECK_PYTHON: python3
+        run: npm test
+      - name: Build main, preload and renderer
+        working-directory: incubation/tipcheck
+        run: npx electron-vite build
 
   seed-pack:
     name: seed-pack
@@ -62,13 +98,13 @@ jobs:
   ci-required:
     name: ci-required
     if: always()
-    needs: [tests, seed-pack]
+    needs: [tests, app, seed-pack]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Every job passed, or was skipped because the pull request is a draft
         run: |
-          for result in "${{ needs.tests.result }}" "${{ needs['seed-pack'].result }}"; do
+          for result in "${{ needs.tests.result }}" "${{ needs.app.result }}" "${{ needs['seed-pack'].result }}"; do
             case "$result" in
               success|skipped) ;;
               *) echo "a job finished $result"; exit 1 ;;
