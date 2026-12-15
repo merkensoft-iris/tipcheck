@@ -113,7 +113,8 @@ embeddable zip on Windows. Build on the platform you are packaging for.
   answered by main's handlers through the real manager and the real Python sidecar on a fresh
   user-data directory: the first run builds the store
   from the seed, then a company is picked, its eight cards read against the Phase 1 figures, a
-  card's History opened, a held-back value and a missing card checked, and the sidecar stopped.
+  card's History opened, a held-back value, a missing card and a price card with no judged release
+  checked, and the sidecar stopped.
 
 No Electron process is launched, so the suite needs no display and `npm ci` can skip the Electron
 binary (`ELECTRON_SKIP_BINARY_DOWNLOAD=1`). The Python sidecar's own contract tests are in
