@@ -19,9 +19,11 @@
   "include": [
     "src/shared/**/*.ts",
     "src/main/sidecar/*.ts",
+    "src/main/upstox/*.ts",
     "src/main/bridge.ts",
     "src/main/paths.ts",
     "src/renderer/app.ts",
+    "src/renderer/signin.ts",
     "src/renderer/format.ts"
   ]
 }

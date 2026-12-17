@@ -5,7 +5,7 @@ invest. An Electron app for an investor holding for a month to a quarter — pic
 filings and prices, run the checks, read the report.
 
 Built in this order, checks last: **the store and its seed**, then the screens (here now: the
-Electron shell, its Python sidecar and the first screen), then Upstox sign-in and day data, then the
+Electron shell, its Python sidecar, the first screen and Upstox sign-in), then day data, then the
 recompute of the 550's releases, then the checks themselves.
 
 ## Layout

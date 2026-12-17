@@ -7,16 +7,24 @@
 //   npm run dist    a packaged app (electron-builder): the embedded or the PyInstaller sidecar
 //
 // TIPCHECK_USER_DATA moves the user-data directory (the store and the log) for a development run.
+//
+// Main also runs the Upstox sign-in (upstox/session.ts): the app's keys and the access token stay
+// here and in the OS keychain (safeStorage); the renderer is told only whether and as whom it is
+// signed in, and the sidecar is told nothing.
 
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
-import { CHANNELS, type AppState } from "../shared/api.js";
+import { app, BrowserWindow, ipcMain, safeStorage, shell, type IpcMainInvokeEvent } from "electron";
+import { CHANNELS, type AppState, type UpstoxState } from "../shared/api.js";
 import { makeHandlers } from "./bridge.js";
 import { appPaths } from "./paths.js";
 import { latestSeedPack, resolveLaunch, sidecarEnv } from "./sidecar/launch.js";
 import { SidecarLog } from "./sidecar/log.js";
 import { SidecarManager, type FetchLike } from "./sidecar/manager.js";
+import { makeUpstoxHandlers } from "./upstox/handlers.js";
+import type { UpstoxFetch } from "./upstox/oauth.js";
+import { UpstoxSession } from "./upstox/session.js";
+import { Vault } from "./upstox/vault.js";
 
 app.setName("TipCheck");
 if (process.env.TIPCHECK_USER_DATA) app.setPath("userData", resolve(process.env.TIPCHECK_USER_DATA));
@@ -74,6 +82,21 @@ ipcMain.handle(CHANNELS.history, (e, id: unknown, check: unknown) =>
 ipcMain.handle(CHANNELS.restart, (e) => (fromOurWindow(e) ? handlers.restart() : null));
 ipcMain.handle(CHANNELS.logs, (e) => (fromOurWindow(e) ? log.lines() : []));
 
+const upstox = new UpstoxSession({
+  vault: new Vault(paths.credentials, safeStorage, process.platform),
+  fetch: fetch as unknown as UpstoxFetch,
+  openExternal: (url) => shell.openExternal(url),
+  env: process.env,
+  onChange: (state: UpstoxState) => {
+    if (win && !win.isDestroyed()) win.webContents.send(CHANNELS.upstoxStateChanged, state);
+  },
+});
+for (const [channel, handle] of Object.entries(makeUpstoxHandlers(upstox))) {
+  ipcMain.handle(channel, (e, ...args: unknown[]) =>
+    fromOurWindow(e) ? (handle as (...a: unknown[]) => unknown)(...args) : refusedSender,
+  );
+}
+
 function createWindow(): void {
   win = new BrowserWindow({
     width: 1180,
@@ -125,7 +148,7 @@ let stopped = false;
 app.on("before-quit", (e) => {
   if (stopped) return;
   e.preventDefault();
-  void sidecar.stop().finally(() => {
+  void Promise.allSettled([upstox.dispose(), sidecar.stop()]).finally(() => {
     stopped = true;
     app.quit();
   });
