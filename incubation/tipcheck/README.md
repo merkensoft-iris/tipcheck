@@ -76,9 +76,9 @@ Upstox's OAuth 2 authorization-code flow in the **system browser** (never an emb
 1. **Keys.** The top-right indicator's **Upstox keys** panel takes the app's API key, API secret and
    redirect URL. Register the redirect URL on the Upstox app exactly as shown; the default is
    `http://127.0.0.1:47615/upstox/callback`, and any `http://127.0.0.1` or `http://localhost` URL with
-   a port from 1024 up is accepted. For a development run, `TIPCHECK_UPSTOX_CLIENT_ID`,
-   `TIPCHECK_UPSTOX_CLIENT_SECRET` and (optionally) `TIPCHECK_UPSTOX_REDIRECT_URI` take their place;
-   a packaged app ignores them.
+   a port from 1024 up is accepted, then kept and sent to Upstox exactly as entered. For a
+   development run, `TIPCHECK_UPSTOX_CLIENT_ID`, `TIPCHECK_UPSTOX_CLIENT_SECRET` and (optionally)
+   `TIPCHECK_UPSTOX_REDIRECT_URI` take their place; a packaged app ignores them.
 2. **Sign in.** Main listens on the redirect URL's port, on 127.0.0.1 only and only while a sign-in is
    pending (five minutes at most), and opens Upstox's login dialog in the browser with a fresh
    `state` — 32 random bytes, single use, compared in constant time. Upstox takes no PKCE, so the
@@ -147,8 +147,8 @@ embeddable zip on Windows. Build on the platform you are packaging for.
   modes, an untrusted keyring refused), the whole flow making exactly the exchange and one profile
   read, a forged redirect, a declined sign-in, a refused exchange, a mismatched profile, a lapse, a
   cancel, a busy port, a restart, the session's end, sign-out, environment keys kept out of the
-  sidecar, every IPC answer and push checked for the keys, the code and the token, and the
-  indicator and keys panel in jsdom.
+  sidecar and ignored by a packaged app, every IPC answer and push checked for the keys, the code
+  and the token, and the indicator and keys panel in jsdom.
 - `screen.test.mjs` — the screen in jsdom, with the page's own `fetch` made to throw, its bridge
   answered by main's handlers through the real manager and the real Python sidecar on a fresh
   user-data directory: the first run builds the store
