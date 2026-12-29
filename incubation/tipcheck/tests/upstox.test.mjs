@@ -9,7 +9,7 @@ import { createServer } from "node:net";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { JSDOM } from "jsdom";
-import { load, ROOT, tempDir, waitFor } from "./helpers.mjs";
+import { fakeSeal, load, ROOT, tempDir, waitFor } from "./helpers.mjs";
 
 const oauth = await load("src/main/upstox/oauth.js");
 const { Vault } = await load("src/main/upstox/vault.js");
@@ -27,17 +27,6 @@ const SECRETS = [CLIENT_ID, CLIENT_SECRET, CODE, TOKEN];
 
 // 11:30 IST on 17 Dec 2026.
 const T0 = Date.parse("2026-12-17T06:00:00Z");
-
-/** safeStorage's stand-in: sealed bytes that do not contain the plain text. */
-const fakeSeal = (over = {}) => ({
-  isEncryptionAvailable: () => true,
-  encryptString: (s) => Buffer.concat([Buffer.from("SEALED:"), Buffer.from(s, "utf8").map((b) => b ^ 0x5a)]),
-  decryptString: (b) => {
-    if (b.subarray(0, 7).toString() !== "SEALED:") throw new Error("not sealed by this keychain");
-    return Buffer.from(b.subarray(7).map((x) => x ^ 0x5a)).toString("utf8");
-  },
-  ...over,
-});
 
 async function freePort() {
   const srv = createServer();
@@ -270,6 +259,7 @@ test("sign-in: the browser opens Upstox, the redirect's code is exchanged, the p
   const sealed = readdirSync(t.dir).map((f) => readFileSync(join(t.dir, f)).toString("latin1")).join("\n");
   for (const s of SECRETS) assert.ok(!sealed.includes(s), "sealed on disk");
   assert.equal(JSON.parse(new Vault(t.dir, fakeSeal(), "darwin").read("upstox-session")).accessToken, TOKEN);
+  assert.equal(t.session.tokenForRefresh(), TOKEN, "main alone can read it, for a refresh");
 
   // Reading the state again calls nothing.
   t.handlers[CHANNELS.upstoxState]();
@@ -386,6 +376,7 @@ test("the session survives a restart, ends at 03:30 IST and then asks for a new 
   t.now.t = Date.parse("2026-12-18T03:29:59+05:30");
   assert.equal(again.state().phase, "signed_in");
   t.now.t = Date.parse("2026-12-18T03:30:00+05:30");
+  assert.equal(again.tokenForRefresh(), null, "nothing to read once the session is past its end");
   const ended = again.state();
   assert.equal(ended.phase, "signed_out");
   assert.equal(ended.account, null);
@@ -399,6 +390,7 @@ test("sign-out removes the token; removing the keys signs out too", async () => 
   const t = await setup();
   await signedIn(t);
   const out = t.handlers[CHANNELS.upstoxSignOut]();
+  assert.equal(t.session.tokenForRefresh(), null);
   assert.equal(out.phase, "signed_out");
   assert.equal(out.endedAt, null);
   assert.equal(existsSync(join(t.dir, "upstox-session.sealed")), false);

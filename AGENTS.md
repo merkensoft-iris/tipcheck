@@ -5,16 +5,16 @@ invest. An Electron app for an investor holding for a month to a quarter — pic
 filings and prices, run the checks, read the report.
 
 Built in this order, checks last: **the store and its seed**, then the screens (here now: the
-Electron shell, its Python sidecar, the first screen and Upstox sign-in), then day data (here now:
-Upstox's in `libraries/upstoxday` and the sidecar's refresh routes, NSE's in `libraries/nsebhavcopy`),
-then the recompute of the 550's releases (here now: step 5, in `libraries/tipcheckxbrl`), then the
-checks themselves.
+Electron shell, its Python sidecar, the first screen, Upstox sign-in and "Pull the data"), then day
+data (here now: Upstox's in `libraries/upstoxday` and the sidecar's refresh routes, NSE's in
+`libraries/nsebhavcopy`), then the recompute of the 550's releases (here now: the pledge step in
+`libraries/tipcheckrecompute`, step 5 in `libraries/tipcheckxbrl`), then the checks themselves.
 
 ## Layout
 
 | Directory | What lives there |
 |---|---|
-| `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/`. `tipcheckstore` is the store; `tipcheckseed` is the one-time seed builder; `upstoxday` pulls Upstox day candles; `nsebhavcopy` fetches NSE's daily files into the store; `tipcheckxbrl` is step 5 of the recompute, from the results XBRL |
+| `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/`. `tipcheckstore` is the store; `tipcheckseed` is the one-time seed builder; `upstoxday` pulls Upstox day candles; `nsebhavcopy` fetches NSE's daily files into the store; `tipcheckrecompute` is the recompute, one module per step; `tipcheckxbrl` is its step 5, from the results XBRL |
 | `bin/` | Command-line entry points. They put the libraries on `sys.path` themselves, so no install step is needed |
 | `seed/<version>/` | The committed seed pack: one CSV per table, `MANIFEST.json`, `SHA256SUMS`. Rebuilt by `bin/tipcheck-seed`, never edited by hand |
 | `docs/` | `store.md` is the store's rules — read it before changing anything under `libraries/tipcheckstore/` |
@@ -39,7 +39,7 @@ checks themselves.
 ```sh
 bin/tipcheck-load-seed --db data/tipcheck.sqlite --seed seed/2026-12-v1
 bin/tipcheck-seed --staged <staged-tree> --recovered <recovered-tree> --out seed/2026-12-v1
-python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy libraries/tipcheckxbrl
+python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy libraries/tipcheckrecompute libraries/tipcheckxbrl
 ```
 
 Rebuilding the seed needs the fleet's study output files, which are not in this repository. The

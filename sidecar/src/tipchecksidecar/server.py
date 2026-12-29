@@ -11,6 +11,7 @@ guesses the port can neither pass the check nor read an answer.
     GET  /companies/<id>                          one company and its dated aliases
     GET  /companies/<id>/report                   the eight cards, in order, with their latest runs
     GET  /companies/<id>/cards/<card>             one card
+    GET  /companies/<id>/held                     what the store holds, a kind of data at a time
     GET  /companies/<id>/latest-runs              every check's latest run
     GET  /companies/<id>/history/<check>          a check's run log, newest first
     POST /companies/<id>/prices/refresh           bring the company's Upstox day bars up to date
@@ -257,6 +258,12 @@ def _company_route(conn: sqlite3.Connection, company_id: int, rest: str) -> Any:
             "report": read.report(conn, company_id),
             "latest_runs": read.latest_runs(conn, company_id),
         }
+    if rest == "/held":
+        key = upstoxday.company_instrument(conn, company_id)
+        return read.held(
+            conn, company_id, instrument_key=key,
+            price_locators=upstoxday.source_locators(key) if key else (),
+            benchmarks=upstoxday.BENCHMARKS)
     if rest == "/latest-runs":
         return {"latest_runs": read.latest_runs(conn, company_id)}
     parts = rest.strip("/").split("/")

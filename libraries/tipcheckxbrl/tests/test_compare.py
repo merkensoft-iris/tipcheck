@@ -20,8 +20,8 @@ ROW = {
 }
 
 
-def test_compare_counts_agreement_and_lists_each_difference(store, data_dir, tmp_path):
-    recompute_company(store, NAZARA, data_dir, now=lambda: NOW,
+def test_compare_counts_agreement_and_lists_each_difference(xbrl_store, data_dir, tmp_path):
+    recompute_company(xbrl_store, NAZARA, data_dir, now=lambda: NOW,
                       step1=Direction({"2025-09-30": "down"}),
                       prices=Closes({"2025-11-12": ("2025-11-11", 256.4), "2025-08-12": ("2025-08-11", 1401.5)}))
     events = tmp_path / "events.csv"
@@ -29,7 +29,7 @@ def test_compare_counts_agreement_and_lists_each_difference(store, data_dir, tmp
         writer = csv.DictWriter(f, list(ROW))
         writer.writeheader()
         writer.writerow(ROW)
-    result = comparing.compare(store, events)
+    result = comparing.compare(xbrl_store, events)
     agree = {name for (_, name), c in result.counts.items() if c["agree"]}
     assert {"margin_change", "other_income_share", "tax_change", "core_profit_yoy", "finance_cost_yoy",
             "borrowings_6m", "signs_list", "goodwill_share", "ocf_vs_pat", "fcf_positive"} <= agree

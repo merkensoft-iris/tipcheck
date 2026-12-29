@@ -76,104 +76,104 @@ def fake_nse(tmp_path: Path, answers: dict[str, object]):
     return SimpleNamespace(client=client, harvest=SimpleNamespace(download=download)), asked
 
 
-def _sources(store, outcome: str) -> list:
-    return store.execute(
+def _sources(xbrl_store, outcome: str) -> list:
+    return xbrl_store.execute(
         "SELECT * FROM source WHERE kind = 'nse_results_xbrl' AND outcome = ? AND fetched_at > '2026-12-15'"
         " ORDER BY source_id", (outcome,)).fetchall()
 
 
-def test_it_asks_only_for_listed_files_not_yet_on_disk(store, data_dir):
-    files = fetching.wanted(store, data_dir, ["NAZARA"])
+def test_it_asks_only_for_listed_files_not_yet_on_disk(xbrl_store, data_dir):
+    files = fetching.wanted(xbrl_store, data_dir, ["NAZARA"])
     assert [w.locator for w in files] == [locator(NAZARA, "INDAS_112296_1226476_14082024062039.xml")]
     assert files[0].url == PREFIX + "INDAS_112296_1226476_14082024062039.xml"
     empty = data_dir.parent / "empty"
-    assert len(fetching.wanted(store, empty, None)) == 8        # both companies; the file-less row is not asked
-    assert len(fetching.wanted(store, empty, ["NAZARA"], since="2025-01-01", until="2025-06-30")) == 2
-    assert len(fetching.wanted(store, empty, None, limit=3)) == 3
+    assert len(fetching.wanted(xbrl_store, empty, None)) == 8        # both companies; the file-less row is not asked
+    assert len(fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-01-01", until="2025-06-30")) == 2
+    assert len(fetching.wanted(xbrl_store, empty, None, limit=3)) == 3
 
 
-def test_a_fetched_file_lands_in_the_data_folder_with_a_source_row(store, data_dir, tmp_path):
+def test_a_fetched_file_lands_in_the_data_folder_with_a_source_row(xbrl_store, data_dir, tmp_path):
     empty = tmp_path / "fresh"
     nse, asked = fake_nse(tmp_path, {})
-    files = fetching.wanted(store, empty, ["NAZARA"], since="2025-09-30")
-    report = fetching.fetch(store, empty, files, nse, cli=object(), clock=evening, now=lambda: "2026-12-29T22:00:00+05:30")
+    files = fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-09-30")
+    report = fetching.fetch(xbrl_store, empty, files, nse, cli=object(), clock=evening, now=lambda: "2026-12-29T22:00:00+05:30")
     assert report.exit_code == fetching.EXIT_OK
     assert asked == ["INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml"]
     landed = empty / locator(NAZARA, "INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml")
     assert landed.is_file()
-    (row,) = _sources(store, "content")
+    (row,) = _sources(xbrl_store, "content")
     assert row["sha256"] == "22a1fb19f599d2dcbf3e021f06f212667ddc8e702d4a8b6647371ab27b96c18c"
     assert row["locator"] == locator(NAZARA, "INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml")
-    assert fetching.wanted(store, empty, ["NAZARA"], since="2025-09-30") == []
+    assert fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-09-30") == []
 
 
-def test_a_404_is_recorded_and_not_asked_again_and_a_failure_is(store, data_dir, tmp_path):
+def test_a_404_is_recorded_and_not_asked_again_and_a_failure_is(xbrl_store, data_dir, tmp_path):
     nse, asked = fake_nse(tmp_path, {"INDAS_112296_1226476_14082024062039.xml": NotFound()})
-    report = fetching.fetch(store, data_dir, fetching.wanted(store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
+    report = fetching.fetch(xbrl_store, data_dir, fetching.wanted(xbrl_store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
     assert report.absent == [locator(NAZARA, "INDAS_112296_1226476_14082024062039.xml")]
-    assert "404" in _sources(store, "absent")[0]["detail"]
-    assert fetching.wanted(store, data_dir, ["NAZARA"]) == []
+    assert "404" in _sources(xbrl_store, "absent")[0]["detail"]
+    assert fetching.wanted(xbrl_store, data_dir, ["NAZARA"]) == []
 
     empty = tmp_path / "fresh"
     nse, _ = fake_nse(tmp_path, {"INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml": Failed("rc=28 http=0")})
-    report = fetching.fetch(store, empty, fetching.wanted(store, empty, ["NAZARA"], since="2025-09-30"), nse, cli=object(), clock=evening)
+    report = fetching.fetch(xbrl_store, empty, fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-09-30"), nse, cli=object(), clock=evening)
     assert report.exit_code == fetching.EXIT_TRANSIENT
-    assert len(fetching.wanted(store, empty, ["NAZARA"], since="2025-09-30")) == 1
+    assert len(fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-09-30")) == 1
 
 
-def test_the_first_refusal_stops_the_fetch_and_writes_nothing(store, tmp_path):
+def test_the_first_refusal_stops_the_fetch_and_writes_nothing(xbrl_store, tmp_path):
     empty = tmp_path / "fresh"
     first = "INDAS_116761_1315191_15112024045205.xml"
     nse, asked = fake_nse(tmp_path, {first: Refused("http 403")})
-    files = fetching.wanted(store, empty, ["NAZARA"])
-    report = fetching.fetch(store, empty, files, nse, cli=object(), clock=evening)
+    files = fetching.wanted(xbrl_store, empty, ["NAZARA"])
+    report = fetching.fetch(xbrl_store, empty, files, nse, cli=object(), clock=evening)
     assert report.exit_code == fetching.EXIT_REFUSED
     assert asked == ["INDAS_112296_1226476_14082024062039.xml", first]   # nothing after the refusal
-    assert len(_sources(store, "refused")) == 1
+    assert len(_sources(xbrl_store, "refused")) == 1
     assert not (empty / locator(NAZARA, first)).exists()
 
 
-def test_market_hours_stop_the_fetch(store, tmp_path):
+def test_market_hours_stop_the_fetch(xbrl_store, tmp_path):
     nse, asked = fake_nse(tmp_path, {"INDAS_112296_1226476_14082024062039.xml": MarketHours("08:00-15:45 IST")})
-    report = fetching.fetch(store, tmp_path / "fresh", fetching.wanted(store, tmp_path / "fresh", ["NAZARA"]), nse, cli=object(), clock=evening)
+    report = fetching.fetch(xbrl_store, tmp_path / "fresh", fetching.wanted(xbrl_store, tmp_path / "fresh", ["NAZARA"]), nse, cli=object(), clock=evening)
     assert report.exit_code == fetching.EXIT_MARKET_HOURS
     assert len(asked) == 1
 
 
-def test_a_link_outside_nses_archive_is_never_requested(store, data_dir, tmp_path):
-    with store:
-        store.execute("UPDATE source SET detail = 'https://example.com/x.xml'"
+def test_a_link_outside_nses_archive_is_never_requested(xbrl_store, data_dir, tmp_path):
+    with xbrl_store:
+        xbrl_store.execute("UPDATE source SET detail = 'https://example.com/x.xml'"
                       " WHERE locator = ?", (locator(NAZARA, "INDAS_112296_1226476_14082024062039.xml"),))
     nse, asked = fake_nse(tmp_path, {})
-    report = fetching.fetch(store, data_dir, fetching.wanted(store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
+    report = fetching.fetch(xbrl_store, data_dir, fetching.wanted(xbrl_store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
     assert asked == []
     assert report.failed and report.asked == 0
 
 
-def test_another_nsefilings_run_holding_the_lock_stops_this_one(store, data_dir, tmp_path):
+def test_another_nsefilings_run_holding_the_lock_stops_this_one(xbrl_store, data_dir, tmp_path):
     import fcntl
     nse, asked = fake_nse(tmp_path, {})
     lock_path = tmp_path / "nsefilings-state" / "run.lock"
     lock_path.parent.mkdir(parents=True)
     with open(lock_path, "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
-        report = fetching.fetch(store, data_dir, fetching.wanted(store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
+        report = fetching.fetch(xbrl_store, data_dir, fetching.wanted(xbrl_store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
     assert asked == [] and report.stopped
 
 
 @pytest.mark.parametrize("hour, minute", [(8, 0), (15, 46), (16, 29)])
-def test_a_fetch_does_not_start_in_the_hosts_quiet_hours(store, tmp_path, hour, minute):
+def test_a_fetch_does_not_start_in_the_hosts_quiet_hours(xbrl_store, tmp_path, hour, minute):
     nse, asked = fake_nse(tmp_path, {})
-    files = fetching.wanted(store, tmp_path / "fresh", ["NAZARA"])
-    report = fetching.fetch(store, tmp_path / "fresh", files, nse, cli=object(),
+    files = fetching.wanted(xbrl_store, tmp_path / "fresh", ["NAZARA"])
+    report = fetching.fetch(xbrl_store, tmp_path / "fresh", files, nse, cli=object(),
                             clock=lambda: datetime(2026, 12, 29, hour, minute, tzinfo=IST))
     assert asked == [] and report.exit_code == fetching.EXIT_MARKET_HOURS
 
 
-def test_a_fetch_runs_after_1630_and_at_weekends(store, tmp_path):
+def test_a_fetch_runs_after_1630_and_at_weekends(xbrl_store, tmp_path):
     for when in (datetime(2026, 12, 29, 16, 30, tzinfo=IST), datetime(2027, 1, 2, 11, 0, tzinfo=IST)):
         nse, asked = fake_nse(tmp_path, {})
         empty = tmp_path / f"fresh-{when.day}"
-        report = fetching.fetch(store, empty, fetching.wanted(store, empty, ["NAZARA"], since="2025-09-30"),
+        report = fetching.fetch(xbrl_store, empty, fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-09-30"),
                                 nse, cli=object(), clock=lambda: when)
         assert asked and report.exit_code == fetching.EXIT_OK

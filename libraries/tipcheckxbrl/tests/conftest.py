@@ -22,7 +22,7 @@ def no_network(monkeypatch):
 
 
 @pytest.fixture
-def store(tmp_path):
+def xbrl_store(tmp_path):
     conn = connect(tmp_path / "tipcheck.sqlite")
     build_store(conn)
     return conn

@@ -22,7 +22,9 @@
     "src/main/upstox/*.ts",
     "src/main/bridge.ts",
     "src/main/paths.ts",
+    "src/main/pull.ts",
     "src/renderer/app.ts",
+    "src/renderer/pull.ts",
     "src/renderer/signin.ts",
     "src/renderer/format.ts"
   ]

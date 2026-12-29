@@ -8,6 +8,8 @@ export const CHANNELS = {
   findCompanies: "tipcheck:find-companies",
   report: "tipcheck:report",
   history: "tipcheck:history",
+  held: "tipcheck:held",
+  pullPrices: "tipcheck:pull-prices",
   restart: "tipcheck:restart-sidecar",
   logs: "tipcheck:logs",
   upstoxState: "tipcheck:upstox-state",
@@ -134,7 +136,12 @@ export interface Report {
     run: Run | null;
   };
   breakouts: { breakouts: Answered[]; count: number; held: number; run: Run | null };
-  vs_market: { windows: Record<string, Tally>; run: Run | null };
+  vs_market: {
+    windows: Record<string, Tally>;
+    /** The releases with no window to count, and which kind of gap each is. */
+    gaps: { subject: string; subject_date: string | null; status: string; reason: string | null }[];
+    run: Run | null;
+  };
   valuation: { latest: Answered | null; releases: Answered[]; with_a_pe: number; of: number; run: Run | null };
   balance_sheet: { latest: Answered | null; releases: Answered[]; run: Run | null };
   risks_news: {
@@ -192,6 +199,62 @@ export interface HistoryView {
   runs: HistoryRun[];
 }
 
+/** How much of one kind of data the store holds, from when to when, and when it was last fetched. */
+export interface HeldSpan {
+  count: number;
+  first: string | null;
+  last: string | null;
+  fetched_at: string | null;
+}
+
+/** The same for a kind kept per company; `companies` is how many companies the store has any of it for. */
+export interface HeldKind extends HeldSpan {
+  companies: number;
+}
+
+export interface HeldFilings extends HeldKind {
+  /** Filings that were listed with no file to read. */
+  no_file: number;
+  /** The latest filing's own form: "banking" for a bank. */
+  format: string | null;
+}
+
+/** What the store really holds for one company: the sidecar's read.held. */
+export interface Held {
+  /** Companies in the store. */
+  companies: number;
+  results: HeldFilings;
+  shareholding: HeldFilings;
+  corporate_actions: HeldKind;
+  news: HeldKind;
+  prices: HeldSpan & {
+    /** What Upstox is asked for; null when the store has no current ISIN for the company. */
+    instrument_key: string | null;
+    /** The last request to Upstox that left a record, a failed one included. */
+    last_try: { fetched_at: string; outcome: "content" | "unchanged" | "absent" | "failed" | "refused"; detail: string | null } | null;
+    /** Prices held for this company that are not that series: an earlier ISIN's, or NSE's unadjusted ones. */
+    others: (HeldSpan & { instrument_key: string; vendor: string })[];
+  };
+  benchmarks: Record<string, HeldSpan>;
+}
+
+/** What a price refresh did (sidecar/README.md, "Refreshing prices"). */
+export interface PriceRefresh {
+  what: "first_pull" | "topped_up" | "repulled" | "nothing_new";
+  /** Why the history was pulled again, in words; null otherwise. */
+  reason: string | null;
+  first_date: string;
+  last_date: string;
+  bars: number;
+  bars_added: number;
+  added_from: string | null;
+  added_to: string | null;
+  /** The last day whose session was over when the refresh started. */
+  checked_through: string;
+  volume_differences: number;
+  requests: number;
+}
+
 /**
  * Upstox sign-in, as main tells the renderer about it. Main holds the app's keys and the access token
  * (in the OS keychain) and never sends either here: this is the whole of what the renderer learns.
@@ -239,8 +302,12 @@ export interface Bridge {
   findCompanies(text: string): Promise<Answer<Search>>;
   report(companyId: number): Promise<Answer<ReportView>>;
   history(companyId: number, checkId: string): Promise<Answer<HistoryView>>;
+  /** What the store holds for the company. Reads only. */
+  held(companyId: number): Promise<Answer<Held>>;
+  /** Bring the company's day prices up to date from Upstox: over a minute at worst. */
+  pullPrices(companyId: number): Promise<Answer<PriceRefresh>>;
   restartSidecar(): Promise<AppState>;
-  /** The sidecar log's recent lines (token redacted), for the screen's "what happened". */
+  /** The sidecar log's recent lines (tokens redacted), for the screen's "what happened". */
   logs(): Promise<string[]>;
   upstox: UpstoxBridge;
 }

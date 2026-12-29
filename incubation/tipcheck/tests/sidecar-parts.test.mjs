@@ -150,6 +150,30 @@ test("the log redacts the token, keeps a ring, appends across spawns and rolls w
   assert.match(readFileSync(file, "utf8"), /after the roll\n$/);
 });
 
+test("the log hides both tokens at once, the earlier ones too, and one split across chunks", () => {
+  const log = new SidecarLog(null);
+  const sidecar = "a1".repeat(32);
+  const [first, second] = ["upstox.FIRST-token", "upstox.FIRST-token.and-more"];
+  for (const secret of [sidecar, first, second, first]) log.redact(secret);
+  log.write(`one ${sidecar} two ${first} three ${second}`);
+  assert.match(log.lines()[0], /\] one <token> two <token> three <token>$/);
+
+  // Read in chunks: the splitter gives the log whole lines, so a token cut in two is one again.
+  const lines = new LineSplitter((text) => log.clean(text));
+  assert.deepEqual(lines.push(`said ${second.slice(0, 9)}`), []);
+  for (const line of lines.push(`${second.slice(9)} aloud\n`)) log.write(line);
+  assert.match(log.lines()[1], /\] said <token> aloud$/);
+
+  // A runaway line is cut to its last 64 KB. Wherever the cut falls, it leaves no half of a token.
+  for (const after of [64 * 1024 - 5, 64 * 1024 - 12]) {
+    const runaway = new LineSplitter((text) => log.clean(text));
+    runaway.push(`${"x".repeat(100)}${second}`);
+    runaway.push("y".repeat(after));
+    const [line] = runaway.push("\n");
+    assert.doesNotMatch(line, /upstox|FIRST|and-more|more/);
+  }
+});
+
 test("the log rolls mid-session once one instance writes past the limit", () => {
   const dir = tempDir("log-roll");
   const file = join(dir, "sidecar.log");
@@ -188,16 +212,19 @@ test("the bridge checks every argument before it asks the sidecar", async () => 
     assert.equal((await h.findCompanies(bad)).error, "bad_request");
   }
   for (const bad of [0, -1, 1.5, "1", null, 1e10]) assert.equal((await h.report(bad)).error, "bad_request");
+  for (const bad of [0, "1", null, "1/prices/refresh"]) assert.equal((await h.held(bad)).error, "bad_request");
   assert.equal((await h.history(1, "results_quality; DROP")).error, "bad_request");
   assert.equal((await h.history(1, "breakout_gates")).error, "bad_request");
   assert.deepEqual(sidecar.asked, []);
 
   await h.findCompanies("  PVR & co ");
   await h.report(625);
+  await h.held(625);
   for (const card of CARD_IDS) await h.history(625, card);
   assert.deepEqual(sidecar.asked, [
     "/companies?q=PVR%20%26%20co",
     "/companies/625/report",
+    "/companies/625/held",
     ...CARD_IDS.map((c) => `/companies/625/history/${c}`),
   ]);
   assert.equal(CARD_IDS.length, 8);

@@ -6,7 +6,7 @@ nowhere but the request's own header. The rules are in this package's README.
 """
 
 from .instruments import BENCHMARKS, NIFTY_50, NIFTYBEES, company_instrument, folder_name
-from .refresh import Outcome, RefreshFailed, RefreshRunning, last_finished_session, refresh
+from .refresh import Outcome, RefreshFailed, RefreshRunning, last_finished_session, refresh, source_locators
 from .vendor import Pacer, Reply, token_is_usable
 
 __all__ = [
@@ -20,6 +20,7 @@ __all__ = [
     "RefreshRunning",
     "last_finished_session",
     "refresh",
+    "source_locators",
     "Pacer",
     "Reply",
     "token_is_usable",
