@@ -68,6 +68,7 @@ class QuarterResult:
     base_kind: str | None = None  # "YoY" or "QoQ"
     base_used: str | None = None  # "YoY vs 2406" - the display label
     previous_row: FinancialsRow | None = None  # the release for the quarter immediately before
+    previous_not_a_quarter: bool = False  # there is one, but its figures are not that quarter's
     profit_change_pct: float | None = None
     direction: str | None = None
     size: str | None = None
@@ -111,14 +112,27 @@ def _exact(by_period: dict[date, list[FinancialsRow]], period_end: date, *, basi
     return None
 
 
+def _not_a_quarter(row: FinancialsRow, months: int | None) -> QuarterResult:
+    if months is None:
+        return QuarterResult(
+            row, status="period_not_settled", reason="what period this filing's figures cover is not settled"
+        )
+    length = {6: "half-year", 12: "full-year"}.get(months, f"{months}-month")
+    return QuarterResult(row, status="not_a_quarter", reason=f"this filing gives only {length} figures")
+
+
 def compute_company(
-    rows: list[FinancialsRow], held_back: dict[tuple[str, str, date], date]
+    rows: list[FinancialsRow],
+    held_back: dict[tuple[str, str, date], date],
+    not_quarters: dict[tuple[str, str, date], int | None],
 ) -> list[QuarterResult]:
     """Every release of one company, in the order `rows` was given.
 
-    `held_back` names the earlier period of a two-period file (`financials.held_back_periods`);
-    those releases - and any release whose own figures are blank - are never used as a base for
-    another quarter, and never get a direction of their own.
+    `held_back` names the earlier period of a two-period file (`financials.held_back_periods`), and
+    `not_quarters` the releases whose figures are not one quarter's, with the months they cover
+    (None: not settled; `run.not_quarters` reads them from the store). Those releases - and any
+    release whose own figures are blank - are never used as a base for another quarter, and never
+    get a direction of their own.
 
     Returns one `QuarterResult` per row, **oldest first** - `financials.csv` itself is not sorted,
     and acceleration needs to walk the prior quarter in time.
@@ -127,7 +141,9 @@ def compute_company(
     usable = [
         row
         for row in rows
-        if row.has_data and (row.symbol, row.basis, row.period_end) not in held_back
+        if row.has_data
+        and (row.symbol, row.basis, row.period_end) not in held_back
+        and (row.symbol, row.basis, row.period_end) not in not_quarters
     ]
     usable_desc = sorted(usable, key=lambda r: r.period_end, reverse=True)
     usable_by_period: dict[date, list[FinancialsRow]] = {}
@@ -157,15 +173,33 @@ def compute_company(
                 QuarterResult(row, status="no_data", reason="the file lists no profit, revenue or EPS")
             )
             continue
+        if key in not_quarters:
+            results.append(_not_a_quarter(row, not_quarters[key]))
+            continue
 
         yoy_base = _exact(usable_by_period, _year_ago(row.period_end), basis=row.basis)
         qoq_base = _nearest_before(usable_desc, row.period_end, basis=row.basis)
+        before = [
+            r
+            for r in rows
+            if (r.symbol, r.basis, r.period_end) in not_quarters
+            and _is_previous_quarter(r.period_end, row.period_end)
+        ]
+        lost_base = "".join(
+            f"; the {r.period_end.isoformat()} filing does not give that quarter's figures alone"
+            for r in rows
+            if (r.symbol, r.basis, r.period_end) in not_quarters
+            and r.basis == row.basis
+            and (r in before or r.period_end == _year_ago(row.period_end))
+        )
         if yoy_base is not None:
             base, base_kind = yoy_base, "YoY"
         elif qoq_base is None:
             results.append(
                 QuarterResult(
-                    row, status="no_base", reason="no earlier quarter on this basis to compare profit against"
+                    row,
+                    status="no_base",
+                    reason=f"no earlier quarter on this basis to compare profit against{lost_base}",
                 )
             )
             continue
@@ -175,7 +209,7 @@ def compute_company(
                     row,
                     status="no_previous_quarter",
                     reason="no year-ago or previous quarter on this basis to compare profit against; "
-                    f"the latest earlier release on this basis is {qoq_base.period_end.isoformat()}",
+                    f"the latest earlier release on this basis is {qoq_base.period_end.isoformat()}{lost_base}",
                 )
             )
             continue
@@ -221,6 +255,7 @@ def compute_company(
             base_kind=base_kind,
             base_used=base_used,
             previous_row=rev_qoq_row,
+            previous_not_a_quarter=rev_qoq_row is None and bool(before),
             profit_change_pct=pct,
             direction=direction,
             size=size,

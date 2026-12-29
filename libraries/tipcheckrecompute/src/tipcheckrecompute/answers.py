@@ -2,7 +2,8 @@
 
 `results_quality` already exists in `check_def` (the seed's `study_import` version); this module
 adds the recompute's own version beside it, per the captain's rule: one `check_run` per check,
-`origin = recomputed`, `study_id = recompute:v3v4`, version `recompute-v3v4/1`.
+`origin = recomputed`, `study_id = recompute:v3v4`, version `recompute-v3v4/2`. Version 1 read half-year
+figures as a quarter's; the version rose so that its answers are replaced, not kept as current.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from tipcheckstore import Answer, Measure
 from .direction import QuarterResult
 
 CHECK_ID = "results_quality"
-VERSION = "recompute-v3v4/1"
+VERSION = "recompute-v3v4/2"
 ORIGIN = "recomputed"
 STUDY_ID = "recompute:v3v4"
 PARAMS = json.dumps(
@@ -51,6 +52,8 @@ def subject_for(result: QuarterResult) -> str:
 
 
 def _previous_quarter_measure(name: str, pct: float | None, result: QuarterResult) -> Measure:
+    if result.previous_not_a_quarter:
+        return Measure(name, status="unavailable", reason="the filing before this one does not give its quarter alone")
     if result.previous_row is None:
         return Measure(name, status="unavailable", reason="no release for the quarter immediately before this one")
     if pct is None:
@@ -97,4 +100,31 @@ def build_answer(company_id: int, filing_id: int, base_filing_id: int | None, re
         status="ok",
         measures=measures,
         inputs=inputs,
+    )
+
+
+UNANSWERED_STATUS = {
+    "no_file": "not_in_filing",
+    "no_data": "not_in_filing",
+    "not_a_quarter": "not_in_filing",
+    "held_back": "held_back",
+    "period_not_settled": "held_back",
+    "no_base": "unavailable",
+    "no_previous_quarter": "unavailable",
+    "undefined_base": "not_computed",
+}
+"""Why the method did not answer a release, in the store's own status vocabulary."""
+
+
+def build_unanswered(company_id: int, filing_id: int, result: QuarterResult) -> Answer:
+    """What replaces an earlier recompute's answer for a release this version cannot answer: the
+    status and the reason, no direction and no figure."""
+    return Answer(
+        company_id=company_id,
+        check_id=CHECK_ID,
+        subject=subject_for(result),
+        subject_date=result.row.period_end.isoformat(),
+        status=UNANSWERED_STATUS[result.status],
+        reason=result.reason,
+        inputs=[("filing", filing_id)],
     )

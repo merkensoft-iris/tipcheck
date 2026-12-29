@@ -3,9 +3,12 @@ builds the answers, and writes them through `tipcheckstore.save_run` - the only 
 
 A subject the method cannot answer is **not written**; it is only listed here, so the acceptance
 rule ("the 12 two-period files and 407 file-less rows are listed, not guessed") holds without
-putting a guess into `result`. A company with some releases answered and some skipped gets a
-`partial` run with a reason naming how many releases and why; a company with nothing answerable
-gets no run at all and appears only in the report's unanswered list.
+putting a guess into `result`. The one exception is a subject whose current answer an earlier
+recompute wrote: left alone, that answer would stay current, so it is replaced by one that says why
+there is none. A study's answer, or the app's, is never replaced that way. A company with some
+releases answered and some skipped gets a `partial` run with a reason naming how many releases and
+why; a company with nothing to write gets no run at all and appears only in the report's unanswered
+list.
 """
 
 from __future__ import annotations
@@ -13,13 +16,26 @@ from __future__ import annotations
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from tipcheckstore import RunSpec, save_run
 
-from .answers import CARD_ORDER, CHECK_ID, MEASURE_DEFS, ORIGIN, PARAMS, STUDY_ID, TITLE, VERSION, build_answer
+from .answers import (
+    CARD_ORDER,
+    CHECK_ID,
+    MEASURE_DEFS,
+    ORIGIN,
+    PARAMS,
+    STUDY_ID,
+    TITLE,
+    VERSION,
+    build_answer,
+    build_unanswered,
+    subject_for,
+)
 from .direction import QuarterResult, compute_company
-from .financials import group_by_symbol, held_back_periods, load_financials
+from .financials import FinancialsRow, group_by_symbol, held_back_periods, load_financials
 
 
 @dataclass(frozen=True)
@@ -39,6 +55,7 @@ class RecomputeReport:
     companies_recomputed: int = 0
     companies_unresolved: list[str] = field(default_factory=list)
     answered: int = 0
+    withdrawn: int = 0  # an earlier recompute's answers, replaced by the reason there is none
     unanswered: list[Unanswered] = field(default_factory=list)
 
     @property
@@ -51,6 +68,7 @@ class RecomputeReport:
             "companies_recomputed": self.companies_recomputed,
             "companies_unresolved": sorted(self.companies_unresolved),
             "answered": self.answered,
+            "withdrawn": self.withdrawn,
             "unanswered_by_status": dict(sorted(self.status_counts.items())),
             "unanswered": [
                 {
@@ -107,6 +125,36 @@ def find_filing_id(conn: sqlite3.Connection, company_id: int, period_end, basis:
     return int(row["filing_id"]) if row is not None else None
 
 
+def recompute_answered(conn: sqlite3.Connection, company_id: int, subject: str) -> bool:
+    """Whether the subject's current answer is one a recompute gave (step 1 alone or merged with
+    step 5), not a study's, the app's or an already withdrawn one."""
+    return conn.execute(
+        "SELECT 1 FROM result r JOIN check_run c USING (run_id)"
+        " WHERE r.company_id = ? AND r.check_id = ? AND r.subject = ? AND r.status = 'ok' AND c.origin = ?",
+        (company_id, CHECK_ID, subject, ORIGIN),
+    ).fetchone() is not None
+
+
+def not_quarters(
+    conn: sqlite3.Connection, company_id: int, rows: list[FinancialsRow]
+) -> dict[tuple[str, str, date], int | None]:
+    """The releases whose filing in the store does not cover one quarter, with the months it does
+    (None: not settled). The store decides (docs/store.md, `period_length_from_filing/1`); a
+    release with no figures, or no filing in the store, is not one of them."""
+    months = {
+        (row["period_end"], row["basis"]): row["period_months"]
+        for row in conn.execute(
+            "SELECT period_end, basis, period_months FROM filing WHERE company_id = ? AND kind = 'results'",
+            (company_id,),
+        )
+    }
+    return {
+        (row.symbol, row.basis, row.period_end): months[row.period_end.isoformat(), row.basis]
+        for row in rows
+        if row.has_data and months.get((row.period_end.isoformat(), row.basis), 3) != 3
+    }
+
+
 def recompute_results_direction(
     conn: sqlite3.Connection, financials_path: str | Path, started_at: str
 ) -> RecomputeReport:
@@ -119,9 +167,10 @@ def recompute_results_direction(
     report = RecomputeReport(companies_seen=len(by_symbol))
 
     for symbol, symbol_rows in sorted(by_symbol.items()):
-        quarters = compute_company(symbol_rows, held_back)
         as_of = max(r.period_end for r in symbol_rows).isoformat()
         company_id = find_company_id(conn, symbol, as_of)
+        flagged = {} if company_id is None else not_quarters(conn, company_id, symbol_rows)
+        quarters = compute_company(symbol_rows, held_back, flagged)
         if company_id is None:
             report.companies_unresolved.append(symbol)
             for result in quarters:
@@ -129,10 +178,15 @@ def recompute_results_direction(
             continue
 
         answers = []
+        withdrawn = 0
         skipped: list[tuple[QuarterResult, str, str]] = []
         for result in quarters:
             if not result.ok:
                 skipped.append((result, result.status, result.reason or ""))
+                if recompute_answered(conn, company_id, subject_for(result)):
+                    filing_id = find_filing_id(conn, company_id, result.row.period_end, result.row.basis)
+                    answers.append(build_unanswered(company_id, filing_id, result))
+                    withdrawn += 1
                 continue
             filing_id = find_filing_id(conn, company_id, result.row.period_end, result.row.basis)
             if filing_id is None:
@@ -168,7 +222,8 @@ def recompute_results_direction(
         outcome = save_run(conn, run, answers)
         if outcome.wrote:
             report.companies_recomputed += 1
-        report.answered += outcome.wrote
+        report.answered += outcome.wrote - withdrawn
+        report.withdrawn += withdrawn
 
     return report
 

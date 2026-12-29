@@ -36,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"companies recomputed  {report.companies_recomputed:>8,}")
     print(f"companies unresolved  {len(report.companies_unresolved):>8,}")
     print(f"releases answered     {report.answered:>8,}")
+    print(f"answers withdrawn     {report.withdrawn:>8,}")
     print(f"releases unanswered   {len(report.unanswered):>8,}")
     for status, count in sorted(report.status_counts.items()):
         print(f"  {status:<20} {count:>8,}")

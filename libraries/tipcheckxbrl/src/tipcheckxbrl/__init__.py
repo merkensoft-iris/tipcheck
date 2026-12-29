@@ -5,7 +5,7 @@ valuation, read from the results XBRL files themselves.
 reads one file; `method` is the v4 method (`xq.py`, `bs.py`, `bsval.py`) as pure functions;
 `shares` is the share count from the shareholding filing (`share_count_from_shp/1`); `prices` is
 the interface the price layer fills; `run` saves one company's answers through the store's
-`save.py`, labelled `recomputed`, study `recompute:v3v4`, version `recompute-v3v4/1`.
+`save.py`, labelled `recomputed`, study `recompute:v3v4`, version `run.VERSIONS`.
 """
 
 from .run import ORIGIN, STUDY_ID, VERSION, recompute_company

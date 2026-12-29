@@ -18,8 +18,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "libraries" / "tipcheckstore" / "src"))
-sys.path.insert(0, str(ROOT / "libraries" / "tipcheckxbrl" / "src"))
+for package in ("tipcheckstore", "tipcheckrecompute", "tipcheckxbrl"):
+    sys.path.insert(0, str(ROOT / "libraries" / package / "src"))
 
 from tipcheckstore import connect
 from tipcheckstore.save import Measure
