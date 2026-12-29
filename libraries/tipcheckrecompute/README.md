@@ -57,29 +57,53 @@ full 14,141 rows of `financials.csv` against the committed seed (`seed/2026-12-v
 - Of `events.csv`'s 3,662 releases, 88 are a company's first-ever filing in `financials.csv` (new
   listings such as AEGISVOPAK, BLUESTONE, EMMVEE) — this step leaves them unanswered for the same
   reason `events.csv` itself reads "n/a" for them.
-- Of the other 3,574, this step's `direction` agrees with `events.csv`'s `profit_dir` on 97.2%
-  (3,473), `size` on 97.1%, `revenue_agrees` on 97.2%, `loss_flag` on 98.6%, and `acceleration` on
-  93.4%.
+- Of the other 3,574, this step agrees with `events.csv` on `direction` (`profit_dir`) for 97.2%
+  (3,473), `size` 97.1% (3,472), `revenue_agrees` 97.2% (3,475), `acceleration` 94.7% (3,386) and
+  `loss_flag` 100% (3,574).
 
-Two differences worth naming, found while checking this step's numbers against `events.csv`'s:
+Two rules follow the study's own answers rather than a narrower reading of the method's words:
 
-- **Revenue's own year-on-year change is read regardless of basis.** ABB's 2025-12-31 release
-  reads `profit_base = QoQ` (its 2024-12-31 release was Standalone, not Consolidated) but
-  `revenue_agrees` still reads against that Standalone release's revenue, same as `events.csv`'s
-  own `rev_yoy_pct` for it (5.7083%). This step does the same: only the profit comparison that
-  decides direction requires the current release's own basis; revenue's year-on-year and
-  quarter-on-quarter changes do not.
-- **All 27 of the remaining real disagreements (not counting the 74 where `events.csv` itself
-  reads "n/a") are a YoY-vs-QoQ disagreement, not a wrong number.** For every one of them, this
-  step's *other* base's own change agrees with `events.csv`'s chosen figure almost exactly - for
-  example COHANCE's 2026-09-30 release: this step reads `profit_base = YoY` (-97.99%, "down"),
-  `events.csv` reads `profit_base = QoQ` (+105.02%, "up") - and this step's own `profit_qoq`
-  measure on that same release is 105.02%, matching `events.csv`'s number. So the lost code read
-  the same filings this step does; it chose the other base. The disagreements are concentrated in
-  the two most recent quarters in `financials.csv` (16 at 2026-09-30, 8 at 2026-03-31, 3 at
-  earlier quarters) - a pattern this step's rule ("YoY if the same quarter a year earlier exists
-  on the same basis, else the previous quarter") does not reproduce, and `v2/report.md`'s absence
-  means the actual tie-break cannot be confirmed rather than guessed into matching.
+- **Acceleration** compares this quarter's year-on-year profit change (read regardless of basis,
+  as the `profit_yoy` measure is) against the previous quarter's, whichever base each quarter's
+  direction used. It reads "n/a" only where either quarter has no year-ago release or the
+  previous quarter was not answered. ABB's 2025-12-31..2026-06-30 releases are QoQ-based and
+  `events.csv` still reads them slower, faster and slower than the prior quarter.
+- **The loss flag** reads "loss in quarter or base" when the quarter, its base or the previous
+  quarter is a loss. 63MOONS's 2025-03-31 release is a profit against a profit a year earlier,
+  but 2024-12-31 was a loss, and `events.csv` flags it.
 
-Neither difference was tuned away - this step keeps its own rule (stated in the method's own
-words at the top of `direction.py`) and names where it parts from `events.csv` instead.
+Revenue's own year-on-year and quarter-on-quarter changes are read regardless of basis too:
+ABB's 2025-12-31 release reads `profit_base = QoQ` (its 2024-12-31 release was Standalone), but
+`events.csv` still reads its `rev_yoy_pct` (5.7083%) against that Standalone release.
+
+Every remaining difference, by cause (counts are direction / size / revenue_agrees /
+acceleration):
+
+1. **The study read the release as not quarter-only: 74 / 74 / 72 / 68.** `events.csv` reads
+   `profit_dir = n/a` for 74 releases that `financials.csv` marks `quarter_context = yes`. Most
+   are September releases whose revenue is about twice the June quarter's (half-year figures,
+   e.g. AARTIIND 2026-09-30, CGPOWER 2025-09-30), and most of the rest are audited March
+   releases. The study's own read of the XBRL decided this; this step does not re-read the XBRL
+   (see above), so it answers them from the figures as harvested.
+2. **The knock-on of those same releases: 23 / 23 / 22 / 114.** The study does not use such a
+   release as a base or as a prior quarter either. A year later it falls back to the previous
+   quarter (e.g. BALKRISIND 2026-03-31), and the next quarter's acceleration, or the one after
+   that, reads "n/a" (e.g. CGPOWER 2025-06-30).
+3. **The study's year-ago base on the other basis, against this step's same-basis previous
+   quarter: 4 / 5 / 4 / 0.** ABB 2025-09-30 C, FACT 2026-03-31 S, JYOTHYLAB 2025-06-30 S,
+   NMDC 2025-03-31 S and UCOBANK 2025-06-30 S have no year-ago release on their own basis. This
+   step falls back to the latest earlier release on the same basis, however old (ABB's is
+   2022-06-30). The study compared them with the year-ago release on the other basis, and its
+   figure equals this step's own `profit_yoy` measure for each.
+4. **The prior quarter is a company's first release on a new basis: 0 / 0 / 0 / 6.** ATHERENERG
+   2026-09-30, IREDA 2025-06-30, KIRLPNU 2025-03-31, MANYAVAR 2025-03-31, RATNAVEER 2026-06-30
+   and TIMKEN 2026-03-31. This step leaves the quarter before unanswered (`no_base`, since it has
+   nothing earlier on its basis), so acceleration reads "n/a". The study answered that quarter
+   against the other basis and compared the two.
+5. **Revenue not read across bases: 0 / 0 / 1 / 0.** For JSLL 2026-03-31 C, `events.csv` leaves
+   `rev_yoy_pct` blank and reads revenue against the previous quarter ("revenue flat"). This step
+   reads it against the Standalone release a year earlier (-15.4%, "agrees"), as it does for ABB.
+
+None of these was tuned away. Causes 1-2 need the XBRL re-read that is out of scope here, and
+causes 3-5 are the study departing from its own stated rule in ways that are not consistent
+across companies.

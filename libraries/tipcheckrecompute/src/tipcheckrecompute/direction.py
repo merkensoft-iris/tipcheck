@@ -175,15 +175,16 @@ def compute_company(
 
         direction = direction_label(pct)
         size = size_bucket(abs(pct))
-        loss_flag = "loss in quarter or base" if row.profit < 0 or base.profit < 0 else "profit in both"
         base_used = f"{base_kind} vs {_quarter_tag(base.period_end)}"
 
-        rev_yoy_row = _exact(usable_by_period, _year_ago(row.period_end), basis=None)
-        rev_qoq_row = _nearest_before(usable_desc, row.period_end, basis=None)
+        rev_yoy_row = yoy_base or _exact(usable_by_period, _year_ago(row.period_end), basis=None)
+        rev_qoq_row = qoq_base or _nearest_before(usable_desc, row.period_end, basis=None)
         revenue_yoy_pct = pct_change(row.revenue, rev_yoy_row.revenue) if rev_yoy_row else None
         revenue_qoq_pct = pct_change(row.revenue, rev_qoq_row.revenue) if rev_qoq_row else None
         profit_yoy_pct = pct_change(row.profit, rev_yoy_row.profit) if rev_yoy_row else None
         profit_qoq_pct = pct_change(row.profit, rev_qoq_row.profit) if rev_qoq_row else None
+        losses = [row.profit, base.profit] + ([rev_qoq_row.profit] if rev_qoq_row else [])
+        loss_flag = "loss in quarter or base" if any(p < 0 for p in losses) else "profit in both"
 
         revenue_agrees = _revenue_agrees(direction, pct, revenue_yoy_pct, revenue_qoq_pct)
 
@@ -224,29 +225,38 @@ def _revenue_agrees(
 
 
 def _fill_acceleration(results: list[QuarterResult]) -> None:
-    """Acceleration compares this quarter's own growth against the prior quarter's - both read
-    on the same (YoY) basis, else the comparison is not meaningful and reads "n/a" (confirmed
-    against AADHARHFC's 2024-12-31..2026-01-30 chain, where every QoQ-based quarter, and the
-    first YoY quarter after one, reads "n/a")."""
+    """Acceleration compares this quarter's own year-on-year profit change against the previous
+    quarter's, both read regardless of basis as `profit_yoy` is; "n/a" only where either quarter
+    has no year-ago figure or the previous quarter was not answered (confirmed against ABB's
+    2025-09-30..2026-06-30 chain, where the QoQ-based quarters still read faster or slower, and
+    AADHARHFC's 2024-06-30..2025-03-31 chain, where no year-ago release exists)."""
     for i, result in enumerate(results):
         if result.status != "ok":
             continue
-        prior = _prior_same_basis(results, i)
-        if result.base_kind != "YoY" or prior is None or prior.status != "ok" or prior.base_kind != "YoY":
+        prior = _prior_quarter(results, i)
+        if (
+            result.profit_yoy_pct is None
+            or prior is None
+            or prior.status != "ok"
+            or prior.profit_yoy_pct is None
+        ):
             results[i] = replace(result, acceleration="n/a")
             continue
-        if result.profit_change_pct > prior.profit_change_pct:
+        if result.profit_yoy_pct > prior.profit_yoy_pct:
             label = "faster than prior quarter"
-        elif result.profit_change_pct < prior.profit_change_pct:
+        elif result.profit_yoy_pct < prior.profit_yoy_pct:
             label = "slower than prior quarter"
         else:
             label = "about the same as prior quarter"
         results[i] = replace(result, acceleration=label)
 
 
-def _prior_same_basis(results: list[QuarterResult], index: int) -> QuarterResult | None:
-    basis = results[index].row.basis
-    for j in range(index - 1, -1, -1):
-        if results[j].row.basis == basis:
-            return results[j]
-    return None
+def _prior_quarter(results: list[QuarterResult], index: int) -> QuarterResult | None:
+    """The release for the period just before this one - on the same basis where it exists."""
+    current = results[index].row
+    earlier = [r for r in results[:index] if r.row.period_end < current.period_end]
+    if not earlier:
+        return None
+    period_end = earlier[-1].row.period_end
+    same_period = [r for r in earlier if r.row.period_end == period_end]
+    return next((r for r in same_period if r.row.basis == current.basis), same_period[0])

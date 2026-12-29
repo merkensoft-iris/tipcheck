@@ -121,4 +121,5 @@ def test_a_second_run_with_the_same_inputs_writes_nothing_new(store, tmp_path):
     after_results = store.execute("SELECT count(*) AS n FROM result").fetchone()["n"]
     assert after == before  # the cache hit: same version, same inputs digest, no new run row
     assert after_results == before_results
-    assert second_report.answered == 5
+    assert second_report.companies_recomputed == 0
+    assert second_report.answered == 0

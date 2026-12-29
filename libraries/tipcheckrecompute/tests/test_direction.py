@@ -60,7 +60,7 @@ def test_aadharhfc_chain_yoy_qoq_fallback_and_acceleration():
     jun = results["2024-06-30"]
     assert jun.base_kind == "QoQ"
     assert jun.direction == "flat"  # -0.80%, inside the band
-    assert jun.acceleration == "n/a"  # QoQ-based: not comparable to a prior quarter's growth
+    assert jun.acceleration == "n/a"  # no year-ago release, so no year-on-year growth to compare
 
     # 2024-12-31: still no year-ago row (2023-12-31 absent), QoQ vs 2024-09-30.
     dec = results["2024-12-31"]
@@ -70,14 +70,14 @@ def test_aadharhfc_chain_yoy_qoq_fallback_and_acceleration():
     assert dec.acceleration == "n/a"
     assert dec.loss_flag == "profit in both"
 
-    # 2025-03-31: 2024-03-31 now exists, so YoY is used - but the prior quarter (Dec) was QoQ,
-    # so the comparison still is not meaningful.
+    # 2025-03-31: 2024-03-31 now exists, so YoY is used - but the prior quarter (Dec) has no
+    # year-ago release of its own, so there is nothing to compare against.
     mar = results["2025-03-31"]
     assert mar.base_kind == "YoY"
     assert mar.profit_change_pct == pytest.approx(21.3521, abs=0.01)
     assert mar.acceleration == "n/a"
 
-    # 2025-06-30: both this and the prior quarter (Mar) are YoY, so acceleration compares them.
+    # 2025-06-30: both this and the prior quarter (Mar) have a year-on-year change to compare.
     jun25 = results["2025-06-30"]
     assert jun25.base_kind == "YoY"
     assert jun25.profit_change_pct == pytest.approx(18.5570, abs=0.01)
@@ -98,6 +98,45 @@ def test_63moons_yoy_loss_in_base_and_large_bucket():
     assert jun26.loss_flag == "loss in quarter or base"
     assert jun26.revenue_yoy_pct == pytest.approx(350.4836, abs=0.01)
     assert jun26.revenue_agrees == "disagrees"  # profit down, revenue up: opposite signs
+
+
+def test_loss_in_the_previous_quarter_flags_a_quarter_with_profit_in_both_it_and_its_base():
+    # 63MOONS 2025-03-31: a profit against a profit a year earlier, but the quarter just before
+    # (2024-12-31) was a loss - events.csv reads "loss in quarter or base".
+    rows = [
+        row("63MOONS", "2024-03-31", profit=38236000.0, revenue=375280000.0),
+        row("63MOONS", "2024-12-31", profit=-232023000.0, revenue=117761000.0),
+        row("63MOONS", "2025-03-31", profit=109955000.0, revenue=136367000.0),
+    ]
+    results = {r.row.period_end.isoformat(): r for r in compute_company(rows, {})}
+    mar = results["2025-03-31"]
+    assert mar.base_kind == "YoY"
+    assert mar.loss_flag == "loss in quarter or base"
+
+
+def test_acceleration_compares_year_on_year_growth_even_for_qoq_based_quarters():
+    # ABB 2025-06-30 (Standalone) to 2026-06-30 (Consolidated): from 2025-12-31 the direction
+    # falls back to the previous quarter, yet events.csv still reads every acceleration - each
+    # quarter's year-on-year profit change against the one before it, regardless of basis.
+    rows = [
+        row("ABB", "2022-06-30", "C", profit=1456700000.0, revenue=20978500000.0),
+        row("ABB", "2024-06-30", "S", profit=4434900000.0, revenue=28308600000.0),
+        row("ABB", "2024-09-30", "S", profit=4404500000.0, revenue=29121600000.0),
+        row("ABB", "2024-12-31", "S", profit=5284100000.0, revenue=33649300000.0),
+        row("ABB", "2025-03-31", "S", profit=4746300000.0, revenue=31595600000.0),
+        row("ABB", "2025-06-30", "S", profit=3517400000.0, revenue=31754400000.0),
+        row("ABB", "2025-09-30", "C", profit=4090400000.0, revenue=33107200000.0),
+        row("ABB", "2025-12-31", "C", profit=4328500000.0, revenue=35570100000.0),
+        row("ABB", "2026-03-31", "C", profit=17836500000.0, revenue=31840600000.0),
+        row("ABB", "2026-06-30", "C", profit=3623000000.0, revenue=35588700000.0),
+    ]
+    results = {r.row.basis + r.row.period_end.isoformat(): r for r in compute_company(rows, {})}
+    assert results["C2025-12-31"].base_kind == "QoQ"
+    assert results["C2025-12-31"].acceleration == "slower than prior quarter"  # -18.08 < -7.13
+    assert results["C2026-03-31"].base_kind == "QoQ"
+    assert results["C2026-03-31"].acceleration == "faster than prior quarter"  # 275.80 > -18.08
+    assert results["C2026-06-30"].base_kind == "QoQ"
+    assert results["C2026-06-30"].acceleration == "slower than prior quarter"  # 3.00 < 275.80
 
 
 def test_revenue_comparison_ignores_basis_mismatch_on_profit():
