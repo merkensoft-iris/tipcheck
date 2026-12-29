@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Fetch NSE's daily bhavcopy files into the store. Run `bin/tipcheck-bhavcopy --help`."""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+for package in ("tipcheckstore", "nsebhavcopy"):
+    sys.path.insert(0, str(ROOT / "libraries" / package / "src"))
+
+from nsebhavcopy.__main__ import main
+
+if __name__ == "__main__":
+    sys.exit(main())

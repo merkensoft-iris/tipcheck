@@ -10,6 +10,13 @@ export const CHANNELS = {
   history: "tipcheck:history",
   restart: "tipcheck:restart-sidecar",
   logs: "tipcheck:logs",
+  upstoxState: "tipcheck:upstox-state",
+  upstoxStateChanged: "tipcheck:upstox-state-changed",
+  upstoxSaveKeys: "tipcheck:upstox-save-keys",
+  upstoxForgetKeys: "tipcheck:upstox-forget-keys",
+  upstoxSignIn: "tipcheck:upstox-sign-in",
+  upstoxCancel: "tipcheck:upstox-cancel",
+  upstoxSignOut: "tipcheck:upstox-sign-out",
 } as const;
 
 /** The sidecar's lifecycle, as main's SidecarManager tracks it. */
@@ -185,6 +192,46 @@ export interface HistoryView {
   runs: HistoryRun[];
 }
 
+/**
+ * Upstox sign-in, as main tells the renderer about it. Main holds the app's keys and the access token
+ * (in the OS keychain) and never sends either here: this is the whole of what the renderer learns.
+ */
+export interface UpstoxState {
+  /** Where the app's own Upstox keys come from: none yet, the keychain, or the environment (a development run). */
+  keys: "none" | "keychain" | "environment";
+  /** Why nothing can be kept in the keychain on this computer, or null when it can. */
+  keychainProblem: string | null;
+  /** The redirect URL the sign-in listens on (the saved one, or the default to register). Not a secret. */
+  redirectUri: string;
+  phase: "signed_out" | "waiting" | "signed_in";
+  /** Who is signed in: Upstox's user id and name, from the profile read at sign-in. */
+  account: { userId: string; userName: string | null } | null;
+  /** When the signed-in session ends (Upstox ends every token at 03:30 IST), ISO 8601 with +05:30. */
+  expiresAt: string | null;
+  /** When the last session ended by itself, so the screen can ask for a new sign-in. */
+  endedAt: string | null;
+  /** What went wrong with the last sign-in, in words; never a key, a code or a token. */
+  error: string | null;
+}
+
+/** What the keys form sends main, once. Main keeps it in the keychain and never sends it back. */
+export interface UpstoxKeysInput {
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+}
+
+export interface UpstoxBridge {
+  state(): Promise<UpstoxState>;
+  onState(fn: (state: UpstoxState) => void): void;
+  saveKeys(keys: UpstoxKeysInput): Promise<Answer<UpstoxState>>;
+  forgetKeys(): Promise<UpstoxState>;
+  /** Opens Upstox's sign-in in the system browser and answers at once; the outcome arrives through onState. */
+  signIn(): Promise<UpstoxState>;
+  cancel(): Promise<UpstoxState>;
+  signOut(): Promise<UpstoxState>;
+}
+
 /** `window.tipcheck`: everything the renderer can ask for. */
 export interface Bridge {
   state(): Promise<AppState>;
@@ -195,4 +242,5 @@ export interface Bridge {
   restartSidecar(): Promise<AppState>;
   /** The sidecar log's recent lines (token redacted), for the screen's "what happened". */
   logs(): Promise<string[]>;
+  upstox: UpstoxBridge;
 }

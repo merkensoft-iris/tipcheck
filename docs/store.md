@@ -64,8 +64,9 @@ A run's own status is `done`, `partial`, `cant_run` or `failed`.
   converts once.
 - Raw layers are **append-only**: a revision is a new `filing` row beside the original.
 - A **failed fetch is a `source` row**, never a data row and never silence.
-- The Upstox login token is never in the database or the data folder. It belongs in the OS keychain
-  (Electron's `safeStorage`).
+- The Upstox login token is never in the database, `raw/` or `exports/`, and never on disk in the
+  clear. It belongs in the OS keychain (Electron's `safeStorage`): the app keeps only the sealed
+  bytes, in `credentials/` under its userData (`incubation/tipcheck/README.md`, Upstox sign-in).
 - One database file per installation.
 
 ## How a re-run updates the store
@@ -129,6 +130,7 @@ change, restatement or split.
 | Results and shareholding XBRL, parsed facts | `data/raw/nse/`; `filing`, `filing_fact`, `shareholding` | a new or revised filing is listed; a revision is a new row |
 | Corporate actions | `corporate_action` | every pull — a new split invalidates the price series |
 | Upstox day bars and benchmarks | `data/raw/upstox/`; `price_series`, `price_bar` | topped up from the last day; a mismatch or a split since the last pull forces a **full re-pull as a new series**, because Upstox re-adjusts its history on a split |
+| NSE bhavcopy day bars, whole market (`vendor = nse_bhavcopy`, `adjustment = raw`) | `data/raw/nse/bhavcopy/`; `price_series`, `price_bar` | one file per session, loaded by `bin/tipcheck-bhavcopy`; a date already held is not re-asked for, `--refetch` picks up a correction and its bars replace the date's — see `libraries/nsebhavcopy/README.md` |
 | News | `news_item` | topped up |
 | Check answers | `result`, `measure` | per subject, when its digest or the check version changes |
 | The evidence pack | `evidence` | a new `pack_version` |
@@ -150,7 +152,7 @@ visible query over stored labels rather than a stored number.
     nse/results-xbrl/<SYMBOL>/<file>.xml
     nse/shp-xbrl/<SYMBOL>/<file>.xml
     nse/corporate-actions/<date>.json
-    nse/bhavcopy/<date>.csv
+    nse/bhavcopy/<date>.csv        a file NSE corrected later: <date>.corrected-<fetch time>.csv
   exports/<symbol>-<date>.tipcheck.csv|json
   seed/<seed-version>/                  the pack the database was built from
 ```

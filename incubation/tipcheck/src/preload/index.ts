@@ -1,7 +1,8 @@
-// The renderer's whole reach: `window.tipcheck`, seven calls over IPC, all reads but the retry.
-// No port, no token and no HTTP pass through here - main asks the sidecar.
+// The renderer's whole reach: `window.tipcheck`, seven calls over IPC, all reads but the retry, and
+// `window.tipcheck.upstox` for the sign-in. No port, no token and no HTTP pass through here - main
+// asks the sidecar, and main alone holds the Upstox keys and token.
 import { contextBridge, ipcRenderer } from "electron";
-import { CHANNELS, type AppState, type Bridge } from "../shared/api.js";
+import { CHANNELS, type AppState, type Bridge, type UpstoxKeysInput, type UpstoxState } from "../shared/api.js";
 
 const bridge: Bridge = {
   state: () => ipcRenderer.invoke(CHANNELS.state),
@@ -13,6 +14,17 @@ const bridge: Bridge = {
   history: (companyId: number, checkId: string) => ipcRenderer.invoke(CHANNELS.history, companyId, checkId),
   restartSidecar: () => ipcRenderer.invoke(CHANNELS.restart),
   logs: () => ipcRenderer.invoke(CHANNELS.logs),
+  upstox: {
+    state: () => ipcRenderer.invoke(CHANNELS.upstoxState),
+    onState: (fn: (state: UpstoxState) => void) => {
+      ipcRenderer.on(CHANNELS.upstoxStateChanged, (_e, state: UpstoxState) => fn(state));
+    },
+    saveKeys: (keys: UpstoxKeysInput) => ipcRenderer.invoke(CHANNELS.upstoxSaveKeys, keys),
+    forgetKeys: () => ipcRenderer.invoke(CHANNELS.upstoxForgetKeys),
+    signIn: () => ipcRenderer.invoke(CHANNELS.upstoxSignIn),
+    cancel: () => ipcRenderer.invoke(CHANNELS.upstoxCancel),
+    signOut: () => ipcRenderer.invoke(CHANNELS.upstoxSignOut),
+  },
 };
 
 contextBridge.exposeInMainWorld("tipcheck", bridge);

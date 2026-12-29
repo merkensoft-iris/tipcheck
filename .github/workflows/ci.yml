@@ -46,6 +46,9 @@ jobs:
       # Upstox is mocked completely: no request leaves the runner.
       - name: upstoxday
         run: python -m pytest libraries/upstoxday -q
+      # Hand-made files and a fake NSE: the suite fails if a test reaches past loopback.
+      - name: nsebhavcopy
+        run: python -m pytest libraries/nsebhavcopy -q
       # The sidecar's contract against a real sidecar process, including a first-run store built
       # from the committed seed pack.
       - name: sidecar
