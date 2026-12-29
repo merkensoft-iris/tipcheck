@@ -121,7 +121,7 @@ share count):
 | `valuation` | EV/EBITDA | 2,562 | 2 | 0 | 69 | 989 |
 | `valuation` | P/B | 3,286 | 2 | 5 | 0 | 329 |
 | `valuation` | P/E | 2,980 | 0 | 1 | 117 | 524 |
-| `valuation` | P/E against own median | 1,928 | 72 | 0 | 113 | 1,509 |
+| `valuation` | P/E against own median | 1,925 | 73 | 2 | 111 | 1,511 |
 
 Valuation covers 3,622 of the 3,662: 40 releases have no market value in `events.csv` or no
 shareholding filing by their price date.
@@ -132,9 +132,13 @@ The differences, by name (`compare --differences` lists every one):
   "Non-Consolidated", the integrated one "Standalone". v4's balance-sheet and valuation code matched
   the label, so where the year-earlier filing or a trailing quarter came from the older listing it
   found none; the recompute reads both as standalone. That is most of the "only recomputed" counts:
-  91 D/E changes, 117 P/Es, 69 EV/EBITDAs, and through them 113 P/Es against their own median.
-- **P/E against its own median** then differs on 72 releases, because the earlier P/Es it is
-  measured against differ by the same rule.
+  91 D/E changes, 117 P/Es, 69 EV/EBITDAs, and through them 111 P/Es against their own median.
+- **P/E against its own median** then differs on 73 releases, because the earlier P/Es it is
+  measured against differ by the same rule. It is also measured against earlier P/Es of the same
+  basis only, consolidated or standalone, where v4 kept one history per company. For the two
+  "only v4" releases, JYOTHYLAB and UCOBANK Apr-Jun 2026 (standalone), v4's median took in their
+  consolidated P/E of Jan-Mar 2025; the recompute has one earlier standalone P/E, short of the two
+  it needs.
 - **Borrowings over six months:** 87 releases where both balance sheets are on file and v4 left
   the change blank (48 of them are releases v4 did not judge). Nothing in v4's other numbers
   explains the rest; the recompute reads them, and 3 of them add "borrowings up" to the signs
