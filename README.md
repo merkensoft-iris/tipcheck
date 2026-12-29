@@ -12,15 +12,17 @@ than taken on trust.
 The **results store** and its **seed**: the database every later slice reads and writes, and the
 one-time load of what the studies have already found. And the **desktop app's shell**: an Electron
 app whose main process runs the store's read queries in a Python sidecar, with one screen — pick a
-company, read its latest stored report and each card's history. There is no sign-in, no check run
-and no network call yet; see `docs/store.md` for the store's rules and [Layout](#layout) for where
-everything lives.
+company, read its latest stored report and each card's history. The sidecar can also bring a
+company's or a benchmark's Upstox day candles up to date, given an access token on the call; sign-in
+itself, the screens that would call it, the recompute and the eight checks are not merged yet. See
+`docs/store.md` for the store's rules and [Layout](#layout) for where everything lives.
 
 | Package | What it is |
 |---|---|
 | `libraries/tipcheckstore/` | The store: the schema and its migrations, the save routine and run log (the only writer of answers), the card read queries, and the first-start seed loader |
 | `libraries/tipcheckseed/` | The one-time seed builder: reads the studies' own output files from a path given on the command line, never fetches, and writes the committed `seed/<version>/` pack |
-| `sidecar/` | The sidecar: the store's read queries over loopback HTTP, behind a per-launch token, for the app's main process only |
+| `libraries/upstoxday/` | Upstox day candles for a company or a benchmark: the top-up and re-pull rule, kept as `price_series` and `price_bar` rows |
+| `sidecar/` | The sidecar: the store's read queries and the Upstox price refresh, over loopback HTTP, behind a per-launch token, for the app's main process only |
 | `incubation/tipcheck/` | The desktop app: Electron main, preload and renderer; the SidecarManager and its three launch modes; packaging |
 
 ## Layout
@@ -53,8 +55,8 @@ cd incubation/tipcheck && npm install && npm run dev
 ```
 
 ```sh
-# Tests (no network beyond loopback)
-python -m pytest libraries/tipcheckstore libraries/tipcheckseed
+# Tests (no network beyond loopback; Upstox is mocked completely)
+python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday
 python -m pytest sidecar
 (cd incubation/tipcheck && npm test)
 ```

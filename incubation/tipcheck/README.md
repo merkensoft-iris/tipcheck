@@ -1,9 +1,10 @@
 # TipCheck — the desktop app
 
 The Electron shell over the TipCheck store, with the Python sidecar pattern iris used: Electron's
-main process starts a small Python server (`sidecar/`, over `libraries/tipcheckstore`) and is its
-only client. This slice has one screen — pick a company from the seeded store, read its latest
-stored report with each card's history. No check runs, no network call and no sign-in yet: Upstox
+main process starts a small Python server (`sidecar/`, over `libraries/tipcheckstore` and
+`libraries/upstoxday`; see `sidecar/README.md`) and is its only client. This slice has one screen —
+pick a company from the seeded store, read its latest stored report with each card's history. No
+check runs, no screen that calls the sidecar's Upstox price refresh, and no sign-in yet: Upstox
 sign-in is a later slice, and its token will live in main and the OS keychain only.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
