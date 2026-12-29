@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
+
 from xbrltest import AUBANK, NAZARA
-from tipcheckxbrl.shares import share_count
+from tipcheckxbrl.shares import NoCount, share_count
 
 
 def test_the_latest_filing_as_of_the_date_is_used(store):
@@ -25,5 +27,25 @@ def test_a_split_before_the_filing_is_already_in_it(store):
 
 
 def test_no_filing_by_the_date_is_no_count(store):
-    assert share_count(store, NAZARA, "2025-03-30") is None
-    assert share_count(store, AUBANK, "2025-09-29") is None
+    assert share_count(store, NAZARA, "2025-03-30") == NoCount(
+        "no shareholding filing as of 2025-03-30 reports a share count")
+    assert isinstance(share_count(store, AUBANK, "2025-09-29"), NoCount)
+
+
+def test_a_close_adjusted_to_a_later_date_gets_the_count_carried_there(store):
+    # Upstox's close for 23 May 2025, pulled in December, is adjusted for the x4 of 26 Sep 2025.
+    count = share_count(store, NAZARA, "2025-05-23", carry_to="2026-12-29")
+    assert count.shares == 87616256.0 * 4
+    assert "the close is adjusted to 2026-12-29" in count.source
+    # traded close x the count then == adjusted close x the carried count
+    assert 1306.3 * 87616256.0 == pytest.approx((1306.3 / 4) * count.shares)
+
+
+def test_a_split_the_store_does_not_record_gives_no_count(store):
+    with store:
+        store.execute("DELETE FROM corporate_action")
+    count = share_count(store, NAZARA, "2025-05-23", carry_to="2026-12-29")
+    assert isinstance(count, NoCount)
+    assert "no split or bonus on record" in count.reason
+    # an unadjusted close needs no carrying, and so no check
+    assert share_count(store, NAZARA, "2025-05-23").shares == 87616256.0

@@ -1,4 +1,4 @@
-"""`tipcheck-xbrl fetch` and `tipcheck-xbrl run`: step 5 of the recompute, from the command line."""
+"""`tipcheck-xbrl fetch`, `run` and `compare`: step 5 of the recompute, from the command line."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from tipcheckstore import connect
 
 from . import compare as comparing
 from . import fetch as fetching
+from .prices import NoPrices, StorePrices
 from .run import recompute_company
 
 
@@ -60,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--data-dir", required=True, type=Path)
     _selection(r)
     r.add_argument("--verbose", action="store_true", help="list every release not answered, not just the counts")
+    r.add_argument("--prices", choices=("store", "none"), default="store",
+                   help="closes from the store's day bars (default; none there yet prices nothing), or none at all")
 
     c = sub.add_parser("compare", help="count where the recomputed answers agree with the study's events.csv")
     c.add_argument("--db", required=True, type=Path)
@@ -95,7 +98,8 @@ def main(argv: list[str] | None = None) -> int:
         return report.exit_code
 
     for company_id, name in _companies(conn, symbols):
-        report = recompute_company(conn, company_id, args.data_dir)
+        prices = StorePrices(conn) if args.prices == "store" else NoPrices()
+        report = recompute_company(conn, company_id, args.data_dir, prices=prices)
         for check, outcome in report.outcomes.items():
             wrote = "wrote nothing" if outcome is None or outcome.run_id is None else (
                 f"run {outcome.run_id}: {outcome.added} added, {outcome.overwritten} overwritten, "

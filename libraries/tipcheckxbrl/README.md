@@ -50,12 +50,22 @@ refusal a `refused` row and the end of the run.
 
 The valuation is struck on the last close before the release (the last session strictly before
 the release's calendar date, as v4 did). The price layer is a slice of its own, so `run` takes any
-object with `close_before(company_id, day) -> Price | None`; `Price` carries the session date, the
-close and the `price_series` id, which becomes an input of the answer (so a full re-pull after a
-split re-prices it and keeps the old answer in the trail). Until then `NoPrices` answers None for
-every release: **no valuation is written**, the study's answer stays current, and the run's report
-says why. `prices.StorePrices` reads the store's own `price_bar` for the company's current Upstox
-series, ready for when the bars arrive.
+object with `close_before(company_id, day) -> Price | None`. `Price` carries the session date, the
+close, the `price_series` id (an input of the answer, so a full re-pull after a split re-prices it
+and keeps the old answer in the trail) and `adjusted_to`: the date through which the vendor has
+adjusted the close for splits and bonuses. Upstox adjusts its whole history at every pull, so its
+close for NAZARA's 13 Feb 2025 is the traded close divided by 4; the share count is then carried
+across the same actions to the same date (`shares.py`), and checked against the shareholding filing
+as of that date, so a split missing from `corporate_action` gives no valuation rather than one off
+by the split.
+
+Until the bars are in the store, `NoPrices` answers None for every release: **no valuation is
+written**, the study's answer stays current, and the run's report says why. `prices.StorePrices` is
+the object to hand the run once they are: it reads `price_bar` from the company's current
+`NSE_EQ|<ISIN>` series (the key the price layer stores) and sets `adjusted_to` from a
+vendor-adjusted series' `fetched_at`. `bin/tipcheck-xbrl run` reads closes this way by default
+(`--prices none` for `NoPrices`); it asks no vendor for anything, and with no bars in the store it
+prices nothing.
 
 ## Step 1 and the one `results_quality` answer
 

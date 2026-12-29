@@ -9,7 +9,7 @@ import pytest
 
 from xbrltest import AUBANK, FIXTURES, NAZARA, NOW, Closes, Direction, filing_id, locator
 from tipcheckstore.save import Answer, Measure, RunSpec, save_run
-from tipcheckxbrl.prices import NO_PRICES_WHY
+from tipcheckxbrl.prices import NO_PRICES_WHY, StorePrices
 from tipcheckxbrl.run import ORIGIN, STUDY_ID, VERSION, recompute_company
 
 SEP_2025 = "release/2025-09-30/C"
@@ -170,3 +170,24 @@ def test_the_fixture_files_are_the_ones_the_readme_lists():
     readme = (FIXTURES / "README.md").read_text()
     for path in sorted((FIXTURES / "raw").rglob("*.xml")):
         assert path.name in readme
+
+
+def test_store_prices_pair_an_adjusted_close_with_the_carried_count(store, data_dir):
+    with store:
+        store.execute("INSERT INTO company_alias (company_id, kind, value, valid_from)"
+                      " VALUES (?, 'isin', 'INE418L01047', '2025-11-12')", (NAZARA,))
+        series = store.execute(
+            "INSERT INTO price_series (instrument_key, vendor, adjustment, fetched_at)"
+            " VALUES ('NSE_EQ|INE418L01047', 'upstox', 'vendor_adjusted', '2026-12-29T21:00:00+05:30')"
+        ).lastrowid
+        # Upstox's adjusted closes: the traded close divided by 4 before the x4 of 26 Sep 2025
+        store.executemany(
+            "INSERT INTO price_bar (series_id, session_date, close) VALUES (?,?,?)",
+            [(series, "2025-05-23", 1306.3 / 4), (series, "2025-11-11", 256.4)],
+        )
+    recompute_company(store, NAZARA, data_dir, prices=StorePrices(store), now=lambda: NOW)
+    _, mar = _answer(store, NAZARA, "valuation", "release/2025-03-31/C")
+    assert mar["shares"]["value"] == 87616256.0 * 4
+    assert mar["market_value"]["value"] == pytest.approx(1306.3 * 87616256.0)   # the traded close x the count then
+    _, sep = _answer(store, NAZARA, "valuation", SEP_2025)
+    assert sep["pe"]["value"] == pytest.approx(134.45, abs=0.01)

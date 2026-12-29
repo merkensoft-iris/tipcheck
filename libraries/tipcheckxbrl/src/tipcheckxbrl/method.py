@@ -508,11 +508,17 @@ def balance_sheet(release: Release) -> Part:
 
 @dataclass(frozen=True)
 class Price:
-    """The close a valuation is struck on, as the price layer hands it over."""
+    """The close a valuation is struck on, as the price layer hands it over.
+
+    `adjusted_to` is the date through which the vendor has adjusted the close for splits and
+    bonuses (Upstox adjusts its whole history at every pull), or None for a close as traded.
+    An adjusted close is paired with the share count carried to that same date (`shares.py`).
+    """
 
     session_date: str
     close: float
     series_id: int | None = None
+    adjusted_to: str | None = None
 
 
 @dataclass(frozen=True)

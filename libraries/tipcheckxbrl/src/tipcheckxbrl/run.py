@@ -42,7 +42,7 @@ from . import method
 from .instance import Instance, NotAnInstance, read_instance
 from .method import Doc, Gap, Release
 from .prices import NoPrices, Prices
-from .shares import share_count
+from .shares import NoCount, share_count
 
 VERSION = "recompute-v3v4/1"
 STUDY_ID = "recompute:v3v4"
@@ -355,13 +355,13 @@ def recompute_company(
 
         released = (filing.broadcast_at or "")[:10]
         price = prices.close_before(company_id, released) if released else None
-        count = share_count(conn, company_id, price.session_date) if price else None
+        count = share_count(conn, company_id, price.session_date, price.adjusted_to) if price else None
         if not released:
             skipped["valuation"].append((subject, "no release time on file, so no close before it"))
         elif price is None:
             skipped["valuation"].append((subject, getattr(prices, "reason", "no close before the release")))
-        elif count is None:
-            skipped["valuation"].append((subject, f"no shareholding filing as of {price.session_date} reports a share count"))
+        elif isinstance(count, NoCount):
+            skipped["valuation"].append((subject, count.reason))
         else:
             part = method.valuation(release, price, count)
             pe = (part.figures or {}).get("pe")
