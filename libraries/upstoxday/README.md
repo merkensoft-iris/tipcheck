@@ -85,8 +85,10 @@ kept either.
 
 ## Where the request and its answer come from
 
-Read off Upstox's documentation on 29 Dec 2026. **No request has been made to Upstox's API**: the
-tests answer from made-up candles in the documented shape, so the first live pull is still to come.
+Read off Upstox's documentation on 29 Dec 2026. **No live pull has succeeded, or been tried with a
+real access token.** One refresh with a fake token reached Upstox during validation on 29 December
+2026 and was refused. The tests never reach Upstox: they answer from made-up candles in the
+documented shape.
 
 | Fact | Page |
 |---|---|
