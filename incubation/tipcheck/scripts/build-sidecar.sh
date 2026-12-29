@@ -2,7 +2,7 @@
 # Stage the Python sidecar under build/sidecar/, which electron-builder ships as resources/sidecar/.
 # Two packaged launch modes (src/main/sidecar/launch.ts tries them in this order):
 #
-#   embedded     build/sidecar/app/       the sidecar and the store as sources, plus packaging/main.py
+#   embedded     build/sidecar/app/       the sidecar and its libraries as sources, plus packaging/main.py
 #                build/sidecar/python/    a relocatable CPython 3.12 you supply in TIPCHECK_EMBED_PYTHON:
 #                                         python-build-standalone's install/ on macOS and Linux
 #                                         (bin/python3), the embeddable zip unpacked on Windows (python.exe)
@@ -20,7 +20,8 @@ python=${TIPCHECK_PYTHON:-python3}
 
 stage_sources() {
   mkdir -p "$1"
-  cp -R "$repo/sidecar/src/tipchecksidecar" "$repo/libraries/tipcheckstore/src/tipcheckstore" "$1/"
+  cp -R "$repo/sidecar/src/tipchecksidecar" "$repo/libraries/tipcheckstore/src/tipcheckstore" \
+    "$repo/libraries/upstoxday/src/upstoxday" "$1/"
   cp "$repo/sidecar/packaging/main.py" "$1/main.py"
   find "$1" -name __pycache__ -prune -exec rm -rf {} +
 }

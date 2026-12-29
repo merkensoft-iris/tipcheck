@@ -36,7 +36,7 @@ def log(line: str) -> None:
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="tipcheck-sidecar",
-        description="Serve the TipCheck store's read queries to the app, on loopback only.",
+        description="Serve the TipCheck store to the app, on loopback only.",
     )
     parser.add_argument("--db", required=True, type=Path,
                         help="the store file, under the app's user-data directory")

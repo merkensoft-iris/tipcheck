@@ -1,0 +1,20 @@
+[project]
+name = "upstoxday"
+version = "0.1.0"
+description = "Upstox day candles for a company or a benchmark: each answer kept as served, then the price series and its bars, topped up or pulled again whole when Upstox has re-adjusted its history"
+requires-python = ">=3.12"
+dependencies = ["tipcheckstore"]    # standard library otherwise: urllib, not an SDK
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../tipcheckstore/src"]

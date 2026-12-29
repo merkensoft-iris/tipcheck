@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "libraries" / "tipcheckstore" / "src"))
+sys.path.insert(0, str(ROOT / "libraries" / "upstoxday" / "src"))
 sys.path.insert(0, str(ROOT / "sidecar" / "src"))
 
 from tipchecksidecar.__main__ import main

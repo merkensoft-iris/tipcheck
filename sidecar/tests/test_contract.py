@@ -26,6 +26,8 @@ GUARDED = [
     ("GET", "/companies/1/cards/valuation"),
     ("GET", "/companies/1/latest-runs"),
     ("GET", "/companies/1/history/price_reaction"),
+    ("POST", "/companies/1/prices/refresh"),
+    ("POST", "/benchmarks/nifty-50/prices/refresh"),
     ("GET", "/no-such-route"),
     ("POST", "/shutdown"),
 ]

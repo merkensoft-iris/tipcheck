@@ -1,4 +1,5 @@
-"""The sidecar's HTTP contract: loopback only, a per-launch token, and the store's read queries.
+"""The sidecar's HTTP contract: loopback only, a per-launch token, the store's read queries, and the
+routes that refresh day prices from Upstox.
 
 Every request but `GET /health` must carry `X-Sidecar-Token`, compared with `hmac.compare_digest`;
 without it the answer is 401 and nothing is read. There are no CORS headers, so a web page that
@@ -12,6 +13,13 @@ guesses the port can neither pass the check nor read an answer.
     GET  /companies/<id>/cards/<card>             one card
     GET  /companies/<id>/latest-runs              every check's latest run
     GET  /companies/<id>/history/<check>          a check's run log, newest first
+    POST /companies/<id>/prices/refresh           bring the company's Upstox day bars up to date
+    POST /benchmarks/<name>/prices/refresh        the same for `niftybees` or `nifty-50`
+
+The two refresh routes are the only ones that write to the store or reach the network. They also
+need `X-Upstox-Token`, Upstox's access token for that one call: it is taken off the request, handed
+to `upstoxday.refresh` and dropped. It is never logged, stored or put in an answer, and an
+unexpected error on these routes is answered by its type alone, never its text.
 
 Answers are JSON. A store that is still being built from the seed answers 503 `store_preparing`;
 one that failed answers 503 `store_failed` with the reason in words.
@@ -32,15 +40,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
+import upstoxday
 from tipcheckstore import read
 
 from .store import FAILED, READY, StoreState, open_read
 
 TOKEN_HEADER = "X-Sidecar-Token"
+UPSTOX_TOKEN_HEADER = "X-Upstox-Token"
 SEARCH_LIMIT = 50
 MAX_QUERY = 64
 
 _COMPANY = re.compile(r"^/companies/(\d{1,9})(/.*)?$")
+_REFRESH = re.compile(r"^/(?:companies/(\d{1,9})|benchmarks/([a-z0-9-]{1,32}))/prices/refresh$")
 _CHECK_ID = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 
@@ -70,8 +81,10 @@ class Sidecar(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, address: tuple[str, int], token: str, store: StoreState, log=None) -> None:
+    def __init__(self, address: tuple[str, int], token: str, store: StoreState, log=None,
+                 refresh: Callable[..., upstoxday.Outcome] = upstoxday.refresh) -> None:
         super().__init__(address, Handler)
+        self.refresh = refresh  # replaced in tests, which never reach Upstox
         self.token = token
         self.store = store
         self.log = log or (lambda line: print(line, file=sys.stderr, flush=True))
@@ -131,6 +144,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/shutdown":
             _only(method, "POST")
             return HTTPStatus.OK, {"status": "shutting_down"}, self.server.stop_soon
+        match = _REFRESH.match(path)
+        if match:
+            _only(method, "POST")
+            return HTTPStatus.OK, self._refresh_prices(match.group(1), match.group(2)), None
         _only(method, "GET")
         if path == "/companies":
             text = (query.get("q") or [""])[0].strip()
@@ -145,14 +162,43 @@ class Handler(BaseHTTPRequestHandler):
             return HTTPStatus.OK, self._read(lambda conn: _company_route(conn, company_id, rest)), None
         raise HttpError(HTTPStatus.NOT_FOUND, "not_found")
 
-    def _read(self, fn: Callable[[sqlite3.Connection], Any]) -> Any:
+    def _refresh_prices(self, company_id: str | None, benchmark: str | None) -> dict:
+        token = self.headers.get(UPSTOX_TOKEN_HEADER, "").strip()
+        del self.headers[UPSTOX_TOKEN_HEADER]  # the handler outlives this call on a kept connection
+        if not upstoxday.token_is_usable(token):
+            raise HttpError(HTTPStatus.BAD_REQUEST, "upstox_token_required",
+                            f"{UPSTOX_TOKEN_HEADER} must carry the Upstox access token")
+        if benchmark is not None:
+            key = upstoxday.BENCHMARKS.get(benchmark)
+            if key is None:
+                raise HttpError(HTTPStatus.NOT_FOUND, "no_such_benchmark")
+            self._ready_store()
+        else:
+            key = self._read(lambda conn: _company_instrument(conn, int(company_id)))
+        db = self.server.store.db
+        error = None
+        try:
+            return dataclasses.asdict(self.server.refresh(db, db.parent, key, token))
+        except upstoxday.RefreshRunning as exc:
+            error = HttpError(HTTPStatus.CONFLICT, "refresh_running", str(exc))
+        except upstoxday.RefreshFailed as exc:
+            error = HttpError(HTTPStatus.BAD_GATEWAY, f"prices_{exc.kind}", exc.words)
+        except Exception as exc:  # noqa: BLE001 - its text is not ours, so only its type is told
+            error = HttpError(HTTPStatus.INTERNAL_SERVER_ERROR, "internal",
+                              f"the refresh failed: {type(exc).__name__}")
+        raise error
+
+    def _ready_store(self) -> StoreState:
         store = self.server.store
         state = store.as_dict()
         if state["state"] == FAILED:
             raise HttpError(HTTPStatus.SERVICE_UNAVAILABLE, "store_failed", state["reason"])
         if state["state"] != READY:
             raise HttpError(HTTPStatus.SERVICE_UNAVAILABLE, "store_preparing")
-        conn = open_read(store.db)
+        return store
+
+    def _read(self, fn: Callable[[sqlite3.Connection], Any]) -> Any:
+        conn = open_read(self._ready_store().db)
         try:
             return jsonable(fn(conn))
         finally:
@@ -183,10 +229,24 @@ def _search(conn: sqlite3.Connection, text: str) -> dict:
     return {"query": text, "companies": rows[:SEARCH_LIMIT], "more": len(rows) > SEARCH_LIMIT}
 
 
-def _company_route(conn: sqlite3.Connection, company_id: int, rest: str) -> Any:
+def _company(conn: sqlite3.Connection, company_id: int) -> sqlite3.Row:
     company = conn.execute("SELECT * FROM company WHERE company_id = ?", (company_id,)).fetchone()
     if company is None:
         raise HttpError(HTTPStatus.NOT_FOUND, "no_such_company")
+    return company
+
+
+def _company_instrument(conn: sqlite3.Connection, company_id: int) -> str:
+    _company(conn, company_id)
+    key = upstoxday.company_instrument(conn, company_id)
+    if key is None:
+        raise HttpError(HTTPStatus.CONFLICT, "no_current_isin",
+                        "the store has no current ISIN for this company, so Upstox cannot be asked")
+    return key
+
+
+def _company_route(conn: sqlite3.Connection, company_id: int, rest: str) -> Any:
+    company = _company(conn, company_id)
     if rest in ("", "/"):
         return {"company": company, "aliases": read.company_aliases(conn, company_id)}
     if rest == "/report":

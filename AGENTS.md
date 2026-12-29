@@ -12,7 +12,7 @@ recompute of the 550's releases, then the checks themselves.
 
 | Directory | What lives there |
 |---|---|
-| `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/`. `tipcheckstore` is the store; `tipcheckseed` is the one-time seed builder |
+| `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/`. `tipcheckstore` is the store; `tipcheckseed` is the one-time seed builder; `upstoxday` pulls Upstox day candles |
 | `bin/` | Command-line entry points. They put the libraries on `sys.path` themselves, so no install step is needed |
 | `seed/<version>/` | The committed seed pack: one CSV per table, `MANIFEST.json`, `SHA256SUMS`. Rebuilt by `bin/tipcheck-seed`, never edited by hand |
 | `docs/` | `store.md` is the store's rules — read it before changing anything under `libraries/tipcheckstore/` |
