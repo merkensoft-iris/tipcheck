@@ -33,10 +33,10 @@ period end at most 100 days earlier); a release with neither is not answered. Ev
 "previous quarter" read — `profit_qoq`, `revenue_qoq`, the loss flag's previous quarter, the
 revenue-agreement fallback and acceleration's prior quarter — uses the same limit, on any basis:
 where the quarter immediately before has no release, `profit_qoq` and `revenue_qoq` are stored as
-`unavailable` with the reason, and the others leave it out. This gives
-direction, change, a size bucket, revenue agreement, acceleration and a loss flag for every row
-of `financials.csv` — the 12 two-period files and the 407 file-less rows included, each one
-listed with why it could not be answered rather than guessed.
+`unavailable` with the reason, and the others leave it out. This gives direction, change, a size
+bucket, revenue agreement, acceleration and a loss flag for every row of `financials.csv` — the 12
+two-period files and the 407 file-less rows included, each one listed with why it could not be
+answered rather than guessed.
 
 ### Layout
 
@@ -102,12 +102,13 @@ Two rules follow the study's own answers rather than a narrower reading of the m
 
 - **Acceleration** compares this quarter's year-on-year profit change (read regardless of basis,
   as the `profit_yoy` measure is) against the previous quarter's, whichever base each quarter's
-  direction used. It reads "n/a" only where either quarter has no year-ago release, the
-  quarter immediately before has no release, or it was not answered. ABB's 2026-03-31 and 2026-06-30 releases are QoQ-based and
-  `events.csv` still reads them faster and slower than the prior quarter.
+  direction used. It reads "n/a" only where either quarter has no year-ago release, the quarter
+  immediately before has no release, or it was not answered. ABB's 2026-03-31 and 2026-06-30
+  releases are QoQ-based and `events.csv` still reads them faster and slower than the prior
+  quarter.
 - **The loss flag** reads "loss in quarter or base" when the quarter, its base or the quarter
-  immediately before is a loss. 63MOONS's 2025-03-31 release is a profit against a profit a year earlier,
-  but 2024-12-31 was a loss, and `events.csv` flags it.
+  immediately before is a loss. 63MOONS's 2025-03-31 release is a profit against a profit a year
+  earlier, but 2024-12-31 was a loss, and `events.csv` flags it.
 
 Revenue's own year-on-year and quarter-on-quarter changes are read regardless of basis too:
 ABB's 2025-12-31 release reads `profit_base = QoQ` (its 2024-12-31 release was Standalone), but

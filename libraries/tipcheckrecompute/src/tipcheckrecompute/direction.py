@@ -255,9 +255,9 @@ def _fill_acceleration(results: list[QuarterResult]) -> None:
     """Acceleration compares this quarter's own year-on-year profit change against the previous
     quarter's, both read regardless of basis as `profit_yoy` is; "n/a" only where either quarter
     has no year-ago figure, the quarter immediately before has no release, or that quarter was not
-    answered (confirmed against ABB's
-    2025-12-31..2026-06-30 chain, where the QoQ-based quarters still read faster or slower, and
-    AADHARHFC's 2024-06-30..2025-03-31 chain, where no year-ago release exists)."""
+    answered (confirmed against ABB's 2025-12-31..2026-06-30 chain, where the QoQ-based quarters
+    still read faster or slower, and AADHARHFC's 2024-06-30..2025-03-31 chain, where no year-ago
+    release exists)."""
     for i, result in enumerate(results):
         if result.status != "ok":
             continue
