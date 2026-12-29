@@ -115,16 +115,17 @@ def test_loss_in_the_previous_quarter_flags_a_quarter_with_profit_in_both_it_and
 
 
 def test_qoq_measures_and_loss_flag_read_the_actual_previous_quarter_on_any_basis():
-    # The same-basis fallback base is years old, but the previous quarter exists on the other
-    # basis: profit_qoq, revenue_qoq and the loss flag read that previous quarter.
+    # The base is the same-basis release a year earlier, but the previous quarter exists only on
+    # the other basis: profit_qoq, revenue_qoq and the loss flag read that previous quarter.
     rows = [
-        row("GAPCO", "2018-12-31", "S", profit=100.0, revenue=1000.0),
+        row("GAPCO", "2019-06-30", "S", profit=100.0, revenue=1000.0),
         row("GAPCO", "2020-03-31", "C", profit=-50.0, revenue=800.0),
         row("GAPCO", "2020-06-30", "S", profit=120.0, revenue=1200.0),
     ]
     results = {r.row.basis + r.row.period_end.isoformat(): r for r in compute_company(rows, {})}
     jun = results["S2020-06-30"]
-    assert jun.base_row.period_end.isoformat() == "2018-12-31"
+    assert jun.base_kind == "YoY"
+    assert jun.base_row.period_end.isoformat() == "2019-06-30"
     assert jun.profit_qoq_pct == pytest.approx(340.0)
     assert jun.revenue_qoq_pct == pytest.approx(50.0)
     assert jun.loss_flag == "loss in quarter or base"
@@ -132,7 +133,7 @@ def test_qoq_measures_and_loss_flag_read_the_actual_previous_quarter_on_any_basi
 
 def test_acceleration_compares_year_on_year_growth_even_for_qoq_based_quarters():
     # ABB 2025-06-30 (Standalone) to 2026-06-30 (Consolidated): from 2025-12-31 the direction
-    # falls back to the previous quarter, yet events.csv still reads every acceleration - each
+    # falls back to the previous quarter, yet events.csv still reads the acceleration - each
     # quarter's year-on-year profit change against the one before it, regardless of basis.
     rows = [
         row("ABB", "2022-06-30", "C", profit=1456700000.0, revenue=20978500000.0),
@@ -147,8 +148,11 @@ def test_acceleration_compares_year_on_year_growth_even_for_qoq_based_quarters()
         row("ABB", "2026-06-30", "C", profit=3623000000.0, revenue=35588700000.0),
     ]
     results = {r.row.basis + r.row.period_end.isoformat(): r for r in compute_company(rows, {})}
+    # 2025-09-30 C has no year-ago or previous quarter on its basis (only 2022-06-30), so it is
+    # not answered, and 2025-12-31 has no answered prior quarter to compare against.
+    assert results["C2025-09-30"].status == "no_previous_quarter"
     assert results["C2025-12-31"].base_kind == "QoQ"
-    assert results["C2025-12-31"].acceleration == "slower than prior quarter"  # -18.08 < -7.13
+    assert results["C2025-12-31"].acceleration == "n/a"
     assert results["C2026-03-31"].base_kind == "QoQ"
     assert results["C2026-03-31"].acceleration == "faster than prior quarter"  # 275.80 > -18.08
     assert results["C2026-06-30"].base_kind == "QoQ"
@@ -227,16 +231,30 @@ def test_held_back_row_is_excluded_as_both_subject_and_base():
     results = {r.row.period_end.isoformat(): r for r in compute_company(rows, held_back)}
     assert results["2019-03-31"].status == "held_back"
 
-    # 2019-06-30 has no 2018-06-30 row, so its QoQ base should skip the held-back 2019-03-31 row
-    # and reach 2018-12-31.
-    jun19 = results["2019-06-30"]
-    assert jun19.base_kind == "QoQ"
-    assert jun19.base_row.period_end.isoformat() == "2018-12-31"
+    # 2019-06-30 has no 2018-06-30 row, and its previous quarter is the held-back 2019-03-31 row,
+    # so it has no base: 2018-12-31 is two quarters back.
+    assert results["2019-06-30"].status == "no_previous_quarter"
 
     # 2019-09-30 must not use the held-back row as its QoQ base either - it reaches the real
     # 2019-06-30 release, which is not held back.
     sep19 = results["2019-09-30"]
     assert sep19.base_row.period_end.isoformat() == "2019-06-30"
+
+
+def test_a_same_basis_release_older_than_the_previous_quarter_is_not_a_qoq_base():
+    # ABB 2025-09-30 C: no 2024-09-30 C release, and the latest earlier Consolidated release is
+    # 2022-06-30 - a three-year change, not a quarter-on-quarter one.
+    rows = [
+        row("ABB", "2022-06-30", "C", profit=1456700000.0, revenue=20978500000.0),
+        row("ABB", "2025-06-30", "S", profit=3517400000.0, revenue=31754400000.0),
+        row("ABB", "2025-09-30", "C", profit=4090400000.0, revenue=33107200000.0),
+    ]
+    results = {r.row.basis + r.row.period_end.isoformat(): r for r in compute_company(rows, {})}
+    sep = results["C2025-09-30"]
+    assert sep.status == "no_previous_quarter"
+    assert not sep.ok
+    assert sep.direction is None
+    assert "2022-06-30" in sep.reason
 
 
 def test_undefined_base_when_base_profit_is_exactly_zero():
