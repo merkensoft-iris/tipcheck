@@ -10,14 +10,20 @@ A subject is one quarter-end shareholding filing, `shp/<period_end>`, the same g
 `tipcheckstore.read.card_shareholding` reads at render time; the two must pick the same filing
 when more than one covers a quarter (16 company-quarters were filed twice, and a revision sits
 beside its original), so this module keys a quarter the same way: the latest-broadcast filing for
-it. A company with no quarter-end shareholding filing in the store (none at all, or only the
-1,010 off-quarter-end ones docs/store.md names) has no subject to answer and is skipped rather
-than forced into an empty run; `recompute_all` reports which companies that was.
+it.
+
+A subject the recompute cannot answer is not written (design-report.md section 2.10): a filing with
+no XBRL file, or one whose encumbrance section could not be parsed, leaves the study's answer
+current, and the company's run records `partial` with each such category and its count as the
+reason. A company with no quarter-end shareholding filing in the store (only the 1,010
+off-quarter-end ones docs/store.md names) has no subject to answer at all, so it has nothing for
+`save_run` to write; `recompute_all` reports which companies that was.
 """
 
 from __future__ import annotations
 
 import sqlite3
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -39,6 +45,13 @@ _ENC_STATUS_MEASURE = {
     "no_file": ("unavailable", "no XBRL file for this shareholding filing"),
     "parse_error": ("not_measured", "the encumbrance section could not be parsed"),
 }
+
+_UNANSWERABLE = {
+    # enc_status -> the category a left-out subject is counted under in the run's reason.
+    "no_file": "no XBRL file",
+    "parse_error": "encumbrance section could not be parsed",
+}
+NO_QUARTER_END = "no quarter-end shareholding filing"
 
 
 def now_ist() -> str:
@@ -183,16 +196,21 @@ def _answer_for(
     return answer, promoter, of_all
 
 
-def recompute_company(
-    conn: sqlite3.Connection, company_id: int, *, started_at: str | None = None,
-) -> RunOutcome | None:
-    """Recompute one company's pledge measures. `None` when it has no shareholding filing at all."""
+def _reason(left_out: Counter[str]) -> str | None:
+    if not left_out:
+        return None
+    return "not written: " + "; ".join(f"{category}: {n}" for category, n in sorted(left_out.items()))
+
+
+def _company_answers(
+    conn: sqlite3.Connection, company_id: int,
+) -> tuple[list[Answer], Counter[str]] | None:
+    """The answerable subjects, and a count of the left-out ones by category. `None`: no subject."""
     filings = _canonical_filings(conn, company_id)
     if not filings:
         return None
-    ensure_check_def(conn)
-    started_at = started_at or now_ist()
     answers: list[Answer] = []
+    left_out: Counter[str] = Counter()
     previous_filing: _Filing | None = None
     previous_promoter: Measure | None = None
     previous_of_all: Measure | None = None
@@ -200,13 +218,36 @@ def recompute_company(
         answer, promoter, of_all = _answer_for(
             company_id, filing, previous_filing, previous_promoter, previous_of_all,
         )
-        answers.append(answer)
+        if filing.enc_status in _UNANSWERABLE:
+            left_out[_UNANSWERABLE[filing.enc_status]] += 1
+        else:
+            answers.append(answer)
         previous_filing, previous_promoter, previous_of_all = filing, promoter, of_all
+    return answers, left_out
+
+
+def _save(
+    conn: sqlite3.Connection, company_id: int, answers: list[Answer], left_out: Counter[str],
+    started_at: str,
+) -> RunOutcome:
+    ensure_check_def(conn)
     run = RunSpec(
         company_id=company_id, check_id=CHECK_ID, version=VERSION, origin="recomputed",
-        started_at=started_at, study_id=STUDY_ID, status="done", params=PARAMS,
+        started_at=started_at, study_id=STUDY_ID, status="partial" if left_out else "done",
+        reason=_reason(left_out), params=PARAMS,
     )
     return save_run(conn, run, answers)
+
+
+def recompute_company(
+    conn: sqlite3.Connection, company_id: int, *, started_at: str | None = None,
+) -> RunOutcome | None:
+    """Recompute one company's pledge measures. `None` when it has no quarter-end filing at all."""
+    found = _company_answers(conn, company_id)
+    if found is None:
+        return None
+    answers, left_out = found
+    return _save(conn, company_id, answers, left_out, started_at or now_ist())
 
 
 @dataclass(frozen=True)
@@ -217,6 +258,9 @@ class RecomputeSummary:
     shareholding filing for but no *quarter-end* one to key a subject on (the off-quarter-end
     1,010 filings docs/store.md names) — it was not written because it has no subject, not
     because it failed to answer one.
+
+    `left_out` counts every subject not written, by the category its run's reason names, plus
+    each company with no quarter-end filing under `NO_QUARTER_END`.
     """
 
     companies_run: int
@@ -225,6 +269,7 @@ class RecomputeSummary:
     overwritten: int
     kept: int
     skipped: int
+    left_out: dict[str, int]
 
 
 def recompute_all(conn: sqlite3.Connection, *, started_at: str | None = None) -> RecomputeSummary:
@@ -238,15 +283,22 @@ def recompute_all(conn: sqlite3.Connection, *, started_at: str | None = None) ->
     ]
     companies_run = 0
     no_quarter_end: list[int] = []
+    left_out: Counter[str] = Counter()
     added = overwritten = kept = skipped = 0
     for company_id in company_ids:
-        outcome = recompute_company(conn, company_id, started_at=started_at)
-        if outcome is None:
+        found = _company_answers(conn, company_id)
+        if found is None:
             no_quarter_end.append(company_id)
+            left_out[NO_QUARTER_END] += 1
             continue
+        answers, company_left_out = found
+        left_out.update(company_left_out)
+        outcome = _save(conn, company_id, answers, company_left_out, started_at)
         companies_run += 1
         added += outcome.added
         overwritten += outcome.overwritten
         kept += outcome.kept
         skipped += outcome.skipped
-    return RecomputeSummary(companies_run, no_quarter_end, added, overwritten, kept, skipped)
+    return RecomputeSummary(
+        companies_run, no_quarter_end, added, overwritten, kept, skipped, dict(left_out),
+    )

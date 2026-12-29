@@ -11,6 +11,8 @@ So far:
   (`promoter_pct`, `promoter_change`, `encumbered_pct_of_promoter`, `encumbered_pct_of_all`,
   `encumbered_change`), read only from the `filing` and `shareholding` tables already in the store.
   No network call, and no other input file.
+  A filing with no XBRL file or an unparsable encumbrance section is not written; that
+  company's run records `partial` with each category and its count as the reason.
 
 Each step reads what it needs from the store (and, where the design says so, the recovered study
 files named in `design-report.md`'s table for that step) and writes nothing else may write.

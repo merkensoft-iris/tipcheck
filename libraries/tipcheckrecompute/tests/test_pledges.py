@@ -6,6 +6,7 @@ from recomputetest import AT, add_shareholding_filing
 from tipcheckrecompute.pledges import (
     STUDY_ID,
     VERSION,
+    NO_QUARTER_END,
     recompute_all,
     recompute_company,
 )
@@ -38,7 +39,7 @@ def test_nazaras_quarter_matches_the_design_check(store):
 
     run = store.execute("SELECT * FROM check_run").fetchone()
     assert run["origin"] == "recomputed" and run["study_id"] == STUDY_ID and run["version"] == VERSION
-    assert run["status"] == "done"
+    assert run["status"] == "done" and run["reason"] is None
 
     result = store.execute(
         "SELECT * FROM result WHERE company_id = 1 AND check_id = 'shareholding'"
@@ -122,28 +123,39 @@ def test_declared_none_is_an_ok_zero_not_a_missing_number(store):
     assert measures["encumbered_pct_of_all"] == (0.0, "ok", None)
 
 
-def test_no_file_is_unavailable_not_a_guessed_zero(store):
+def test_a_filing_with_no_file_or_a_parse_error_is_not_written_and_the_run_is_partial(store):
+    add_shareholding_filing(
+        store, 1, "2026-03-31", "2026-04-20T00:00:00+05:30",
+        total_shares=100.0, promoter_shares=60.0, promoter_pct=60.0,
+        enc_status="no_file",
+    )
+    add_shareholding_filing(
+        store, 1, "2026-06-30", "2026-07-20T00:00:00+05:30",
+        total_shares=100.0, promoter_shares=60.0, promoter_pct=60.0,
+        enc_status="parse_error",
+    )
     add_shareholding_filing(
         store, 1, "2026-09-30", "2026-10-21T17:03:47+05:30",
         total_shares=100.0, promoter_shares=60.0, promoter_pct=60.0,
         enc_status="no_file",
     )
-    recompute_company(store, 1, started_at=AT)
-    measures = _measures(store, "shp/2026-09-30")
-    assert measures["encumbered_pct_of_promoter"][0] is None
-    assert measures["encumbered_pct_of_promoter"][1] == "unavailable"
-    assert measures["encumbered_pct_of_all"][1] == "unavailable"
-
-
-def test_parse_error_is_not_measured(store):
     add_shareholding_filing(
-        store, 1, "2026-09-30", "2026-10-21T17:03:47+05:30",
+        store, 1, "2026-12-31", "2027-01-21T00:00:00+05:30",
         total_shares=100.0, promoter_shares=60.0, promoter_pct=60.0,
-        enc_status="parse_error",
+        enc_status="declared_none",
     )
-    recompute_company(store, 1, started_at=AT)
-    measures = _measures(store, "shp/2026-09-30")
-    assert measures["encumbered_pct_of_promoter"][1] == "not_measured"
+    outcome = recompute_company(store, 1, started_at=AT)
+    assert outcome.added == 1
+    subjects = {
+        row["subject"]
+        for row in store.execute("SELECT subject FROM result WHERE check_id = 'shareholding'")
+    }
+    assert subjects == {"shp/2026-12-31"}
+    run = store.execute("SELECT status, reason FROM check_run").fetchone()
+    assert run["status"] == "partial"
+    assert run["reason"] == (
+        "not written: encumbrance section could not be parsed: 1; no XBRL file: 2"
+    )
 
 
 def test_a_change_measure_carries_forward_a_not_ok_previous_status(store):
@@ -160,6 +172,9 @@ def test_a_change_measure_carries_forward_a_not_ok_previous_status(store):
     recompute_company(store, 1, started_at=AT)
     measures = _measures(store, "shp/2026-09-30")
     assert measures["encumbered_change"][1] == "unavailable", "the previous quarter's figure was unavailable"
+    assert "shp/2026-06-30" not in {
+        row["subject"] for row in store.execute("SELECT subject FROM result")
+    }
 
 
 def test_a_re_run_with_the_same_filings_writes_nothing(store):
@@ -194,3 +209,34 @@ def test_recompute_all_reports_companies_with_no_quarter_end_filing(store):
     assert summary.companies_run == 1
     assert summary.companies_with_no_quarter_end_filing == [2]
     assert summary.added == 1
+    assert summary.left_out == {NO_QUARTER_END: 1}
+
+
+def test_recompute_all_counts_left_out_subjects_and_marks_only_that_run_partial(store):
+    store.execute(
+        "INSERT INTO company (company_id, display_name, created_at) VALUES (2, 'OTHERCO', ?)",
+        (AT,),
+    )
+    add_shareholding_filing(
+        store, 1, "2026-09-30", "2026-10-21T17:03:47+05:30",
+        total_shares=100.0, promoter_shares=60.0, promoter_pct=60.0,
+        enc_status="declared_none",
+    )
+    add_shareholding_filing(
+        store, 2, "2026-06-30", "2026-07-20T00:00:00+05:30",
+        total_shares=100.0, promoter_shares=60.0, promoter_pct=60.0,
+        enc_status="no_file",
+    )
+    add_shareholding_filing(
+        store, 2, "2026-09-30", "2026-10-21T17:03:47+05:30",
+        total_shares=100.0, promoter_shares=60.0, promoter_pct=60.0,
+        enc_status="declared_none",
+    )
+    summary = recompute_all(store, started_at=AT)
+    assert summary.companies_run == 2 and summary.added == 2
+    assert summary.left_out == {"no XBRL file": 1}
+    runs = {
+        row["company_id"]: (row["status"], row["reason"])
+        for row in store.execute("SELECT company_id, status, reason FROM check_run")
+    }
+    assert runs == {1: ("done", None), 2: ("partial", "not written: no XBRL file: 1")}

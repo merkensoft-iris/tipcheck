@@ -30,6 +30,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  overwritten  {summary.overwritten:>8,}")
     print(f"  kept         {summary.kept:>8,}")
     print(f"  skipped      {summary.skipped:>8,}  (same inputs, same version)")
+    for category, n in sorted(summary.left_out.items()):
+        print(f"  not written  {n:>8,}  ({category})")
     if summary.companies_with_no_quarter_end_filing:
         print(
             f"  {len(summary.companies_with_no_quarter_end_filing):,} companies have no quarter-end "
