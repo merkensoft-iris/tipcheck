@@ -23,9 +23,9 @@ def store(tmp_path) -> sqlite3.Connection:
             [
                 ("promoter_pct", "Promoters' holding", "pct", "shareholding"),
                 ("promoter_change", "Promoters' holding, change on the previous filing", "pp", "shareholding"),
-                ("encumbered_pct_of_promoter", "Pledged, as a share of the promoters' holding", "pct", "shareholding"),
-                ("encumbered_pct_of_all", "Pledged, as a share of all shares", "pct", "shareholding"),
-                ("encumbered_change", "Pledged share, change on the previous filing", "pp", "shareholding"),
+                ("encumbered_pct_of_promoter", "Encumbered (pledged or otherwise), as a share of the promoters' holding", "pct", "shareholding"),
+                ("encumbered_pct_of_all", "Encumbered (pledged or otherwise), as a share of all shares", "pct", "shareholding"),
+                ("encumbered_change", "Encumbered share of all shares, change on the previous filing", "pp", "shareholding"),
             ],
         )
     return conn

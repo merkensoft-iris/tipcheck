@@ -111,6 +111,32 @@ def test_the_change_measures_compare_to_the_previous_quarter(store):
     assert measures["encumbered_change"][1] == "ok"
 
 
+def test_the_encumbered_measures_count_the_whole_encumbrance_not_the_pledge_alone(store):
+    """v5 divides `enc_shares`: 30 pledged plus 10 under a non-disposal undertaking is 40 encumbered."""
+    add_shareholding_filing(
+        store, 1, "2026-09-30", "2026-10-21T17:03:47+05:30",
+        total_shares=200.0, promoter_shares=100.0, promoter_pct=50.0,
+        enc_status="number", enc_shares=40.0, pledge_shares=30.0, ndu_shares=10.0,
+    )
+    recompute_company(store, 1, started_at=AT)
+    measures = _measures(store, "shp/2026-09-30")
+    assert measures["encumbered_pct_of_promoter"] == (40.0, "ok", None)
+    assert measures["encumbered_pct_of_all"] == (20.0, "ok", None)
+
+
+def test_an_encumbrance_with_no_pledge_at_all_is_still_counted(store):
+    """The seed's first shareholding row: a non-disposal undertaking only, `pledge_shares` empty."""
+    add_shareholding_filing(
+        store, 1, "2026-09-30", "2026-10-21T17:03:47+05:30",
+        total_shares=200.0, promoter_shares=100.0, promoter_pct=50.0,
+        enc_status="number", enc_shares=25.0, pledge_shares=None, ndu_shares=25.0,
+    )
+    recompute_company(store, 1, started_at=AT)
+    measures = _measures(store, "shp/2026-09-30")
+    assert measures["encumbered_pct_of_promoter"] == (25.0, "ok", None)
+    assert measures["encumbered_pct_of_all"] == (12.5, "ok", None)
+
+
 def test_declared_none_is_an_ok_zero_not_a_missing_number(store):
     add_shareholding_filing(
         store, 1, "2026-09-30", "2026-10-21T17:03:47+05:30",

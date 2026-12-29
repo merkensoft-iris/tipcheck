@@ -11,6 +11,9 @@ So far:
   (`promoter_pct`, `promoter_change`, `encumbered_pct_of_promoter`, `encumbered_pct_of_all`,
   `encumbered_change`), read only from the `filing` and `shareholding` tables already in the store.
   No network call, and no other input file.
+  The `encumbered_*` measures count the filing's whole promoter encumbrance (`enc_shares`:
+  pledged, non-disposal undertaking and other together), as the v5 method does, not the
+  pledge alone.
   A filing with no XBRL file or an unparsable encumbrance section is not written; that
   company's run records `partial` with each category and its count as the reason.
 

@@ -128,11 +128,12 @@ def _promoter_pct_measure(filing: _Filing) -> Measure:
 def _encumbered_measures(filing: _Filing) -> tuple[Measure, Measure]:
     """`encumbered_pct_of_promoter` and `encumbered_pct_of_all`, read by `enc_status`.
 
-    `number` divides `enc_shares` (the filing's whole encumbrance, which is what
-    `card_shareholding` already reads as "pledged" — every row the design check saw had the
-    pledge as the whole of it). `declared_none` is a reported zero, not a missing number, so it
-    is `ok` at 0.0 rather than any of the not-there statuses. Anything else keeps the closed
-    status vocabulary's own reason instead of guessing a number that is not there.
+    `number` divides `enc_shares`, the filing's whole promoter encumbrance as the v5 method
+    counts it: pledged shares, shares under a non-disposal undertaking and any other encumbrance
+    together, not `pledge_shares` alone. A filing whose encumbrance is all or partly a
+    non-disposal undertaking is counted in full. `declared_none` is a reported zero, not a
+    missing number, so it is `ok` at 0.0 rather than any of the not-there statuses. Anything else
+    keeps the closed status vocabulary's own reason instead of guessing a number that is not there.
     """
     if filing.enc_status == "declared_none":
         return (

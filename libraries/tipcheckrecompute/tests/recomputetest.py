@@ -19,7 +19,7 @@ AT = "2026-12-14T00:00:00+05:30"
 def add_shareholding_filing(
     conn, company_id: int, period_end: str, broadcast_at: str, *,
     total_shares=None, promoter_shares=None, promoter_pct=None,
-    enc_status: str = "number", enc_shares=None,
+    enc_status: str = "number", enc_shares=None, pledge_shares=None, ndu_shares=None,
 ) -> int:
     with conn:
         cur = conn.execute(
@@ -35,7 +35,8 @@ def add_shareholding_filing(
         filing_id = int(cur.lastrowid)
         conn.execute(
             "INSERT INTO shareholding (filing_id, as_of, total_shares, promoter_shares,"
-            " promoter_pct, enc_status, enc_shares) VALUES (?,?,?,?,?,?,?)",
-            (filing_id, period_end, total_shares, promoter_shares, promoter_pct, enc_status, enc_shares),
+            " promoter_pct, enc_status, enc_shares, pledge_shares, ndu_shares) VALUES (?,?,?,?,?,?,?,?,?)",
+            (filing_id, period_end, total_shares, promoter_shares, promoter_pct, enc_status, enc_shares,
+             pledge_shares, ndu_shares),
         )
     return filing_id
