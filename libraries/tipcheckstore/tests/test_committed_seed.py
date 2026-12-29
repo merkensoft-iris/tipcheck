@@ -18,7 +18,7 @@ from __future__ import annotations
 import pytest
 
 from storetest import SEED_DIR
-from tipcheckstore import connect, read
+from tipcheckstore import connect, quarter, read
 from tipcheckstore.loadseed import load_seed
 
 pytestmark = pytest.mark.skipif(
@@ -117,8 +117,101 @@ def test_companies_and_the_eight_the_recovered_files_cannot_supply(seeded):
 def test_the_import_corrections(seeded):
     conn, _ = seeded
     assert dict(conn.execute("SELECT action, count(*) FROM import_correction GROUP BY 1")) == {
-        "checked_unchanged": 7, "corrected": 31, "held_back": 12_114,
+        "checked_unchanged": 7 + 35 * 3, "corrected": 31, "held_back": 12_114 + 37 * 3,
     }
+
+
+# --- how long a period each filing covers ---------------------------------
+
+
+def filing(conn, symbol: str, period_end: str, basis: str = "C"):
+    """The filing's length, and its facts by context: {context: {concept: (value, status)}}."""
+    row = conn.execute(
+        "SELECT filing_id, period_months FROM filing"
+        " WHERE company_id = ? AND kind = 'results' AND period_end = ? AND basis = ?",
+        (company(conn, symbol), period_end, basis),
+    ).fetchone()
+    facts: dict = {}
+    for fact in conn.execute("SELECT * FROM filing_fact WHERE filing_id = ?", (row["filing_id"],)):
+        facts.setdefault(fact["context"], {})[fact["concept"]] = (fact["value"], fact["status"])
+    return row["period_months"], facts
+
+
+def test_the_filing_lengths(seeded):
+    conn, _ = seeded
+    assert dict(conn.execute(
+        "SELECT ifnull(period_months, 0), count(*) FROM filing WHERE kind = 'results' GROUP BY 1"
+    )) == {0: 506 + 3, 3: 13_623 - 43, 6: 40}
+
+
+def test_honasa_july_september_2025_is_a_half_year(seeded):
+    conn, _ = seeded
+    months, facts = filing(conn, "HONASA", "2025-09-30")
+    assert months == 6
+    assert facts["ytd"]["revenue"] == (11_333_170_000.0, "ok")
+    assert facts["ytd"]["profit"] == (805_520_000.0, "ok")
+    assert facts["quarter"] == {name: (None, "not_in_filing") for name in ("eps", "profit", "revenue")}
+    answers = {
+        check: next(
+            a for a in read.answers(conn, company(conn, "HONASA"), check)
+            if a["result"]["subject"] == "release/2025-09-30/C"
+        )
+        for check in ("results_quality", "price_reaction")
+    }
+    recorded = {
+        c["name"]: c for c in read.corrections(conn, answers["results_quality"]["result"]["result_id"])
+    }
+    assert recorded["profit"]["as_imported"] == 805_520_000.0
+    assert recorded["profit"]["rule"] == "period_length_from_filing/1"
+    assert "six months" in recorded["profit"]["why"]
+    assert answers["price_reaction"]["result"]["reason"] == (
+        "the filing has no figure for the quarter alone, so the study did not judge the release"
+    )
+
+
+def test_a_quarter_whose_filing_carries_half_year_dates_stays_a_quarter(seeded):
+    conn, _ = seeded
+    months, facts = filing(conn, "AETHER", "2026-03-31")
+    assert months == 3
+    assert facts == {"quarter": {
+        "eps": (4.07, "ok"), "profit": (540_070_000.0, "ok"), "revenue": (3_051_220_000.0, "ok"),
+    }}
+
+
+def test_a_filing_whose_period_nothing_settles_is_held_back(seeded):
+    conn, _ = seeded
+    months, facts = filing(conn, "PATELENG", "2019-03-31")
+    assert months is None
+    assert facts == {"quarter": {name: (None, "held_back") for name in ("eps", "profit", "revenue")}}
+    detail = conn.execute(
+        "SELECT detail FROM source WHERE locator = '(period length settled) PATELENG 2019-03-31 C'"
+    ).fetchone()["detail"]
+    assert "revenue 23622000000.0" in detail
+
+
+@pytest.mark.parametrize("symbol, subject, revenue, profit, label", [
+    ("HONASA", "release/2025-09-30/C", 5_380_630_000.0, 392_270_000.0, "half-year less June"),
+    ("SCHAEFFLER", "release/2026-06-30/C", 27_605_500_000.0, 3_257_800_000.0, "half-year less March"),
+])
+def test_the_switch_works_the_quarter_out(seeded, monkeypatch, symbol, subject, revenue, profit, label):
+    conn, _ = seeded
+    cid = company(conn, symbol)
+    assert quarter.quarter_figures(conn, cid)[subject]["profit"]["status"] == "not_in_filing"
+    monkeypatch.setattr(quarter, "SHOW_DERIVED_QUARTER", True)
+    figures = quarter.quarter_figures(conn, cid)[subject]
+    assert (figures["revenue"]["value"], figures["profit"]["value"]) == (revenue, profit)
+    assert figures["revenue"]["text"] == figures["profit"]["text"] == label
+    assert figures["eps"]["status"] == "not_in_filing"
+
+
+@pytest.mark.parametrize("symbol", ["MOIL", "JSLL"])
+def test_a_half_year_with_no_quarter_before_it_on_the_same_basis_is_not_worked_out(
+    seeded, monkeypatch, symbol
+):
+    conn, _ = seeded
+    monkeypatch.setattr(quarter, "SHOW_DERIVED_QUARTER", True)
+    (figures,) = quarter.quarter_figures(conn, company(conn, symbol)).values()
+    assert {m["status"] for m in figures.values()} == {"not_in_filing"}
 
 
 def test_a_rename_and_a_reissued_isin_both_still_find_the_company(seeded):
@@ -299,7 +392,7 @@ def test_the_550s_valuations_are_held_back_with_the_reason(seeded):
 def test_the_twelve_two_period_files_are_refused_with_the_reason_not_dropped(seeded):
     conn, _ = seeded
     rows = conn.execute(
-        "SELECT * FROM source WHERE outcome = 'refused' ORDER BY locator"
+        "SELECT * FROM source WHERE outcome = 'refused' AND locator LIKE '(file listed%' ORDER BY locator"
     ).fetchall()
     assert len(rows) == 12
     assert all("listed against" in row["detail"] for row in rows)

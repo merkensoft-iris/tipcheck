@@ -8,7 +8,7 @@ main process starts it, owns its lifecycle and is its only client (`incubation/t
 
 ```sh
 TIPCHECK_SIDECAR_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32))') \
-  bin/tipcheck-sidecar --db data/tipcheck.sqlite --seed seed/2026-12-v1
+  bin/tipcheck-sidecar --db data/tipcheck.sqlite --seed seed/2026-12-v2
 # {"event":"ready","port":53121}
 ```
 

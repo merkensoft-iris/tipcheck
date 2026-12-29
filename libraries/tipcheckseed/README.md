@@ -4,11 +4,11 @@ The one-time seed builder: what the fleet's studies already found, turned into t
 the store loads.
 
 ```sh
-bin/tipcheck-seed --staged <staged-tree> --recovered <recovered-tree> --out seed/2026-12-v1
+bin/tipcheck-seed --staged <staged-tree> --recovered <recovered-tree> --out seed/2026-12-v2
 ```
 
 It **reads; it never fetches.** Both trees are given on the command line, because they live wherever
-the fleet keeps them. `inputs.py` lists all fourteen files it expects, what each holds and which
+the fleet keeps them. `inputs.py` lists all fourteen study files it expects, what each holds and which
 study produced it; a missing one names every missing one at once rather than failing on the first.
 
 | Module | What it is |
@@ -18,6 +18,7 @@ study produced it; a missing one names every missing one at once rather than fai
 | `normalise.py` | The four spellings of a quarter, the two of a time, lakh against rupees, and `0.3398` against `33.98` |
 | `factors.py` | The split and bonus factors carried over from `results-reaction-18-v4/scripts/factors.py:15` |
 | `correct.py` | `share_count_from_shp/1`: the import correction, and what it holds back instead |
+| `periods.py`, `period_lengths.csv` | `period_length_from_filing/1`: the filings whose period had to be settled, each with its evidence, and what the pack says about them |
 | `measures.py` | Every number an answer can report, with its label, unit and card |
 | `answers.py` | One function per study file, turning its rows into answers |
 | `evidence.py` | The dated "what this has meant before" lines, each with the file and line it was read off |

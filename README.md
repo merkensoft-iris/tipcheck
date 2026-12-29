@@ -49,10 +49,10 @@ Everything is Python 3.12, standard library only.
 
 ```sh
 # Load the committed seed into a fresh database
-bin/tipcheck-load-seed --db data/tipcheck.sqlite --seed seed/2026-12-v1
+bin/tipcheck-load-seed --db data/tipcheck.sqlite --seed seed/2026-12-v2
 
 # Rebuild the seed pack from the studies' own files (needs those files; never fetches)
-bin/tipcheck-seed --staged <staged-dir> --recovered <recovered-dir> --out seed/2026-12-v1
+bin/tipcheck-seed --staged <staged-dir> --recovered <recovered-dir> --out seed/2026-12-v2
 
 # Recompute the shareholding check's pledge measures from the store (no network)
 bin/tipcheck-recompute-pledges --db data/tipcheck.sqlite

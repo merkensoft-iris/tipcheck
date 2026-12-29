@@ -10222,7 +10222,7 @@ result_key,run_key,company_key,check_id,subject,subject_date,code,text,status,re
 19197,2724,LT,breakouts,breakout/2026-08-25,2026-08-25,not_held,failed without rising 5%,ok,,2026-12-14T00:00:00+05:30
 19198,2744,PARADEEP,breakouts,breakout/2026-08-25,2026-08-25,not_held,failed without rising 5%,ok,,2026-12-14T00:00:00+05:30
 19199,3036,CSBBANK,breakouts,breakout/2026-08-26,2026-08-26,not_held,failed without rising 5%,ok,,2026-12-14T00:00:00+05:30
-192,16,BOSCHLTD,price_reaction,release/2025-09-30/C,2025-09-30,,,ok,the result that set off a breakout is not judged by its own reaction,2026-12-14T00:00:00+05:30
+192,16,BOSCHLTD,price_reaction,release/2025-09-30/C,2025-09-30,,,ok,"the filing has no figure for the quarter alone, so the study did not judge the release",2026-12-14T00:00:00+05:30
 1920,241,APLLTD,valuation,release/2026-09-30/C,2026-09-30,,,held_back,"events.csv carries this valuation but not the close it was struck on, so the share count behind it cannot be checked against the shareholding filing at import. The recompute prices these releases again under the same rule.",2026-12-14T00:00:00+05:30
 19200,2841,ECLERX,breakouts,breakout/2026-08-26,2026-08-26,not_held,failed without rising 5%,ok,,2026-12-14T00:00:00+05:30
 19201,2970,HINDZINC,breakouts,breakout/2026-08-26,2026-08-26,not_held,failed without rising 5%,ok,,2026-12-14T00:00:00+05:30
@@ -14445,7 +14445,7 @@ result_key,run_key,company_key,check_id,subject,subject_date,code,text,status,re
 22998,3371,CHOLAFIN,breakouts,breakout/2019-09-20,2019-09-20,not_held,,ok,,2026-12-14T00:00:00+05:30
 22999,3350,CROMPTON,breakouts,breakout/2019-09-20,2019-09-20,not_held,,ok,,2026-12-14T00:00:00+05:30
 23,1,AETHER,price_reaction,release/2025-12-31/C,2025-12-31,opposed,,ok,,2026-12-14T00:00:00+05:30
-230,21,HONASA,price_reaction,release/2025-09-30/C,2025-09-30,,,ok,the result that set off a breakout is not judged by its own reaction,2026-12-14T00:00:00+05:30
+230,21,HONASA,price_reaction,release/2025-09-30/C,2025-09-30,,,ok,"the filing has no figure for the quarter alone, so the study did not judge the release",2026-12-14T00:00:00+05:30
 2300,296,ASTERDM,valuation,release/2025-09-30/C,2025-09-30,,,held_back,"events.csv carries this valuation but not the close it was struck on, so the share count behind it cannot be checked against the shareholding filing at import. The recompute prices these releases again under the same rule.",2026-12-14T00:00:00+05:30
 23000,3455,CUB,breakouts,breakout/2019-09-20,2019-09-20,held,,ok,,2026-12-14T00:00:00+05:30
 23001,3234,FEDERALBNK,breakouts,breakout/2019-09-20,2019-09-20,not_held,,ok,,2026-12-14T00:00:00+05:30
@@ -18888,7 +18888,7 @@ result_key,run_key,company_key,check_id,subject,subject_date,code,text,status,re
 26997,3776,TITAGARH,breakouts,breakout/2023-10-18,2023-10-18,not_held,,ok,,2026-12-14T00:00:00+05:30
 26998,3468,ABFRL,breakouts,breakout/2023-10-19,2023-10-19,not_held,,ok,,2026-12-14T00:00:00+05:30
 26999,3204,BAJAJ-AUTO,breakouts,breakout/2023-10-19,2023-10-19,not_held,,ok,,2026-12-14T00:00:00+05:30
-27,1,AETHER,price_reaction,release/2026-03-31/C,2026-03-31,,,ok,the result that set off a breakout is not judged by its own reaction,2026-12-14T00:00:00+05:30
+27,1,AETHER,price_reaction,release/2026-03-31/C,2026-03-31,,,ok,"the study took this filing's dates for a half-year with no quarter figure, so it did not judge the release",2026-12-14T00:00:00+05:30
 270,26,KOTAKBANK,price_reaction,release/2022-12-31/C,2022-12-31,,the price history the study used starts 1 February 2025,before_price_history,the price history the study used starts 1 February 2025,2026-12-14T00:00:00+05:30
 2700,351,BAJAJHLDNG,valuation,release/2026-03-31/C,2026-03-31,,,held_back,"events.csv carries this valuation but not the close it was struck on, so the share count behind it cannot be checked against the shareholding filing at import. The recompute prices these releases again under the same rule.",2026-12-14T00:00:00+05:30
 27000,3625,IPL,breakouts,breakout/2023-10-19,2023-10-19,not_held,,ok,,2026-12-14T00:00:00+05:30
@@ -24653,7 +24653,7 @@ result_key,run_key,company_key,check_id,subject,subject_date,code,text,status,re
 4857,653,DIACABS,vs_market,release/2026-09-30/C,2026-09-30,,,too_recent,neither forward window is complete,2026-12-14T00:00:00+05:30
 4858,654,DIVISLAB,price_reaction,release/2024-12-31/C,2024-12-31,followed,,ok,,2026-12-14T00:00:00+05:30
 4859,655,DIVISLAB,results_quality,release/2024-12-31/C,2024-12-31,up,,ok,,2026-12-14T00:00:00+05:30
-486,45,RADICO,price_reaction,release/2025-09-30/C,2025-09-30,,,ok,the result that set off a breakout is not judged by its own reaction,2026-12-14T00:00:00+05:30
+486,45,RADICO,price_reaction,release/2025-09-30/C,2025-09-30,,,ok,"the filing has no figure for the quarter alone, so the study did not judge the release",2026-12-14T00:00:00+05:30
 4860,656,DIVISLAB,valuation,release/2024-12-31/C,2024-12-31,,,held_back,"events.csv carries this valuation but not the close it was struck on, so the share count behind it cannot be checked against the shareholding filing at import. The recompute prices these releases again under the same rule.",2026-12-14T00:00:00+05:30
 4861,657,DIVISLAB,balance_sheet,release/2024-12-31/C,2024-12-31,,,ok,,2026-12-14T00:00:00+05:30
 4862,658,DIVISLAB,vs_market,release/2024-12-31/C,2024-12-31,,,ok,,2026-12-14T00:00:00+05:30

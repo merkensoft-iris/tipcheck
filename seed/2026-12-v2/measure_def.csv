@@ -19,6 +19,7 @@ dist_250d_high,Distance from the 250-session high,pct,price_reaction,
 encumbered_change,"Encumbered share of all shares, change on the previous filing",pp,shareholding,"The change in encumbered_pct_of_all: pledged, non-disposal undertaking and other encumbrance together"
 encumbered_pct_of_all,"Encumbered (pledged or otherwise), as a share of all shares",pct,shareholding,"Every promoter share the filing reports as encumbered: pledged, under a non-disposal undertaking or otherwise, not the pledge alone"
 encumbered_pct_of_promoter,"Encumbered (pledged or otherwise), as a share of the promoters' holding",pct,shareholding,"Every promoter share the filing reports as encumbered: pledged, under a non-disposal undertaking or otherwise, not the pledge alone"
+eps,EPS for the quarter,INR_per_share,results_quality,Basic earnings per share as the filing reports it
 eps_qoq,EPS change on the previous quarter,pct,results_quality,
 eps_yoy,EPS change year on year,pct,results_quality,
 ev_ebitda,EV / EBITDA,x,valuation,
@@ -161,6 +162,7 @@ reaction_return,Move on the reaction session,pct,price_reaction,Close of the rea
 reaction_session,Reaction session,text,price_reaction,The session the read is taken on
 receivables_gap,Receivables growth ahead of sales growth,pp,balance_sheet,
 released_at,Released,text,price_reaction,"Exchange broadcast time, IST"
+revenue,Revenue for the quarter,INR,results_quality,"Revenue from operations as the filing reports it, in rupees"
 revenue_agrees,Revenue agrees with profit,text,results_quality,
 revenue_qoq,Revenue change on the previous quarter,pct,results_quality,
 revenue_yoy,Revenue change year on year,pct,results_quality,

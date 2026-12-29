@@ -86,3 +86,72 @@ def test_a_pack_that_does_not_match_its_sums_is_refused(tmp_path):
     (out / "result.csv").write_text("result_key\nbroken\n", encoding="utf-8")
     with pytest.raises(packmod.PackError):
         load_seed(connect(tmp_path / "t.sqlite"), out)
+
+
+def _pack_with_a_filing(version, *, months, facts, corrected):
+    """`tiny_pack` with one results filing, as it was first imported or as a newer pack settles it."""
+    seed = tiny_pack()
+    seed.version = version
+    seed.add("source", {"source_key": "2", "kind": "nse_results_xbrl", "locator": "raw/x.xml",
+                        "sha256": None, "published_at": None, "fetched_at": AT,
+                        "outcome": "content", "detail": None})
+    seed.add("filing", {"filing_key": "1", "company_key": "NAZARA", "kind": "results",
+                        "period_end": "2025-09-30", "period_months": months, "basis": "C",
+                        "xbrl_format": "indas", "revision": "original", "broadcast_at": None,
+                        "board_date": None, "source_key": "2"})
+    for context, value, status in facts:
+        seed.add("filing_fact", {"filing_key": "1", "concept": "profit", "context": context,
+                                 "value": value, "unit": "INR", "status": status})
+    if corrected:
+        seed.add("source", {"source_key": "3", "kind": "study_file", "locator": "periods.csv",
+                            "sha256": "def", "published_at": None, "fetched_at": AT,
+                            "outcome": "content", "detail": None})
+        seed.add("result_input", {"result_key": "1", "kind": "source", "ref_key": "3"})
+        seed.add("import_correction", {"result_key": "1", "name": "pe", "action": "held_back",
+                                       "as_imported": 80.0, "corrected": None,
+                                       "rule": "period_length_from_filing/1", "why": "six months",
+                                       "evidence": None, "source_ref": "financials.csv"})
+    return seed
+
+
+def _everything(conn):
+    tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    return {t: sorted(map(repr, map(tuple, conn.execute(f"SELECT * FROM {t}")))) for t in tables}
+
+
+def test_a_newer_seed_settles_a_filings_length_and_keeps_the_prices_pulled_since(tmp_path):
+    first = packmod.write_pack(
+        _pack_with_a_filing("tiny-v1", months=3, facts=[("quarter", 80.0, "ok")], corrected=False),
+        tmp_path / "v1",
+    )
+    newer = packmod.write_pack(
+        _pack_with_a_filing(
+            "tiny-v2", months=6, corrected=True,
+            facts=[("ytd", 80.0, "ok"), ("quarter", None, "not_in_filing")],
+        ),
+        tmp_path / "v2",
+    )
+    conn = connect(tmp_path / "t.sqlite")
+    load_seed(conn, first)
+    with conn:
+        conn.execute(
+            "INSERT INTO price_series (instrument_key, vendor, adjustment, fetched_at)"
+            " VALUES ('NSE_EQ|INE418L01047', 'upstox', 'vendor_adjusted', ?)", (AT,))
+        conn.execute("INSERT INTO price_bar VALUES (1, '2026-12-28', 1, 2, 0.5, 1.5, 100)")
+    prices = {t: rows for t, rows in _everything(conn).items() if t.startswith("price_")}
+    filing_id = conn.execute("SELECT filing_id FROM filing").fetchone()[0]
+
+    outcome = load_seed(conn, newer)
+    assert (outcome.filings, outcome.added, outcome.overwritten) == (0, 0, 1)
+    assert [tuple(r) for r in conn.execute("SELECT filing_id, period_months FROM filing")] == [(filing_id, 6)]
+    assert {tuple(r) for r in conn.execute("SELECT context, value, status FROM filing_fact")} == {
+        ("ytd", 80.0, "ok"), ("quarter", None, "not_in_filing"),
+    }
+    assert conn.execute(
+        "SELECT count(*) FROM import_correction WHERE rule = 'period_length_from_filing/1'"
+    ).fetchone()[0] == 1
+    after = _everything(conn)
+    assert {t: rows for t, rows in after.items() if t.startswith("price_")} == prices
+
+    load_seed(conn, newer)
+    assert _everything(conn) == after

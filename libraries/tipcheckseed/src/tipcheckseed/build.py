@@ -21,13 +21,13 @@ from typing import Any, Iterable
 from tipcheckstore.pack import SeedPack, sha256_file
 
 from . import evidence as evidence_mod
-from . import measures, normalise as nz
+from . import measures, normalise as nz, periods
 from .correct import ShareCounts
 from .factors import HAND_CODED, ISIN_CHANGES, RULE
 from .identity import CompanyRegister, alias_rows
 from .inputs import DUPLICATE_EVENT_COPIES, INPUTS, Inputs
 
-SEED_VERSION = "2026-12-v1"
+SEED_VERSION = "2026-12-v2"
 IMPORTED_AT = "2026-12-14T00:00:00+05:30"
 """The instant the seed is stamped with. Fixed, not the wall clock: a pack built twice must be
 byte-identical, and every answer in it was found before this date anyway."""
@@ -76,7 +76,9 @@ class _Run:
 class Builder:
     """One build of the seed pack."""
 
-    def __init__(self, inputs: Inputs, *, version: str = SEED_VERSION) -> None:
+    def __init__(
+        self, inputs: Inputs, *, version: str = SEED_VERSION, period_lengths: Path = periods.LIST
+    ) -> None:
         self.inputs = inputs
         self.version = version
         self.pack = SeedPack(version=version)
@@ -93,6 +95,10 @@ class Builder:
         self._filing_by_release: dict[tuple[str, str, str], str] = {}
         self._breakout_subjects: set[tuple[str, str]] = set()
         self._rows15_subjects: set[tuple[str, str, str]] = set()
+        self._period_list = period_lengths
+        self._periods: dict[tuple[str, str], periods.PeriodLength] = {}
+        self._period_stored: dict[tuple[str, str], dict[str, float]] = {}
+        self._period_source = ""
 
     # --- small helpers ----------------------------------------------------
 
@@ -166,8 +172,10 @@ class Builder:
         self._load_results_filings()
         self._load_shareholding_filings()
         self._load_corporate_actions()
+        self._apply_period_lengths()
         self._write_check_defs()
         self._write_answers()
+        self._record_period_lengths()
         self._write_runs()
         self._write_evidence()
         self._write_manifest()
@@ -378,7 +386,7 @@ class Builder:
         self.pack.add("filing", {
             "filing_key": key, "company_key": self.company_of(symbol), "kind": "results",
             "period_end": period_end,
-            "period_months": 3 if (quarter_context or "").strip() else None,
+            "period_months": periods.months_of(quarter_context),
             "basis": basis, "xbrl_format": nz.xbrl_format(file_path), "revision": "original",
             "broadcast_at": nz.ist_timestamp(broadcast),
             "board_date": nz.word(board), "source_key": file_source,
@@ -390,6 +398,7 @@ class Builder:
         self, filing_key: str, facts: dict[str, tuple[float | None, str]], quarter_context: str | None
     ) -> None:
         """A fact already read from this filing is not read again; the two sources agree on it."""
+        months = periods.months_of(quarter_context)
         for concept, (value, unit) in sorted(facts.items()):
             if value is None:
                 continue
@@ -400,8 +409,83 @@ class Builder:
             self.pack.add("filing_fact", {
                 "filing_key": filing_key, "concept": concept, "context": "quarter",
                 "value": value, "unit": unit,
-                "status": "ok" if (quarter_context or "").strip() else "not_measured",
+                "status": "ok" if months else "not_measured",
             })
+
+    def _apply_period_lengths(self) -> None:
+        """Give each listed filing the length its figures really cover (`periods.py`).
+
+        Runs once every filing is in, and after the other `source` rows, so the keys of everything
+        that is not corrected stay as they were. A listed row that is not exactly one filing stops
+        the build: a correction that lands nowhere, or on the wrong filing, must not pass silently.
+        """
+        self._period_source = self._source(
+            "study_file", periods.LOCATOR, sha256=sha256_file(self._period_list),
+            detail="the results filings whose period had to be settled, each with its evidence",
+        )
+        filings: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+        for row in self.pack.table("filing"):
+            if row["kind"] == "results":
+                filings.setdefault((row["company_key"], row["period_end"], row["basis"]), []).append(row)
+        facts: dict[str, list[dict[str, Any]]] = {}
+        for row in self.pack.table("filing_fact"):
+            facts.setdefault(row["filing_key"], []).append(row)
+
+        for entry in periods.read_list(self._period_list):
+            company = self.company_if_known(entry.symbol)
+            matches = filings.get((company or "", entry.period_end, entry.basis), [])
+            if len(matches) != 1:
+                raise ValueError(
+                    f"{self._period_list.name}: {entry.name} matches {len(matches)} filings, not one"
+                )
+            filing = matches[0]
+            locator = _results_locator(entry.file, entry.symbol, entry.period_end, entry.basis)
+            if self._filing_keys.get(locator) != filing["filing_key"]:
+                raise ValueError(
+                    f"{self._period_list.name}: {entry.name} was not read from {entry.file}"
+                )
+            key = (filing["company_key"], f"release/{entry.period_end}/{entry.basis}")
+            own = facts.get(filing["filing_key"], [])
+            self._periods[key] = entry
+            self._period_stored[key] = {fact["concept"]: fact["value"] for fact in own}
+            if entry.cls == "quarter":
+                continue
+            filing["period_months"] = periods.MONTHS[entry.cls]
+            for fact in own:
+                if entry.cls != "held_back":
+                    self.pack.add("filing_fact", dict(fact, context="ytd"))
+                fact["value"] = None
+                fact["status"] = "held_back" if entry.cls == "held_back" else "not_in_filing"
+
+    def period_length_of(self, company_key: str, subject: str) -> periods.PeriodLength | None:
+        """The listed filing behind this release, if its period had to be settled."""
+        return self._periods.get((company_key, subject))
+
+    def _record_period_lengths(self) -> None:
+        """Say what was settled and why: on the release's answer, or as a `source` row without one."""
+        answers = {
+            (row["company_key"], row["subject"]): row["result_key"]
+            for row in self.pack.table("result") if row["check_id"] == "results_quality"
+        }
+        by_class: dict[str, int] = {}
+        for key, entry in self._periods.items():
+            by_class[entry.cls] = by_class.get(entry.cls, 0) + 1
+            stored = self._period_stored[key]
+            result_key = answers.get(key)
+            if result_key is not None:
+                self.pack.add("result_input", {
+                    "result_key": result_key, "kind": "source", "ref_key": self._period_source,
+                })
+                for correction in entry.corrections(stored):
+                    self.pack.add("import_correction", dict(correction, result_key=result_key))
+                continue
+            figures = ", ".join(f"{name} {value!r}" for name, value in sorted(stored.items()))
+            self._source(
+                "nse_results_xbrl", f"(period length settled) {entry.name}",
+                outcome="refused" if entry.cls == "held_back" else "content",
+                detail=f"{entry.file}: {entry.why}. First imported as: {figures}",
+            )
+        self._notes["period_lengths_settled"] = by_class
 
     def _load_shareholding_filings(self) -> None:
         """The 515 companies' shareholding filings: one filing per file, which is their only key.
@@ -568,7 +652,12 @@ class Builder:
                     **_file_stat(self.inputs.path(spec.name)),
                 }
                 for spec in INPUTS
-            ],
+            ] + [{
+                "name": "period_lengths", "tier": "committed", "path": periods.LOCATOR,
+                "study_id": "period-lengths",
+                "what": "the results filings whose period had to be settled, with the evidence",
+                **_file_stat(self._period_list),
+            }],
             "notes": self._notes,
         }
 

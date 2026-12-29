@@ -208,9 +208,42 @@ and the actions used). Nothing is silently changed, and nothing is silently left
 later run supersedes the corrected answer, its corrections move into the `result_superseded` row
 with it (rule 5 above), so the record outlives the answer it was made for.
 
+### How long a period a filing covers: `period_length_from_filing/1`
+
+The harvest took each results filing's main reporting period as the quarter without checking its
+length, so some half-years were first imported as quarters. The filing's dates do not settle it
+alone: 35 filings carry half-year dates over figures that are the quarter's. So
+`libraries/tipcheckseed/src/tipcheckseed/period_lengths.csv` lists every filing that had to be
+settled, with its class and evidence, and `periods.py` beside it applies the list:
+
+| Class | Filings | In the store |
+|---|---|---|
+| `half_year` (or `full_year`, none so far) | 40 | `period_months` 6 (12). The filed figures are in `filing_fact` context `ytd`; the `quarter` ones have no value and read `not_in_filing` |
+| `quarter` | 35 | Unchanged, and recorded as checked |
+| `held_back` | 3 | `period_months` NULL and the figures `held_back`: nothing on file settles what they cover |
+
+The build stops on a listed row that is not exactly one filing, and on a harvest `quarter_context`
+it does not know. Each outcome is recorded with the figure first imported: as `import_correction`
+rows on the release's `results_quality` answer, or, for the six filings no study answered, as a
+`source` row located `(period length settled) …`.
+
+No answer's figures changed. The studies had left these releases unjudged, and the four answers
+that gave a wrong reason for it now give the right one. Later releases that a study compared with
+the previous quarter, because the year-ago one was missing, stay as they are until the recompute.
+
+**What a card shows for such a quarter is decided when it is read, by one switch**,
+`SHOW_DERIVED_QUARTER` in `libraries/tipcheckstore/src/tipcheckstore/quarter.py`. Off (the default),
+revenue and profit read `not_in_filing`. On, they are the half-year less the quarter before it on
+the same basis, labelled "half-year less June" (or whichever quarter it was), and still
+`not_in_filing` where that quarter is not on file. EPS is `not_in_filing` either way. Nothing worked
+out this way is stored.
+
+Loading a newer pack into a store that already holds an older one updates the filing's length, its
+facts and the affected study answers in place, and leaves prices and everything the app wrote alone.
+
 ## What the seed holds, and what it cannot
 
-Loading `seed/2026-12-v1` into a fresh database gives 1,004 companies, 14,129 results filings,
+Loading `seed/2026-12-v2` into a fresh database gives 1,004 companies, 14,129 results filings,
 15,318 shareholding filings and 30,364 answers, with reaction labels 1,147 followed / 1,226 ignored
 / 782 opposed and 510 not judged.
 

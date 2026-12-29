@@ -1,7 +1,7 @@
 {
   "built_by": "tipcheckseed",
   "evidence_pack": "dec-2026",
-  "generator_sha256": "3ef2111a4241f94c0aaf60affde70680346e8bd18071631ad06b3a143bd1aa8b",
+  "generator_sha256": "1313dbbf6535a43cf293f18ce14b5290165ce84a3db1afb5c04354df437e7279",
   "imported_at": "2026-12-14T00:00:00+05:30",
   "inputs": [
     {
@@ -130,6 +130,15 @@
       "study_id": "weighted-selection-model",
       "tier": "recovered",
       "what": "a column subset of events.csv, checked and recorded as a duplicate"
+    },
+    {
+      "bytes": 16501,
+      "name": "period_lengths",
+      "path": "tipcheckseed/period_lengths.csv",
+      "sha256": "552cdb77977b7a71f72b631d7a84f982a439914fd6823ebecf1302c99fdfb85a",
+      "study_id": "period-lengths",
+      "tier": "committed",
+      "what": "the results filings whose period had to be settled, with the evidence"
     }
   ],
   "notes": {
@@ -163,6 +172,11 @@
     },
     "events_rows_shared_with_the_15": 106,
     "long_history_subjects_colliding_with_the_907": 0,
+    "period_lengths_settled": {
+      "half_year": 40,
+      "held_back": 3,
+      "quarter": 35
+    },
     "results_filings_held_back": [
       {
         "basis": "C",
@@ -251,7 +265,7 @@
     ],
     "rows4_15_subjects": 387
   },
-  "seed_version": "2026-12-v1",
+  "seed_version": "2026-12-v2",
   "tables": {
     "check_def": 15,
     "company": 1004,
@@ -259,15 +273,15 @@
     "corporate_action": 6,
     "evidence": 35,
     "filing": 29447,
-    "filing_fact": 40780,
-    "import_correction": 12152,
+    "filing_fact": 40900,
+    "import_correction": 12368,
     "measure": 462169,
-    "measure_def": 194,
+    "measure_def": 196,
     "news_item": 4,
     "result": 30364,
-    "result_input": 49796,
+    "result_input": 49872,
     "seed_run": 4094,
     "shareholding": 15318,
-    "source": 29989
+    "source": 29996
   }
 }
