@@ -4,7 +4,7 @@ Step 5 of the recompute of the 550's releases (design report §2.10): the qualit
 its balance sheet, its share count and its valuation, read from the results XBRL files themselves
 with v4's method (`xq.py`, `bs.py`, `bsval.py`), the share count taken from the company's own
 shareholding filing. Answers are saved through `tipcheckstore`'s `save.py`, labelled
-`origin = recomputed`, study `recompute:v3v4`, version `recompute-v3v4/1` (`results_quality`: step
+`origin = recomputed`, study `recompute:v3v4`, version `recompute-v3v4/2` (`results_quality`: step
 1's version), one `check_run` per check.
 
 ```sh
@@ -48,6 +48,24 @@ per filing, locator `raw/nse/results-xbrl/<SYMBOL>/<file>.xml`, detail the URL. 
 at that locator under the data folder and gets a new `source` row with its sha256; a 404 is an
 `absent` row (not asked again), a transient failure a `failed` row (asked again next time), a
 refusal a `refused` row and the end of the run.
+
+## Which period a filing covers
+
+The store decides, not the file's dates alone: `run` hands `instance` the filing's settled length
+(`filing.period_months`; `docs/store.md`, `period_length_from_filing/1`). There is no list here.
+
+| In the store | How the filing is read |
+|---|---|
+| 3 months, and the file's main period is longer | its main-period figures are the quarter's, and never the year to date (35 filings) |
+| 6 or 12 months | no quarter figures; the year to date as filed |
+| no length, figures `held_back` | not read: the release is unanswerable, and wherever another release needs it the measure says `held_back` with the reason (3 filings) |
+| no length, no figures | nothing was read at import, so the file's own dates decide |
+
+Where file and store disagree in any other way, the file's reading stands and the run lists the
+release (`file and store disagree`). A release that cannot be answered because of a held-back filing
+is not written, except where an earlier recompute's `balance_sheet` or `valuation` answer is the
+current one: that one is replaced by the reason, with no figures (`results_quality` is step 1's to
+replace, by the same rule). Version 1 went by the dates alone, so the version is 2.
 
 ## Prices: how the price layer plugs in
 
@@ -101,7 +119,9 @@ The study's scripts did not survive; its numbers did. Every rule in `method.py` 
 them and then checked, through this package's own `run` and `compare`, over the harvest's XBRL
 files for all 3,662 releases in `events.csv` (offline; step 1's direction taken from `events.csv`,
 and the close set so that the market value is the study's, so the ratios test everything but the
-share count):
+share count). That count was made before the settled lengths were used: the 35 quarters above count
+there as having no figures, as in v4, and the 3 held-back filings as read by their dates. It has not
+been made again.
 
 | Check | Measure | Agree | Differ | Only v4 | Only recomputed | Neither |
 |---|---|---|---|---|---|---|
@@ -167,5 +187,5 @@ The differences, by name (`compare --differences` lists every one):
 python -m pytest libraries/tipcheckxbrl
 ```
 
-The tests run with the network off (a test that opens a connection fails) against seven fixture
+The tests run with the network off (a test that opens a connection fails) against thirteen fixture
 filings in `tests/fixtures/` — what they are and why each is there is in its `README.md`.

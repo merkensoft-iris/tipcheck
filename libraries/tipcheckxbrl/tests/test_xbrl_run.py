@@ -62,7 +62,7 @@ def test_the_balance_sheet_is_recomputed_and_labelled(xbrl_store, data_dir):
     assert m["de"]["value"] == pytest.approx(0.02443815289614433)
     run = _latest_run(xbrl_store, NAZARA, "balance_sheet")
     assert (run["origin"], run["study_id"], run["version"]) == (ORIGIN, STUDY_ID, VERSION)
-    assert (run["origin"], run["study_id"], run["version"]) == ("recomputed", "recompute:v3v4", "recompute-v3v4/1")
+    assert (run["origin"], run["study_id"], run["version"]) == ("recomputed", "recompute:v3v4", "recompute-v3v4/2")
     # 2024-06-30 is listed but its file was never fetched: not written, and the run says so
     assert run["status"] == "partial"
     assert "1 of 6 releases not answered: 1 the XBRL file has not been fetched yet" == run["reason"]

@@ -124,6 +124,8 @@ def main(argv: list[str] | None = None, *, clock=lambda: datetime.now(IST)) -> i
             print(f"{name}\t{check}\twaiting\t{why}")
         for locator in report.held_back_at_import:
             print(f"{name}\theld back at import\t{locator}")
+        for subject, why in report.disagreements:
+            print(f"{name}\tfile and store disagree\t{subject}\t{why}")
     return 0
 
 

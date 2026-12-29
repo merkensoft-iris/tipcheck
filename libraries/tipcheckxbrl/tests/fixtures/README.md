@@ -1,12 +1,12 @@
 # Fixture XBRL files
 
-Seven results filings, as NSE serves them, laid out as a TipCheck data folder
+Thirteen results filings, as NSE serves them, laid out as a TipCheck data folder
 (`raw/nse/results-xbrl/<SYMBOL>/<file>.xml`), so the tests can hand this directory to the run as
 its data folder. They are public filings from NSE's archive
-(`https://nsearchives.nseindia.in/corporate/xbrl/<file>`), fetched on 29 Dec 2026 at 21:59 IST by
-`bin/tipcheck-xbrl fetch` through `nsefilings` at its own pacing (seven requests, no refusal), and
-byte-identical to the copies in the 550's harvest
-(`/mnt/ubtwo-data/research-shared/nse-filings/breakout-550/xbrl/`).
+(`https://nsearchives.nseindia.in/corporate/xbrl/<file>`). NAZARA's and AUBANK's seven were fetched
+on 29 Dec 2026 at 21:59 IST by `bin/tipcheck-xbrl fetch` through `nsefilings` at its own pacing
+(seven requests, no refusal), and are byte-identical to the copies in the 550's harvest; PATELENG's
+six are copies from that harvest.
 
 | File | Company, period, basis | Why it is here |
 |---|---|---|
@@ -17,6 +17,12 @@ byte-identical to the copies in the 550's harvest
 | `NAZARA/INDAS_116761_1315191_15112024045205.xml` | NAZARA, Jul-Sep 2024 | the year-earlier quarter and balance sheet, in NSE's older template, whose "year to date" column is dated as the quarter (so: no cash flow, as v4 found) |
 | `AUBANK/INTEGRATED_FILING_BANKING_1552947_17102025092000_WEB.xml` | AUBANK, Jul-Sep 2025, standalone | the banking template |
 | `AUBANK/BANKING_113156_1286654_24102024102816.xml` | AUBANK, Jul-Sep 2024 | its year-earlier quarter, listed as "Non-Consolidated" |
+| `PATELENG/INTEGRATED_FILING_INDAS_1438106_14052025104130_WEB.xml` | PATELENG, Jan-Mar 2025, consolidated | dated Oct-Mar over figures that are the quarter's: the store settled it as a quarter |
+| `PATELENG/INDAS_120005_1380421_12022025063539.xml` | PATELENG, Oct-Dec 2024 | a quarter of its trailing twelve months |
+| `PATELENG/INDAS_115747_1309492_13112024065615.xml` | PATELENG, Jul-Sep 2024 | a quarter of its trailing twelve months |
+| `PATELENG/INDAS_111723_1223201_13082024043232.xml` | PATELENG, Apr-Jun 2024 | a quarter of its trailing twelve months |
+| `PATELENG/INDAS_43716_100155_30042019085902_WEB.xml` | PATELENG, Jan-Mar 2019 | contradicts itself on what period it covers: the store holds it back |
+| `PATELENG/INDAS_47903_132149_14082019042524_WEB.xml` | PATELENG, Apr-Jun 2019 | its trailing year and its balance sheet both need the held-back filing |
 
 sha256:
 
@@ -28,4 +34,10 @@ sha256:
 22a1fb19f599d2dcbf3e021f06f212667ddc8e702d4a8b6647371ab27b96c18c  NAZARA/INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml
 9b6348dd334cdf6155996d73f353dceaef13e6f99c6741fa19f79f9d27162244  AUBANK/INTEGRATED_FILING_BANKING_1552947_17102025092000_WEB.xml
 f1b1b937d657d9b1548ec3f76c655dad25059bb507c6211c9725efdc14800615  AUBANK/BANKING_113156_1286654_24102024102816.xml
+8a19849045f26283d7f4122638703346796e924d035c61b457988c039b572798  PATELENG/INDAS_111723_1223201_13082024043232.xml
+cf30389c74e31e4af817f120911993e05a18bdfaff4b2b47159b82c9c1f2e838  PATELENG/INDAS_115747_1309492_13112024065615.xml
+e272893266139992e2b9f8957eeee29c784bf470605fd4550a257ddaf7d85867  PATELENG/INDAS_120005_1380421_12022025063539.xml
+50779423d7f509d3663a554ff6e445b7caf3a94b47ed5c69175288eadbb05a6f  PATELENG/INDAS_43716_100155_30042019085902_WEB.xml
+f430cf5b9ef34c91146d603e5049f5064dbe0e91446540fe48648f2f38e06565  PATELENG/INDAS_47903_132149_14082019042524_WEB.xml
+21e173b804faa1c57de1a3d4158628f6ac017ac2a7b6b662a290c1b4da381956  PATELENG/INTEGRATED_FILING_INDAS_1438106_14052025104130_WEB.xml
 ```

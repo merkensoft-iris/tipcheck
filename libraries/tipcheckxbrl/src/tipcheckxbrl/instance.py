@@ -6,7 +6,9 @@ figure on a context, and the method reads four of them:
 - **the quarter**: SEBI/NSE's `OneD` context when it is a quarter's length (80-100 days), else a
   context ending on the period end that is. Some older files reference `OneD` without defining
   it; it is taken as the quarter (`quarter_context = assumed-OneD`), as `nsefilings` does.
-  A `OneD` longer than a quarter (a half-yearly filing) is never the quarter.
+  A `OneD` longer than a quarter (a half-yearly filing) is not the quarter, unless the caller says
+  the filing is settled at three months: then the dates are wrong and `OneD`'s figures are the
+  quarter's (`quarter_context = settled`), and never the year to date.
 - **the year to date**: a context starting on the financial year's first day
   (`DateOfStartOfFinancialYear`) and ending on the period end. In a first quarter it is the
   quarter itself. The cash flow statement is read only from here: an older template that dates
@@ -14,6 +16,10 @@ figure on a context, and the method reads four of them:
   recorded as "cash flow not tagged".
 - **the balance sheet**: instants on the period end.
 - **the words**: `OneD`'s text facts (the audit opinion, the financial year's start).
+
+The settled length is handed in (`settled_months`), never looked up here. It decides only where the
+file's dates are longer than the quarter it is settled at, or where the file states no dates. Where
+the two contradict each other in any other way, the file's reading stands and `disagreement` says so.
 
 Only contexts without a dimension (no segment, no member) are read, so a segment's revenue never
 stands in for the company's. Values are as filed: NSE's instances carry rupees whatever their
@@ -40,7 +46,8 @@ class Instance:
     balance: dict[str, float] = field(default_factory=dict)
     words: dict[str, str] = field(default_factory=dict)
     fy_start: str | None = None
-    quarter_context: str = "no"  # yes | assumed-OneD | not-quarter | no
+    quarter_context: str = "no"  # yes | assumed-OneD | settled | not-quarter | no
+    disagreement: str | None = None  # where the file and the settled length contradict each other
 
     @property
     def has_balance_sheet(self) -> bool:
@@ -76,8 +83,12 @@ def _number(text: str) -> float | None:
         return None
 
 
-def read_instance(path: str | Path, period_end: str) -> Instance:
-    """Read the file at `path` as the filing for `period_end` (ISO date)."""
+def read_instance(path: str | Path, period_end: str, settled_months: int | None = None) -> Instance:
+    """Read the file at `path` as the filing for `period_end` (ISO date).
+
+    `settled_months` is how long a period its figures are known to cover (3, 6 or 12), or None to
+    go by the file's own dates alone.
+    """
     try:
         root = ET.parse(path).getroot()
     except ET.ParseError as exc:
@@ -128,6 +139,20 @@ def read_instance(path: str | Path, period_end: str) -> Instance:
     if quarter_id is None and oned_long:
         quarter_context = "not-quarter"
 
+    disagreement = None
+    if settled_months == 3 and quarter_context == "not-quarter":
+        if oned_days >= QUARTER_DAYS[1] and "OneD" in facts:
+            quarter_id, quarter_context = "OneD", "settled"
+        else:
+            disagreement = f"settled as a quarter, but the file's main period is {oned_days} days"
+    elif settled_months in (6, 12) and quarter_id is not None:
+        if quarter_context == "assumed-OneD" and oned_days is None:
+            quarter_id, quarter_context = None, "not-quarter"
+        else:
+            disagreement = f"settled at {settled_months} months, but the file gives a quarter's figures"
+    elif settled_months in (6, 12) and oned_long and round(oned_days / 30.4) != settled_months:
+        disagreement = f"settled at {settled_months} months, but the file's main period is {oned_days} days"
+
     def numbers(cid: str) -> dict[str, float]:
         out: dict[str, float] = {}
         for name, text in facts.get(cid, {}).items():
@@ -140,7 +165,8 @@ def read_instance(path: str | Path, period_end: str) -> Instance:
     ytd: dict[str, float] = {}
     balance: dict[str, float] = {}
     for cid, p in periods.items():
-        if fy_start and p.get("startDate") == fy_start and p.get("endDate") == period_end:
+        misdated = quarter_context == "settled" and cid == quarter_id
+        if not misdated and fy_start and p.get("startDate") == fy_start and p.get("endDate") == period_end:
             for name, value in numbers(cid).items():
                 ytd.setdefault(name, value)
         if p.get("instant") == period_end:
@@ -155,4 +181,5 @@ def read_instance(path: str | Path, period_end: str) -> Instance:
         words=words,
         fy_start=fy_start,
         quarter_context=quarter_context,
+        disagreement=disagreement,
     )
