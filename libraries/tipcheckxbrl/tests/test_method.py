@@ -14,6 +14,7 @@ from dataclasses import replace
 import pytest
 
 from xbrltest import AUBANK, FIXTURES, NAZARA, locator
+from xbrltest import no_network  # noqa: F401  (pytest fixtures)
 from tipcheckxbrl import method
 from tipcheckxbrl.instance import Instance, read_instance
 from tipcheckxbrl.method import Gap, Price, Release, ShareCount

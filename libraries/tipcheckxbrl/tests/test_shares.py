@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from xbrltest import AUBANK, NAZARA
+from xbrltest import no_network, xbrl_store  # noqa: F401  (pytest fixtures)
 from tipcheckxbrl.shares import NoCount, share_count
 
 

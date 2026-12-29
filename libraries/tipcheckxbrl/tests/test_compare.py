@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 
 from xbrltest import NAZARA, NOW, Closes, Direction
+from xbrltest import data_dir, no_network, xbrl_store  # noqa: F401  (pytest fixtures)
 from tipcheckxbrl import compare as comparing
 from tipcheckxbrl.run import recompute_company
 

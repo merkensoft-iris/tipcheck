@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from xbrltest import FIXTURES, NAZARA, locator
+from xbrltest import no_network  # noqa: F401  (pytest fixtures)
 from tipcheckxbrl.instance import NotAnInstance, read_instance
 
 SEP_2025 = FIXTURES / locator(NAZARA, "INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml")

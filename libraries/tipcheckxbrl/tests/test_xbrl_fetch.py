@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import pytest
 
 from xbrltest import FIXTURES, NAZARA, locator
+from xbrltest import data_dir, no_network, xbrl_store  # noqa: F401  (pytest fixtures)
 from tipcheckxbrl import fetch as fetching
 from tipcheckxbrl.run import IST
 

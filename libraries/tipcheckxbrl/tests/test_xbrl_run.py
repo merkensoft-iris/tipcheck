@@ -11,6 +11,7 @@ from datetime import datetime
 import pytest
 
 from xbrltest import AUBANK, FIXTURES, NAZARA, NOW, RELEASES, Closes, Direction, filing_id, locator
+from xbrltest import data_dir, no_network, xbrl_store  # noqa: F401  (pytest fixtures)
 from tipcheckstore.save import Answer, Measure, RunSpec, save_run
 from tipcheckxbrl.prices import NO_PRICES_WHY, StorePrices
 from tipcheckxbrl.__main__ import main

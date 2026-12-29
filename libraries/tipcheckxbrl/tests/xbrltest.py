@@ -10,13 +10,18 @@ valuation reads, copied from the committed seed pack's own rows.
 from __future__ import annotations
 
 import csv
+import shutil
+import socket
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "libraries" / "tipcheckstore" / "src"))
 sys.path.insert(0, str(ROOT / "libraries" / "tipcheckxbrl" / "src"))
 
+from tipcheckstore import connect
 from tipcheckstore.save import Measure
 from tipcheckxbrl.method import Price
 from tipcheckxbrl.run import Step1Part
@@ -159,3 +164,32 @@ class Direction:
         direction = self.directions[period_end]
         return Step1Part(direction, measures=(Measure("direction", text=direction or "not judged"),),
                          code=direction)
+
+
+# The fixtures every test module imports. They live here, not in a conftest.py, because the
+# repository's one-command pytest run imports a package's `conftest` by name, and this one must
+# never stand in for another package's.
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Nothing in these tests may reach NSE, or anything else."""
+    def refuse(*args, **kwargs):
+        raise AssertionError("a test tried to open a network connection")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+
+
+@pytest.fixture
+def xbrl_store(tmp_path):
+    conn = connect(tmp_path / "tipcheck.sqlite")
+    build_store(conn)
+    return conn
+
+
+@pytest.fixture
+def data_dir(tmp_path):
+    """A copy of the fixture data folder, so a test may add or remove a file."""
+    target = tmp_path / "data"
+    shutil.copytree(FIXTURES / "raw", target / "raw")
+    return target
