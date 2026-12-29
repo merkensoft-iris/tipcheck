@@ -393,7 +393,7 @@ export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fa
           : m(a, "signs_against");
       return [
         ["Latest quarter", text(`${subject(a.result.subject)} · profit ${a.result.code ?? statusWords(a.result.status, a.result.reason)}`)],
-        ["Profit", joined(figure(a, "profit"), text("against"), m(a, "profit_base", "crore"))],
+        ["Profit", a.measures.profit?.status === "not_in_filing" ? figure(a, "profit") : joined(figure(a, "profit"), text("against"), m(a, "profit_base", "crore"))],
         ...(a.measures.revenue ? [["Revenue", figure(a, "revenue")] as Fact] : []),
         ["Revenue, year on year", m(a, "revenue_yoy", "pct")],
         ["Operating margin", joined(m(a, "margin", "pct_unsigned"), text("·"), m(a, "margin_change", "pts"))],

@@ -56,7 +56,7 @@ def test_off_every_figure_says_it_is_not_in_the_filing_and_what_is(conn):
     add(conn, "2025-09-30", 6, HALF)
     figures = quarter.quarter_figures(conn, 1)[SEPTEMBER]
     assert {(m["value"], m["status"], m["reason"]) for m in figures.values()} == {
-        (None, "not_in_filing", "it reports only the six months to 30 Sep 2025")
+        (None, "not_in_filing", "this filing gives only half-year figures")
     }
 
 
@@ -93,7 +93,9 @@ def test_what_cannot_be_worked_out_is_not_in_the_filing(conn, monkeypatch, month
         add(conn, "2025-06-30", **before)
     add(conn, "2025-09-30", months, HALF)
     figures = quarter.quarter_figures(conn, 1)[SEPTEMBER]
-    assert {m["status"] for m in figures.values()} == {"not_in_filing"}
+    assert {(m["status"], m["reason"]) for m in figures.values()} == {
+        ("not_in_filing", f"this filing gives only {'half' if months == 6 else 'full'}-year figures")
+    }
 
 
 @pytest.mark.parametrize("on", [False, True])

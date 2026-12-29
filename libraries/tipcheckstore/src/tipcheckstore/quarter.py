@@ -19,7 +19,7 @@ out as the half-year less the quarter before it, on the same basis, and labelled
 
 DERIVABLE = ("revenue", "profit")
 
-_MONTHS = {6: "six months", 12: "twelve months"}
+_LONGER = {6: "half-year", 12: "full-year"}
 
 
 def quarter_figures(conn: sqlite3.Connection, company_id: int) -> dict[str, dict[str, dict[str, Any]]]:
@@ -35,12 +35,12 @@ def quarter_figures(conn: sqlite3.Connection, company_id: int) -> dict[str, dict
         filing[row["context"], row["concept"]] = (row["value"], row["status"])
     out: dict[str, dict[str, dict[str, Any]]] = {}
     for (period_end, basis), filing in facts.items():
-        if filing["months"] not in _MONTHS:
+        if filing["months"] not in _LONGER:
             continue
         before_end = _quarter_before(period_end)
         before = facts.get((before_end, basis), {}) if filing["months"] == 6 else {}
         out[f"release/{period_end}/{basis}"] = {
-            key[1]: _figure(key[1], filing, before, period_end, before_end)
+            key[1]: _figure(key[1], filing, before, before_end)
             for key in filing
             if key[0] == "quarter" and filing[key][1] == "not_in_filing"
         }
@@ -48,7 +48,7 @@ def quarter_figures(conn: sqlite3.Connection, company_id: int) -> dict[str, dict
 
 
 def _figure(
-    name: str, filing: dict[Any, Any], before: dict[Any, Any], period_end: str, before_end: str
+    name: str, filing: dict[Any, Any], before: dict[Any, Any], before_end: str
 ) -> dict[str, Any]:
     whole, whole_status = filing.get(("ytd", name), (None, None))
     earlier, earlier_status = before.get(("quarter", name), (None, None))
@@ -60,7 +60,7 @@ def _figure(
         return _measure(name, whole - earlier, f"half-year less {month}", "ok", None)
     return _measure(
         name, None, None, "not_in_filing",
-        f"it reports only the {_MONTHS[filing['months']]} to {_words(period_end)}",
+        f"this filing gives only {_LONGER[filing['months']]} figures",
     )
 
 
@@ -73,7 +73,3 @@ def _quarter_before(period_end: str) -> str:
     if month < 1:
         year, month = year - 1, month + 12
     return f"{year:04d}-{month:02d}-{calendar.monthrange(year, month)[1]:02d}"
-
-
-def _words(period_end: str) -> str:
-    return f"{int(period_end[8:10])} {calendar.month_abbr[int(period_end[5:7])]} {period_end[:4]}"

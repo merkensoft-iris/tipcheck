@@ -146,10 +146,15 @@ test("NAZARA reads the Phase 1 figures", async () => {
 test("a quarter whose filing reports only the half-year says so, with what the filing does report", async () => {
   await pick("AARTIIND", "AARTIIND");
   const card = facts("results_quality");
-  const missing = "not in the filing: it reports only the six months to 30 Sep 2026";
+  const missing = "not in the filing: this filing gives only half-year figures";
   assert.match(card["Latest quarter"].textContent, /^Jul–Sep 2026, consolidated/);
-  assert.ok(card["Profit"].textContent.startsWith(missing));
+  assert.equal(card["Profit"].textContent, missing);
   assert.equal(card["Revenue"].textContent, missing);
+  assert.deepEqual(gaps("results_quality"), ["This filing gives only half-year figures, so the quarter can't be judged."]);
+  assert.match(kinds().results.textContent, /\d+ results filings held/);
+  assert.doesNotMatch(kinds().results.textContent, /quarter/i);
+  await pick("NAZARA", "NAZARA");
+  assert.deepEqual(gaps("results_quality"), []);
 });
 
 test("a figure worked out from the half-year carries how it was worked out", () => {
