@@ -1,0 +1,252 @@
+"""Results direction, pure: design-report.md section 2.10 step 1 (the v2 method).
+
+"Profit against the same quarter a year earlier on the same basis, else the previous quarter;
+within +/-5% flat" is the whole rule. Everything here works on `FinancialsRow` values only - no
+database, no I/O - so the method can be tested and read on its own.
+
+Revenue's own year-on-year and quarter-on-quarter changes are read **regardless of basis**: a
+company that only starts filing consolidated figures once it has a subsidiary still gets a
+revenue comparison against last year's standalone number, same as the recovered study's own
+`events.csv` does (confirmed against ABB's 2025-12-31 and 2026-03-31 releases, where the "same
+basis" profit rule falls back to the previous quarter but revenue is still read against the
+standalone release a year before). Only the profit comparison that decides direction requires
+the same basis; that is what "on the same basis" in the method qualifies.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from datetime import date
+
+from .financials import FinancialsRow
+
+FLAT_BAND_PCT = 5.0
+
+SIZE_LARGE = "large >100%"
+
+
+def _year_ago(d: date) -> date:
+    try:
+        return d.replace(year=d.year - 1)
+    except ValueError:  # 29 Feb in a non-leap base year
+        return d.replace(year=d.year - 1, day=28)
+
+
+def pct_change(current: float, base: float) -> float | None:
+    """(current - base) / |base| * 100, undefined when the base itself is exactly zero."""
+    if base == 0:
+        return None
+    return (current - base) / abs(base) * 100.0
+
+
+def size_bucket(abs_pct: float) -> str:
+    if abs_pct <= FLAT_BAND_PCT:
+        return "flat"
+    if abs_pct <= 25.0:
+        return "small 5-25%"
+    if abs_pct <= 100.0:
+        return "medium 25-100%"
+    return SIZE_LARGE
+
+
+def direction_label(pct: float) -> str:
+    if abs(pct) <= FLAT_BAND_PCT:
+        return "flat"
+    return "up" if pct > 0 else "down"
+
+
+@dataclass(frozen=True)
+class QuarterResult:
+    """What the method found for one release - or why it could not answer for it."""
+
+    row: FinancialsRow
+    status: str  # "ok", or an unavailable reason key (see run.UNANSWERED_REASONS)
+    reason: str | None = None
+    base_row: FinancialsRow | None = None
+    base_kind: str | None = None  # "YoY" or "QoQ"
+    base_used: str | None = None  # "YoY vs 2406" - the display label
+    profit_change_pct: float | None = None
+    direction: str | None = None
+    size: str | None = None
+    loss_flag: str | None = None
+    profit_yoy_pct: float | None = None
+    profit_qoq_pct: float | None = None
+    revenue_yoy_pct: float | None = None
+    revenue_qoq_pct: float | None = None
+    revenue_agrees: str | None = None
+    acceleration: str | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.status == "ok"
+
+
+def _quarter_tag(d: date) -> str:
+    return f"{d.year % 100:02d}{d.month:02d}"
+
+
+def _nearest_before(rows_desc: list[FinancialsRow], period_end: date, *, basis: str | None) -> FinancialsRow | None:
+    """The latest usable row strictly before `period_end`, in `rows_desc` (newest first)."""
+    for row in rows_desc:
+        if row.period_end >= period_end:
+            continue
+        if basis is not None and row.basis != basis:
+            continue
+        return row
+    return None
+
+
+def _exact(by_period: dict[date, list[FinancialsRow]], period_end: date, *, basis: str | None) -> FinancialsRow | None:
+    for row in by_period.get(period_end, ()):
+        if basis is None or row.basis == basis:
+            return row
+    return None
+
+
+def compute_company(
+    rows: list[FinancialsRow], held_back: dict[tuple[str, str, date], date]
+) -> list[QuarterResult]:
+    """Every release of one company, in the order `rows` was given.
+
+    `held_back` names the earlier period of a two-period file (`financials.held_back_periods`);
+    those releases - and any release whose own figures are blank - are never used as a base for
+    another quarter, and never get a direction of their own.
+
+    Returns one `QuarterResult` per row, **oldest first** - `financials.csv` itself is not sorted,
+    and acceleration needs to walk the prior quarter in time.
+    """
+    rows = sorted(rows, key=lambda r: r.period_end)
+    usable = [
+        row
+        for row in rows
+        if row.has_data and (row.symbol, row.basis, row.period_end) not in held_back
+    ]
+    usable_desc = sorted(usable, key=lambda r: r.period_end, reverse=True)
+    usable_by_period: dict[date, list[FinancialsRow]] = {}
+    for row in usable:
+        usable_by_period.setdefault(row.period_end, []).append(row)
+
+    results: list[QuarterResult] = []
+
+    for row in rows:
+        key = (row.symbol, row.basis, row.period_end)
+        if not row.has_file:
+            results.append(QuarterResult(row, status="no_file", reason="no XBRL file listed for this release"))
+            continue
+        if key in held_back:
+            later = held_back[key]
+            results.append(
+                QuarterResult(
+                    row,
+                    status="held_back",
+                    reason=f"this file's figures belong to the later period {later.isoformat()}; "
+                    "held back per the store's two-period correction rule",
+                )
+            )
+            continue
+        if not row.has_data:
+            results.append(
+                QuarterResult(row, status="no_data", reason="the file lists no profit, revenue or EPS")
+            )
+            continue
+
+        yoy_base = _exact(usable_by_period, _year_ago(row.period_end), basis=row.basis)
+        qoq_base = _nearest_before(usable_desc, row.period_end, basis=row.basis)
+        if yoy_base is not None:
+            base, base_kind = yoy_base, "YoY"
+        elif qoq_base is not None:
+            base, base_kind = qoq_base, "QoQ"
+        else:
+            results.append(
+                QuarterResult(
+                    row, status="no_base", reason="no earlier quarter on this basis to compare profit against"
+                )
+            )
+            continue
+
+        pct = pct_change(row.profit, base.profit)
+        if pct is None:
+            results.append(
+                QuarterResult(
+                    row, status="undefined_base", reason="the base quarter's profit is exactly zero"
+                )
+            )
+            continue
+
+        direction = direction_label(pct)
+        size = size_bucket(abs(pct))
+        loss_flag = "loss in quarter or base" if row.profit < 0 or base.profit < 0 else "profit in both"
+        base_used = f"{base_kind} vs {_quarter_tag(base.period_end)}"
+
+        rev_yoy_row = _exact(usable_by_period, _year_ago(row.period_end), basis=None)
+        rev_qoq_row = _nearest_before(usable_desc, row.period_end, basis=None)
+        revenue_yoy_pct = pct_change(row.revenue, rev_yoy_row.revenue) if rev_yoy_row else None
+        revenue_qoq_pct = pct_change(row.revenue, rev_qoq_row.revenue) if rev_qoq_row else None
+        profit_yoy_pct = pct_change(row.profit, rev_yoy_row.profit) if rev_yoy_row else None
+        profit_qoq_pct = pct_change(row.profit, rev_qoq_row.profit) if rev_qoq_row else None
+
+        revenue_agrees = _revenue_agrees(direction, pct, revenue_yoy_pct, revenue_qoq_pct)
+
+        result = QuarterResult(
+            row,
+            status="ok",
+            base_row=base,
+            base_kind=base_kind,
+            base_used=base_used,
+            profit_change_pct=pct,
+            direction=direction,
+            size=size,
+            loss_flag=loss_flag,
+            profit_yoy_pct=profit_yoy_pct,
+            profit_qoq_pct=profit_qoq_pct,
+            revenue_yoy_pct=revenue_yoy_pct,
+            revenue_qoq_pct=revenue_qoq_pct,
+            revenue_agrees=revenue_agrees,
+        )
+        results.append(result)
+
+    _fill_acceleration(results)
+    return results
+
+
+def _revenue_agrees(
+    direction: str, profit_pct: float, revenue_yoy_pct: float | None, revenue_qoq_pct: float | None
+) -> str:
+    if direction == "flat":
+        return "n/a"
+    revenue_pct = revenue_yoy_pct if revenue_yoy_pct is not None else revenue_qoq_pct
+    if revenue_pct is None:
+        return "n/a"
+    if abs(revenue_pct) <= FLAT_BAND_PCT:
+        return "revenue flat"
+    same_sign = (revenue_pct > 0) == (profit_pct > 0)
+    return "agrees" if same_sign else "disagrees"
+
+
+def _fill_acceleration(results: list[QuarterResult]) -> None:
+    """Acceleration compares this quarter's own growth against the prior quarter's - both read
+    on the same (YoY) basis, else the comparison is not meaningful and reads "n/a" (confirmed
+    against AADHARHFC's 2024-12-31..2026-01-30 chain, where every QoQ-based quarter, and the
+    first YoY quarter after one, reads "n/a")."""
+    for i, result in enumerate(results):
+        if result.status != "ok":
+            continue
+        prior = _prior_same_basis(results, i)
+        if result.base_kind != "YoY" or prior is None or prior.status != "ok" or prior.base_kind != "YoY":
+            results[i] = replace(result, acceleration="n/a")
+            continue
+        if result.profit_change_pct > prior.profit_change_pct:
+            label = "faster than prior quarter"
+        elif result.profit_change_pct < prior.profit_change_pct:
+            label = "slower than prior quarter"
+        else:
+            label = "about the same as prior quarter"
+        results[i] = replace(result, acceleration=label)
+
+
+def _prior_same_basis(results: list[QuarterResult], index: int) -> QuarterResult | None:
+    basis = results[index].row.basis
+    for j in range(index - 1, -1, -1):
+        if results[j].row.basis == basis:
+            return results[j]
+    return None

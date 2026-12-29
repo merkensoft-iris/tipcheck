@@ -1,0 +1,40 @@
+"""A small store with one company and a handful of its filings, for the recompute's own tests."""
+
+from __future__ import annotations
+
+import sqlite3
+
+import pytest
+from recomputetest import AT
+
+from tipcheckstore import connect
+
+
+@pytest.fixture
+def store(tmp_path) -> sqlite3.Connection:
+    conn = connect(tmp_path / "tipcheck.sqlite")
+    with conn:
+        conn.execute(
+            "INSERT INTO company (company_id, display_name, created_at) VALUES (1, 'AADHARHFC', ?)",
+            (AT,),
+        )
+        conn.execute(
+            "INSERT INTO company_alias (company_id, kind, value) VALUES (1, 'nse_symbol', 'AADHARHFC')"
+        )
+    return conn
+
+
+def add_filing(conn: sqlite3.Connection, company_id: int, period_end: str, basis: str = "C") -> int:
+    """A results filing for `period_end`, with its own source row - mirrors tipcheckstore's own
+    `storetest.add_filing`, but keyed by company and period so a test can add several quickly."""
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO source (kind, locator, fetched_at) VALUES ('nse_results_xbrl', ?, ?)",
+            (f"xbrl/{company_id}/{period_end}-{basis}.xml", AT),
+        )
+        source_id = int(cur.lastrowid)
+        cur = conn.execute(
+            "INSERT INTO filing (company_id, kind, period_end, basis, source_id) VALUES (?, 'results', ?, ?, ?)",
+            (company_id, period_end, basis, source_id),
+        )
+    return int(cur.lastrowid)
