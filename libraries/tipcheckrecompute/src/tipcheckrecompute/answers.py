@@ -50,6 +50,14 @@ def subject_for(result: QuarterResult) -> str:
     return f"release/{result.row.period_end.isoformat()}/{result.row.basis}"
 
 
+def _previous_quarter_measure(name: str, pct: float | None, result: QuarterResult) -> Measure:
+    if result.previous_row is None:
+        return Measure(name, status="unavailable", reason="no release for the quarter immediately before this one")
+    if pct is None:
+        return Measure(name, status="not_computed", reason="the previous quarter's figure is exactly zero")
+    return Measure(name, value=pct)
+
+
 def build_answer(company_id: int, filing_id: int, base_filing_id: int | None, result: QuarterResult) -> Answer:
     """One subject's answer - `result.status` must be "ok"."""
     if not result.ok:
@@ -69,12 +77,10 @@ def build_answer(company_id: int, filing_id: int, base_filing_id: int | None, re
         measures.append(Measure("acceleration", text=result.acceleration))
     if result.profit_yoy_pct is not None:
         measures.append(Measure("profit_yoy", value=result.profit_yoy_pct))
-    if result.profit_qoq_pct is not None:
-        measures.append(Measure("profit_qoq", value=result.profit_qoq_pct))
+    measures.append(_previous_quarter_measure("profit_qoq", result.profit_qoq_pct, result))
     if result.revenue_yoy_pct is not None:
         measures.append(Measure("revenue_yoy", value=result.revenue_yoy_pct))
-    if result.revenue_qoq_pct is not None:
-        measures.append(Measure("revenue_qoq", value=result.revenue_qoq_pct))
+    measures.append(_previous_quarter_measure("revenue_qoq", result.revenue_qoq_pct, result))
     if result.row.quarter_context:
         measures.append(Measure("quarter_context", text=result.row.quarter_context))
 

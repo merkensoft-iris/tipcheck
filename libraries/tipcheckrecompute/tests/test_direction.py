@@ -11,6 +11,7 @@ from datetime import date
 import pytest
 from recomputetest import row
 
+from tipcheckrecompute.answers import build_answer
 from tipcheckrecompute.direction import compute_company, direction_label, pct_change, size_bucket
 
 
@@ -255,6 +256,33 @@ def test_a_same_basis_release_older_than_the_previous_quarter_is_not_a_qoq_base(
     assert not sep.ok
     assert sep.direction is None
     assert "2022-06-30" in sep.reason
+
+
+def test_previous_quarter_measures_skip_a_release_older_than_the_previous_quarter():
+    # 2019-12-31 has a year-ago base, but the latest earlier release is 2019-06-30, two quarters
+    # back: it is not read as the previous quarter by profit_qoq, revenue_qoq, the loss flag or
+    # acceleration.
+    rows = [
+        row("GAPCO", "2018-06-30", profit=80.0, revenue=900.0),
+        row("GAPCO", "2018-12-31", profit=100.0, revenue=1000.0),
+        row("GAPCO", "2019-06-30", profit=-50.0, revenue=800.0),
+        row("GAPCO", "2019-12-31", profit=120.0, revenue=1200.0),
+    ]
+    results = {r.row.period_end.isoformat(): r for r in compute_company(rows, {})}
+    assert results["2019-06-30"].ok and results["2019-06-30"].profit_yoy_pct is not None
+    dec = results["2019-12-31"]
+    assert dec.base_kind == "YoY"
+    assert dec.previous_row is None
+    assert dec.profit_qoq_pct is None
+    assert dec.revenue_qoq_pct is None
+    assert dec.loss_flag == "profit in both"
+    assert dec.acceleration == "n/a"
+
+    measures = {m.name: m for m in build_answer(1, 4, 2, dec).measures}
+    assert measures["profit_qoq"].status == "unavailable"
+    assert measures["profit_qoq"].value is None
+    assert measures["revenue_qoq"].status == "unavailable"
+    assert measures["profit_yoy"].value == pytest.approx(20.0)
 
 
 def test_undefined_base_when_base_profit_is_exactly_zero():

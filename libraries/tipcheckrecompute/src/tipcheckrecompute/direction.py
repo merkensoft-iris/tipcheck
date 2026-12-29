@@ -67,6 +67,7 @@ class QuarterResult:
     base_row: FinancialsRow | None = None
     base_kind: str | None = None  # "YoY" or "QoQ"
     base_used: str | None = None  # "YoY vs 2406" - the display label
+    previous_row: FinancialsRow | None = None  # the release for the quarter immediately before
     profit_change_pct: float | None = None
     direction: str | None = None
     size: str | None = None
@@ -85,6 +86,11 @@ class QuarterResult:
 
 def _quarter_tag(d: date) -> str:
     return f"{d.year % 100:02d}{d.month:02d}"
+
+
+def _is_previous_quarter(earlier: date, later: date) -> bool:
+    """Whether `earlier` is the quarter immediately before `later`, not one further back."""
+    return 0 < (later - earlier).days <= PREVIOUS_QUARTER_MAX_DAYS
 
 
 def _nearest_before(rows_desc: list[FinancialsRow], period_end: date, *, basis: str | None) -> FinancialsRow | None:
@@ -163,7 +169,7 @@ def compute_company(
                 )
             )
             continue
-        elif (row.period_end - qoq_base.period_end).days > PREVIOUS_QUARTER_MAX_DAYS:
+        elif not _is_previous_quarter(qoq_base.period_end, row.period_end):
             results.append(
                 QuarterResult(
                     row,
@@ -191,6 +197,8 @@ def compute_company(
 
         rev_yoy_row = yoy_base or _exact(usable_by_period, _year_ago(row.period_end), basis=None)
         previous = _nearest_before(usable_desc, row.period_end, basis=None)
+        if previous is not None and not _is_previous_quarter(previous.period_end, row.period_end):
+            previous = None
         rev_qoq_row = (
             _exact(usable_by_period, previous.period_end, basis=row.basis)
             or _exact(usable_by_period, previous.period_end, basis=None)
@@ -212,6 +220,7 @@ def compute_company(
             base_row=base,
             base_kind=base_kind,
             base_used=base_used,
+            previous_row=rev_qoq_row,
             profit_change_pct=pct,
             direction=direction,
             size=size,
@@ -245,7 +254,8 @@ def _revenue_agrees(
 def _fill_acceleration(results: list[QuarterResult]) -> None:
     """Acceleration compares this quarter's own year-on-year profit change against the previous
     quarter's, both read regardless of basis as `profit_yoy` is; "n/a" only where either quarter
-    has no year-ago figure or the previous quarter was not answered (confirmed against ABB's
+    has no year-ago figure, the quarter immediately before has no release, or that quarter was not
+    answered (confirmed against ABB's
     2025-12-31..2026-06-30 chain, where the QoQ-based quarters still read faster or slower, and
     AADHARHFC's 2024-06-30..2025-03-31 chain, where no year-ago release exists)."""
     for i, result in enumerate(results):
@@ -270,11 +280,14 @@ def _fill_acceleration(results: list[QuarterResult]) -> None:
 
 
 def _prior_quarter(results: list[QuarterResult], index: int) -> QuarterResult | None:
-    """The release for the period just before this one - on the same basis where it exists."""
+    """The release for the quarter immediately before this one - on the same basis where it
+    exists; None when the latest earlier release is further back than that."""
     current = results[index].row
     earlier = [r for r in results[:index] if r.row.period_end < current.period_end]
     if not earlier:
         return None
     period_end = earlier[-1].row.period_end
+    if not _is_previous_quarter(period_end, current.period_end):
+        return None
     same_period = [r for r in earlier if r.row.period_end == period_end]
     return next((r for r in same_period if r.row.basis == current.basis), same_period[0])
