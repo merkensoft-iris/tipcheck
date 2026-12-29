@@ -27,7 +27,7 @@ def add(conn, period_end, months, figures, basis="C", *, context=None, status="o
         ).lastrowid
         for name, value in figures.items():
             facts = [(context or ("quarter" if months == 3 else "ytd"), value, status)]
-            if months != 3:
+            if months not in (3, None):
                 facts.append(("quarter", None, "not_in_filing"))
             conn.executemany(
                 "INSERT INTO filing_fact VALUES (?, ?, ?, ?, 'INR', ?)",
@@ -40,8 +40,8 @@ JUNE = {"revenue": 100.0, "profit": 18.0, "eps": 1.8}
 SEPTEMBER = "release/2025-09-30/C"
 
 
-def test_the_switch_is_off_until_it_is_decided():
-    assert quarter.SHOW_DERIVED_QUARTER is False
+def test_the_switch_is_on():
+    assert quarter.SHOW_DERIVED_QUARTER is True
 
 
 @pytest.mark.parametrize("on", [False, True])
@@ -51,7 +51,8 @@ def test_a_quarter_the_filing_does_report_is_left_alone(conn, monkeypatch, on):
     assert quarter.quarter_figures(conn, 1) == {}
 
 
-def test_off_every_figure_says_it_is_not_in_the_filing_and_what_is(conn):
+def test_off_every_figure_says_it_is_not_in_the_filing_and_what_is(conn, monkeypatch):
+    monkeypatch.setattr(quarter, "SHOW_DERIVED_QUARTER", False)
     add(conn, "2025-06-30", 3, JUNE)
     add(conn, "2025-09-30", 6, HALF)
     figures = quarter.quarter_figures(conn, 1)[SEPTEMBER]
@@ -66,10 +67,11 @@ def test_on_revenue_and_profit_are_the_half_year_less_the_quarter_before(conn, m
     add(conn, "2025-09-30", 6, HALF)
     figures = quarter.quarter_figures(conn, 1)[SEPTEMBER]
     assert {n: (m["value"], m["text"], m["status"]) for n, m in figures.items()} == {
-        "revenue": (120.0, "half-year less June", "ok"),
-        "profit": (12.0, "half-year less June", "ok"),
+        "revenue": (120.0, "half-year less June; worked out, not reported", "ok"),
+        "profit": (12.0, "half-year less June; worked out, not reported", "ok"),
         "eps": (None, None, "not_in_filing"),
     }
+    assert {m["reason"] for m in figures.values()} == {"this filing gives only half-year figures"}
 
 
 def test_the_quarter_before_can_be_in_the_year_before(conn, monkeypatch):
@@ -77,7 +79,7 @@ def test_the_quarter_before_can_be_in_the_year_before(conn, monkeypatch):
     add(conn, "2024-12-31", 3, JUNE)
     add(conn, "2025-03-31", 6, HALF)
     figures = quarter.quarter_figures(conn, 1)["release/2025-03-31/C"]
-    assert figures["profit"]["text"] == "half-year less December"
+    assert figures["profit"]["text"] == "half-year less December; worked out, not reported"
 
 
 @pytest.mark.parametrize("months, before", [
@@ -95,6 +97,18 @@ def test_what_cannot_be_worked_out_is_not_in_the_filing(conn, monkeypatch, month
     figures = quarter.quarter_figures(conn, 1)[SEPTEMBER]
     assert {(m["status"], m["reason"]) for m in figures.values()} == {
         ("not_in_filing", f"this filing gives only {'half' if months == 6 else 'full'}-year figures")
+    }
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_a_filing_whose_period_is_not_settled_never_shows_a_figure(conn, monkeypatch, on):
+    monkeypatch.setattr(quarter, "SHOW_DERIVED_QUARTER", on)
+    add(conn, "2025-06-30", 3, JUNE)
+    add(conn, "2025-09-30", None, dict.fromkeys(HALF), context="quarter", status="held_back")
+    figures = quarter.quarter_figures(conn, 1)[SEPTEMBER]
+    assert set(figures) == set(HALF)
+    assert {(m["value"], m["text"], m["status"], m["reason"]) for m in figures.values()} == {
+        (None, None, "not_in_filing", "the period this filing's figures cover is not settled")
     }
 
 

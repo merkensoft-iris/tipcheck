@@ -4,7 +4,7 @@
 // Nothing is filled with a guess or a zero. The states nothing can detect yet are listed in the
 // app's README, not written here.
 
-import type { CardId, Held, HeldKind, ReportView } from "../shared/api.js";
+import type { Answered, CardId, Held, HeldKind, ReportView } from "../shared/api.js";
 import { date, statusWords, subject } from "./format.js";
 
 /** Under this many, a count of past results says nothing about the stock's habit. */
@@ -61,13 +61,26 @@ export function beforePrices(view: ReportView): string[] {
   return [...reasons].map(([why, count]) => `${plural(count, "older result")} can't be followed up: ${why}.`);
 }
 
+/**
+ * Why the filing does not give this quarter's profit alone, or null when it does. The store says it
+ * beside a figure worked out for showing as well as in place of one, and never of a filed figure.
+ */
+export function notReported(a: Answered): string | null {
+  const profit = a.measures.profit;
+  return profit?.status === "ok" || profit?.status === "not_in_filing" ? profit.reason : null;
+}
+
 /** The gaps a card names under its facts. */
 export function cardGaps(view: ReportView, held: Held | null, card: CardId): string[] {
   const r = view.report;
   switch (card) {
     case "results_quality": {
-      const profit = r.results_quality.latest?.measures.profit;
-      return profit?.status === "not_in_filing" && profit.reason ? [`${sentence(profit.reason)}, so the quarter can't be judged.`] : [];
+      const a = r.results_quality.latest;
+      const why = a && notReported(a);
+      if (!why) return [];
+      return a.measures.profit?.status === "ok"
+        ? [`${sentence(why)}. The quarter's profit and revenue are worked out, to show only, so the quarter is not judged.`]
+        : [`${sentence(why)}, so the quarter can't be judged.`];
     }
     case "price_reaction": {
       const said: string[] = [];
