@@ -23,6 +23,10 @@ cannot be used.
 "CM-UDiFF Common Bhavcopy Final" of NSE's all-reports page. Columns are found by name; a file without
 the ones needed is a failure, not a guess.
 
+**Not yet proven against a live file.** On 29 December 2026 NSE accepted the connection and sent no
+answer before the time limit, twice, so the address, the column names and the 404 for an absent day
+rest on published descriptions of the file and on the hand-made fixtures.
+
 NSE retired the older layout (`cm<date>bhav.csv`) on 8 July 2024. **Dates before 2024-07-08 are
 refused**, in words, before any request.
 
