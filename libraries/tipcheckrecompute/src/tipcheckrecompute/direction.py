@@ -178,7 +178,13 @@ def compute_company(
         base_used = f"{base_kind} vs {_quarter_tag(base.period_end)}"
 
         rev_yoy_row = yoy_base or _exact(usable_by_period, _year_ago(row.period_end), basis=None)
-        rev_qoq_row = qoq_base or _nearest_before(usable_desc, row.period_end, basis=None)
+        previous = _nearest_before(usable_desc, row.period_end, basis=None)
+        rev_qoq_row = (
+            _exact(usable_by_period, previous.period_end, basis=row.basis)
+            or _exact(usable_by_period, previous.period_end, basis=None)
+            if previous
+            else None
+        )
         revenue_yoy_pct = pct_change(row.revenue, rev_yoy_row.revenue) if rev_yoy_row else None
         revenue_qoq_pct = pct_change(row.revenue, rev_qoq_row.revenue) if rev_qoq_row else None
         profit_yoy_pct = pct_change(row.profit, rev_yoy_row.profit) if rev_yoy_row else None
