@@ -20,13 +20,16 @@ export function parseReadyLine(line: string): number | null {
 export class LineSplitter {
   private pending = "";
 
+  /** `clean` is run over a runaway line before it is cut, so that a cut never halves a secret. */
+  constructor(private readonly clean: (text: string) => string = (text) => text) {}
+
   /** The complete lines in `chunk` (plus whatever was pending), without their line endings. */
   push(chunk: string): string[] {
     const text = this.pending + chunk;
     const parts = text.split(/\r?\n/);
     this.pending = parts.pop() ?? "";
     // A runaway line with no newline must not grow without bound.
-    if (this.pending.length > 64 * 1024) this.pending = this.pending.slice(-64 * 1024);
+    if (this.pending.length > 64 * 1024) this.pending = this.clean(this.pending).slice(-64 * 1024);
     return parts.filter((line) => line.length > 0);
   }
 

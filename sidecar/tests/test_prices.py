@@ -199,3 +199,40 @@ def test_the_upstox_token_is_nowhere_afterwards(served, capfd):
         if path.suffix == ".gz":
             data = upstoxday.raw.gzip.decompress(data)
         assert b"do-not-leak" not in data, path
+
+
+def test_what_is_held_is_read_without_the_upstox_token_and_follows_each_refresh(served):
+    def prices(company=1):
+        status, body = served.call(f"/companies/{company}/held", "GET", None)
+        assert status == 200
+        return body["prices"]
+
+    assert (prices()["count"], prices()["last_try"]) == (0, None)
+    assert served.call(COMPANY)[0] == 200
+    held = prices()
+    assert (held["instrument_key"], held["count"], held["first"], held["last"]) == (
+        "NSE_EQ|INE000A01001", 4, DAYS[0], DAYS[-1])
+    assert (held["fetched_at"], held["last_try"]["outcome"]) == (served.at, "content")
+
+    # No answer at all is recorded under the address asked, an answer under the file it is kept in.
+    for at, step, outcome, said in [
+        ("2026-12-28T21:00:00+05:30", TimeoutError("late"), "failed", "Upstox did not answer in time"),
+        ("2026-12-28T21:05:00+05:30", upstoxday.Reply(200, b"not json"), "failed", "Upstox's answer is not JSON"),
+        ("2026-12-28T21:10:00+05:30", upstoxday.Reply(401, b"{}"), "refused", "Upstox refused the sign-in (HTTP 401)"),
+    ]:
+        served.at, served.upstox.step = at, step
+        assert served.call(COMPANY)[0] == 502
+        held = prices()
+        assert (held["last_try"]["fetched_at"], held["last_try"]["outcome"]) == (at, outcome)
+        assert held["last_try"]["detail"].startswith(said)
+        assert (held["count"], held["last"]) == (4, DAYS[-1])
+
+    assert (prices(2)["instrument_key"], prices(2)["count"]) == (None, 0)
+    assert served.call("/companies/99/held", "GET", None)[0] == 404
+    assert served.call("/companies/1/held", "POST", None)[0] == 405
+
+
+def test_the_benchmarks_held_are_in_every_companys_answer(served):
+    assert served.call("/benchmarks/nifty-50/prices/refresh")[0] == 200
+    held = served.call("/companies/1/held", "GET", None)[1]["benchmarks"]
+    assert (held["nifty-50"]["count"], held["niftybees"]["count"]) == (4, 0)

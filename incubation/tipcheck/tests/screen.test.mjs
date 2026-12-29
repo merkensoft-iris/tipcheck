@@ -2,13 +2,14 @@
 // bridge answered by main's handlers (bridge.ts) through the real SidecarManager, which starts the
 // real Python sidecar in its development launch mode over a fresh user-data directory - so the first
 // run builds the store from the committed seed pack, as the app's own first run does. Then: pick a
-// company, read its report, open a card's History. No Electron process, no network beyond loopback.
+// company, read its report, open a card's History. No Electron process, no network beyond loopback:
+// the sidecar runs from the test-only entry whose process refuses any other address.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { JSDOM } from "jsdom";
-import { load, PYTHON, ROOT, tempDir, waitFor } from "./helpers.mjs";
+import { load, PYTHON, ROOT, tempDir, waitFor, withFakeUpstox } from "./helpers.mjs";
 
 const { SidecarManager } = await load("src/main/sidecar/manager.js");
 const { SidecarLog } = await load("src/main/sidecar/log.js");
@@ -20,6 +21,7 @@ const { mountApp } = await load("src/renderer/app.js");
 const userData = tempDir("userdata");
 const paths = appPaths({ userData, packaged: false, resourcesPath: "/nowhere", appPath: ROOT });
 const listeners = [];
+const SIGNED_OUT = { keys: "none", keychainProblem: null, redirectUri: "", phase: "signed_out", account: null, expiresAt: null, endedAt: null, error: null };
 let manager;
 let dom;
 let app;
@@ -35,7 +37,7 @@ before(async () => {
         { db: paths.db, seed: latestSeedPack(paths.seedRoot, readdirSync) },
       );
       assert.equal(launch.mode, "dev");
-      return { command: launch.command, args: launch.args, cwd: launch.cwd, env: sidecarEnv(process.env, token) };
+      return { command: launch.command, args: withFakeUpstox(launch).args, cwd: launch.cwd, env: { ...sidecarEnv(process.env, token), FAKE_UPSTOX_DIR: userData } };
     },
   });
   const handlers = makeHandlers(manager);
@@ -46,6 +48,11 @@ before(async () => {
     findCompanies: (text) => handlers.findCompanies(text),
     report: (id) => handlers.report(id),
     history: (id, check) => handlers.history(id, check),
+    held: (id) => handlers.held(id),
+    pullPrices: async () => {
+      throw new Error("nothing is pulled here: pull.test.mjs does that");
+    },
+    upstox: { state: async () => SIGNED_OUT, onState: () => {} },
     restartSidecar: () => handlers.restart(),
     logs: async () => [],
   };
@@ -168,7 +175,7 @@ test("a company with nothing stored for a check gets a dashed card that says so"
   const card = $(`section.card[data-card="shareholding"]`);
   assert.ok(card.classList.contains("absent"));
   assert.equal(card.querySelector("p.run").textContent, "Not run for this company: no stored answer.");
-  assert.equal(facts("shareholding")["Latest quarter-end filing"].textContent, "no shareholding filing stored");
+  assert.equal(facts("shareholding")["Latest quarter-end filing"].textContent, "no shareholding filing held for this company; the store has some for 515 of its 1,004 companies");
   assert.equal(card.querySelector("details.history"), null);
 });
 
@@ -180,8 +187,54 @@ test("a company with no judged release gets a dashed price card that names the g
   const reaction = facts("price_reaction");
   assert.deepEqual(Object.keys(reaction), ["Releases judged"]);
   assert.equal(reaction["Releases judged"].className, "na");
-  assert.equal(reaction["Releases judged"].textContent, "no release stored");
+  assert.equal(reaction["Releases judged"].textContent, "no results filing held for this company; the store has some for 514 of its 1,004 companies");
   assert.doesNotMatch(card.textContent, /\b0 of 0\b/);
+});
+
+const kinds = () => Object.fromEntries($$("#pull .stp").map((row) => [row.dataset.kind, row]));
+const gaps = (card) => $$(`section.card[data-card="${card}"] p.gap`).map((p) => p.textContent);
+
+test("the pull screen counts what the seed really holds, a kind at a time in the board's order", async () => {
+  await pick("NAZARA", "NAZARA");
+  assert.deepEqual($$("#pull .stp b").map((b) => b.textContent), [
+    "Company identity",
+    "Results filings (XBRL)",
+    "Shareholding filings",
+    "Splits and bonuses",
+    "Company announcements and news",
+    "Daily prices",
+    "Comparison prices",
+    "Data checks",
+  ]);
+  const row = kinds();
+  assert.match(row.identity.textContent, /ISIN INE418L01047\..*ISIN changed once \(INE418L01021 until 12 Aug 2025\)/);
+  assert.match(row.results.textContent, /23 results filings held, for periods 31 Mar 2021 to 30 Sep 2026\. Last fetched 14 Dec 2026\.From the seed; the app cannot refresh it yet\./);
+  assert.match(row.shareholding.textContent, /38 shareholding filings held, for periods 25 Mar 2021 to 12 Oct 2026/);
+  assert.match(row.corporate_actions.textContent, /split 4:1, 26 Sep 2025/);
+  assert.match(row.news.textContent, /3 items held, 12 Oct 2026 to 13 Oct 2026.*News checked only from 9 Oct 2026 to 26 Oct 2026\. Results before that have no news check\./);
+  assert.match(row.prices.textContent, /No price history for this company yet\. Sign in to Upstox to pull it\./);
+  assert.match(row.comparison.textContent, /Nifty 50: no prices held\..*The app cannot pull these yet\./);
+  assert.match(row.data_checks.textContent, /No data check runs in the app yet/);
+  assert.deepEqual($$("#pull .stp button").map((b) => b.closest(".stp").dataset.kind), ["prices"], "only prices have a button");
+  assert.match($("#pull .banner").textContent, /A refreshed price is not a refreshed report/);
+  assert.equal($("#pull progress, #pull .prog"), null);
+  assert.doesNotMatch($("#pull").textContent, /\d of 8|%/);
+});
+
+test("the missing states the seed really has are each named: before prices, a bank, too few, too recent", async () => {
+  await pick("PVRINOX", "PVRINOX");
+  assert.match(kinds().prices.textContent, /26 older results can't be followed up: the price history the study used starts 1 February 2025\./);
+  await pick("KOTAKBANK", "KOTAKBANK");
+  assert.ok($(`section.card[data-card="balance_sheet"]`).classList.contains("absent"));
+  assert.equal(facts("balance_sheet")["Borrowings to equity"].textContent, "not applicable: a bank");
+  assert.equal(facts("valuation")["EV/EBITDA"].textContent, "not applicable: a bank");
+  assert.match(gaps("balance_sheet")[0], /^Banks' balance sheets don't compare/);
+  assert.match(kinds().results.textContent, /2 of them were listed with no file to read/);
+  await pick("RUBICON", "RUBICON");
+  assert.ok(gaps("price_reaction").some((g) => /^\d results? judged — too few to say anything about this stock's habit\.$/.test(g)));
+  await pick("PTCIL", "PTCIL");
+  assert.ok(gaps("price_reaction").some((g) => /^Too recent — Jul–Sep 2026, consolidated: /.test(g)));
+  assert.match(facts("vs_market")["Against the average stock"].textContent, /^not computed: /);
 });
 
 test("a symbol the store does not hold is answered in words", async () => {

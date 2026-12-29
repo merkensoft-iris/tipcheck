@@ -103,6 +103,12 @@ class _Answer:
     bars: list[Bar]
 
 
+def source_locators(instrument_key: str) -> tuple[str, str]:
+    """How the locators of this instrument's `source` rows begin: a kept answer's file, or, when
+    nothing came back to keep, the address that was asked."""
+    return (raw.folder_locator(instrument_key), vendor.instrument_url(instrument_key))
+
+
 def ist_now() -> datetime:
     return datetime.now(IST)
 

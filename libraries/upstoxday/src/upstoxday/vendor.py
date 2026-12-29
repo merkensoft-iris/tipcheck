@@ -99,9 +99,13 @@ def token_is_usable(token: str) -> bool:
     return bool(_TOKEN.fullmatch(token))
 
 
+def instrument_url(instrument_key: str) -> str:
+    return f"{API}/{quote(instrument_key, safe='')}/"
+
+
 def candle_url(instrument_key: str, first: date, last: date) -> str:
     """Both dates are inclusive, and Upstox takes the later one first."""
-    return f"{API}/{quote(instrument_key, safe='')}/days/1/{last.isoformat()}/{first.isoformat()}"
+    return f"{instrument_url(instrument_key)}days/1/{last.isoformat()}/{first.isoformat()}"
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

@@ -21,6 +21,10 @@ import { LineSplitter, parseReadyLine } from "./handshake.js";
 import type { SidecarLog } from "./log.js";
 
 export const TOKEN_HEADER = "X-Sidecar-Token";
+export const UPSTOX_TOKEN_HEADER = "X-Upstox-Token";
+
+/** The one path that is a POST, takes the Upstox token and may take minutes: a company's price refresh. */
+const REFRESH_PATH = /^\/companies\/[1-9]\d{0,8}\/prices\/refresh$/;
 
 export interface FetchResponse {
   ok: boolean;
@@ -43,6 +47,7 @@ export interface Timing {
   maxRestarts: number;
   healthyResetMs: number;
   requestTimeoutMs: number;
+  refreshTimeoutMs: number;
   shutdownRequestMs: number;
   exitWaitMs: number;
 }
@@ -58,6 +63,13 @@ export const DEFAULT_TIMING: Timing = {
   maxRestarts: 5,
   healthyResetMs: 120_000,
   requestTimeoutMs: 30_000,
+  // The price refresh alone. The most libraries/upstoxday does for one company today:
+  //   3 requests (the overlap, then a whole history in two decade-long pieces),
+  //   each paced 3 s after the one before and given 30 s to answer:  3 x (3 + 30) =  99 s
+  //   one wait for the store's write lock (its busy_timeout):                        30 s
+  //   writing the bars, and a request or two of another refresh in the pacer's queue: 21 s
+  // A history from 2013 needs a third piece from 2033, which is one more 33 s.
+  refreshTimeoutMs: 150_000,
   shutdownRequestMs: 3_000,
   exitWaitMs: 2_000,
 };
@@ -84,6 +96,20 @@ export interface ManagerOptions {
 export class SidecarUnavailable extends Error {
   constructor(readonly status: SidecarStatus) {
     super(`the sidecar is ${status}`);
+  }
+}
+
+/** Thrown by a price refresh that reached its limit. The sidecar may still be finishing it. */
+export class RefreshTimedOut extends Error {
+  constructor(readonly limitMs: number) {
+    super(`no answer within ${Math.round(limitMs / 1000)} s`);
+  }
+}
+
+/** Thrown by a price refresh whose connection broke: the sidecar stopped, or was stopped, under it. */
+export class RefreshCut extends Error {
+  constructor() {
+    super("the connection to the sidecar was lost");
   }
 }
 
@@ -135,14 +161,36 @@ export class SidecarManager {
     await this.attempt();
   }
 
-  /** GET `path` from the running sidecar, with the token. The renderer never calls this; main does. */
-  async request(path: string): Promise<{ status: number; body: unknown }> {
+  /**
+   * Ask the running sidecar for `path`, with its token. The renderer never calls this; main does.
+   * A plain call is a GET. Only a company's price refresh may be a POST, and only it carries the
+   * Upstox token, in a header of that one request; it has a time limit of its own.
+   */
+  async request(path: string, refresh?: { method: "POST"; upstoxToken: string }): Promise<{ status: number; body: unknown }> {
+    if (refresh && !REFRESH_PATH.test(path)) throw new Error("only a price refresh takes the Upstox token");
     if (this.status !== "running" || this.port === null) throw new SidecarUnavailable(this.status);
+    if (refresh) return this.requestRefresh(path, refresh.upstoxToken);
     const resp = await this.opts.fetch(`http://127.0.0.1:${this.port}${path}`, {
       headers: { [TOKEN_HEADER]: this.token },
       signal: AbortSignal.timeout(this.timing.requestTimeoutMs),
     });
     return { status: resp.status, body: await resp.json() };
+  }
+
+  private async requestRefresh(path: string, upstoxToken: string): Promise<{ status: number; body: unknown }> {
+    this.opts.log.redact(upstoxToken);
+    const limit = AbortSignal.timeout(this.timing.refreshTimeoutMs);
+    try {
+      const resp = await this.opts.fetch(`http://127.0.0.1:${this.port}${path}`, {
+        method: "POST",
+        headers: { [TOKEN_HEADER]: this.token, [UPSTOX_TOKEN_HEADER]: upstoxToken },
+        signal: limit,
+      });
+      return { status: resp.status, body: await resp.json() };
+    } catch {
+      // What fetch threw is dropped, not wrapped: its text can quote a header's value.
+      throw limit.aborted ? new RefreshTimedOut(this.timing.refreshTimeoutMs) : new RefreshCut();
+    }
   }
 
   stop(): Promise<void> {
@@ -246,7 +294,8 @@ export class SidecarManager {
       // shutdown, the operating system closes the pipe and the sidecar goes with it.
       child.stdin?.on("error", () => undefined);
 
-      const out = new LineSplitter();
+      const clean = (text: string) => this.opts.log.clean(text);
+      const out = new LineSplitter(clean);
       child.stdout?.setEncoding("utf8");
       child.stdout?.on("data", (chunk: string) => {
         for (const line of out.push(chunk)) {
@@ -259,7 +308,7 @@ export class SidecarManager {
           }
         }
       });
-      const err = new LineSplitter();
+      const err = new LineSplitter(clean);
       child.stderr?.setEncoding("utf8");
       child.stderr?.on("data", (chunk: string) => {
         for (const line of err.push(chunk)) this.opts.log.write(`stderr: ${line}`);

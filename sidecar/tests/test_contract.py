@@ -23,6 +23,7 @@ GUARDED = [
     ("GET", "/companies?q=NAZARA"),
     ("GET", "/companies/1"),
     ("GET", "/companies/1/report"),
+    ("GET", "/companies/1/held"),
     ("GET", "/companies/1/cards/valuation"),
     ("GET", "/companies/1/latest-runs"),
     ("GET", "/companies/1/history/price_reaction"),
