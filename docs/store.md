@@ -150,7 +150,7 @@ visible query over stored labels rather than a stored number.
     nse/results-xbrl/<SYMBOL>/<file>.xml
     nse/shp-xbrl/<SYMBOL>/<file>.xml
     nse/corporate-actions/<date>.json
-    nse/bhavcopy/<date>.csv
+    nse/bhavcopy/<date>.csv        a file NSE corrected later: <date>.corrected-<fetch time>.csv
   exports/<symbol>-<date>.tipcheck.csv|json
   seed/<seed-version>/                  the pack the database was built from
 ```
