@@ -102,6 +102,10 @@ def rows15_answers(builder) -> None:
 def _price_reaction_from_rows15(builder, company, subject, period_end, row, reads) -> None:
     run = builder._run_for(company, "price_reaction", V4F)
     status, reason = _reaction_status(row)
+    settled = builder.period_length_of(company, subject)
+    if settled is not None and status == "ok" and nz.word(row.get("v1")) == "n/a":
+        reason = settled.not_judged_because
+        reads = [*reads, ("source", builder._period_source)]
     measures = []
     if status == "ok":
         measures += _nums(row, {

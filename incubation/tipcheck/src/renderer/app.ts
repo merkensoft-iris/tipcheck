@@ -132,7 +132,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
       }
       case "running":
         if (!store || store.state === "preparing") {
-          line("Preparing your store from the seed — the first start only, it takes a minute or so…");
+          line("Preparing your store from the seed — on the first start and after an update, it can take a minute or so…");
         } else if (store.state === "failed") {
           status.classList.add("bad");
           line(`The store could not be prepared: ${store.reason ?? "no reason given"}.`);
@@ -370,6 +370,12 @@ const m = (a: Answered | null | undefined, name: string, kind: Kind = "text"): S
 const text = (s: string, missing = false): Shown => ({ text: s, missing });
 const joined = (...parts: Shown[]): Shown => ({ text: parts.map((p) => p.text).join(" "), missing: parts.some((p) => p.missing) });
 
+/** Money with how it was worked out, when it was: "₹39.2 cr (half-year less June)". */
+const figure = (a: Answered, name: string): Shown => {
+  const how = a.measures[name]?.status === "ok" ? a.measures[name]?.text : null;
+  return how ? joined(m(a, name, "crore"), text(`(${how})`)) : m(a, name, "crore");
+};
+
 export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fact[] {
   // A figure not recorded for a bank is one that is not worked out for banks, not one gone missing.
   const unlessBank = (a: Answered, name: string, kind: Kind): Shown =>
@@ -387,7 +393,8 @@ export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fa
           : m(a, "signs_against");
       return [
         ["Latest quarter", text(`${subject(a.result.subject)} · profit ${a.result.code ?? statusWords(a.result.status, a.result.reason)}`)],
-        ["Profit", joined(m(a, "profit", "crore"), text("against"), m(a, "profit_base", "crore"))],
+        ["Profit", a.measures.profit?.status === "not_in_filing" ? figure(a, "profit") : joined(figure(a, "profit"), text("against"), m(a, "profit_base", "crore"))],
+        ...(a.measures.revenue ? [["Revenue", figure(a, "revenue")] as Fact] : []),
         ["Revenue, year on year", m(a, "revenue_yoy", "pct")],
         ["Operating margin", joined(m(a, "margin", "pct_unsigned"), text("·"), m(a, "margin_change", "pts"))],
         ["Underneath", underneath],

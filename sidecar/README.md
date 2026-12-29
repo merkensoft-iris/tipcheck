@@ -2,13 +2,14 @@
 
 The TipCheck sidecar: the store's read queries served to the desktop app over loopback HTTP, and the
 refresh of day prices from Upstox. A thin entry over `libraries/tipcheckstore` and
-`libraries/upstoxday` — it holds no query of its own and never writes an answer. Only the two refresh
-routes reach the network or write to the store, and what they write is prices. The Electron app's
-main process starts it, owns its lifecycle and is its only client (`incubation/tipcheck/README.md`).
+`libraries/upstoxday` — it holds no query of its own and computes no answer. It writes to the store
+at start, when the store's own loader loads a seed pack, and on the two refresh routes, which alone
+reach the network and write only prices. The Electron app's main process starts it, owns its
+lifecycle and is its only client (`incubation/tipcheck/README.md`).
 
 ```sh
 TIPCHECK_SIDECAR_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32))') \
-  bin/tipcheck-sidecar --db data/tipcheck.sqlite --seed seed/2026-12-v1
+  bin/tipcheck-sidecar --db data/tipcheck.sqlite --seed seed/2026-12-v2
 # {"event":"ready","port":53121}
 ```
 
@@ -66,10 +67,20 @@ rule behind it is in `libraries/upstoxday/README.md`.
 shipped with the app. On a first run the file is not there, so it is built from the pack with the
 store's own loader (`tipcheckstore.loadseed`) — into `tipcheck.sqlite.preparing` beside it, renamed
 into place only once the load finishes, so an interrupted first run never leaves a half-loaded store
-behind. That load takes seconds to a minute, so it runs on its own thread: the ready line and
-`/health` do not wait for it, and the data routes answer 503 `store_preparing` until it is done. A
-store that exists is opened (and migrated forward) as it is; one from a newer TipCheck is refused,
+behind. A store that exists is opened and migrated forward; one from a newer TipCheck is refused,
 which `/health` reports as `failed` with the reason.
+
+An existing store takes the pack only when the pack's version is newer than its own `seed_version`
+(`2026-12-v10` is newer than `2026-12-v9`); the same or an older one does nothing. The load is one
+transaction, so a failure or a kill leaves the store as it was. After a failure, or when either
+version is not of that form, the store is still `ready` on the seed it had, and `reason` in `/health`
+and the log says why. Prices, and answers a recompute or the app wrote, are kept. A second sidecar
+started on the same store during the load waits 5 seconds for it, then serves the store as it is.
+
+Either load takes seconds to a minute (a newer pack about 5 seconds, 32 on one core shared with three
+busy processes), so it runs on its own thread: the ready line and `/health` do not wait for it, and
+the data routes answer 503 `store_preparing` until it is done. The app sets no limit on `preparing`;
+its limits are on `/health`, which answered within a second even on that shared core.
 
 Every read goes through a `PRAGMA query_only` connection: `save.py` stays the only writer of answers.
 A price refresh opens a writing connection of its own, keeps raw answers in `raw/` beside the store
@@ -93,5 +104,5 @@ python -m pytest sidecar
 ```
 
 The suite starts real sidecar processes, one of them building a store from the committed seed pack
-(about ten seconds); those skip if the pack is not there. The refresh routes are tested with Upstox
-mocked. Nothing makes a network call beyond loopback.
+and some loading it into an older store (about half a minute); those skip if the pack is not there.
+The refresh routes are tested with Upstox mocked. Nothing makes a network call beyond loopback.

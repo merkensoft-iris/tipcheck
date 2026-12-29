@@ -1,4 +1,4 @@
-"""The first-start load: the committed seed pack, through the save routine, as `study_import` runs.
+"""The seed load, first or newer: the committed seed pack, through the save routine, as `study_import` runs.
 
 The seed is not special-cased anywhere. Every answer it carries goes through `save_run`, so it
 obeys the same rules a later app run does — which is what makes the second load a no-op: the
@@ -6,18 +6,23 @@ same inputs give the same digest, every answer is a cache hit, and no `check_run
 
 A newer seed replaces only answers still written by a `study_import` run; it never touches an
 answer a recompute or the app has since written, nor the audit trail, nor saved checks.
+
+A load is one transaction: it lands whole, or a failure or a kill leaves the store as it was.
 """
 
 from __future__ import annotations
 
+import json
+import re
 import sqlite3
 from collections import defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from . import pack as packmod
-from .migrate import set_schema_meta
+from .migrate import schema_meta, set_schema_meta
 from .save import Answer, Correction, Measure, RunSpec, save_run
 
 
@@ -40,6 +45,62 @@ class LoadOutcome:
 def load_seed(conn: sqlite3.Connection, pack_dir: str | Path, *, verify: bool = True) -> LoadOutcome:
     """Load the pack at `pack_dir` into `conn`, and record which seed the store was built from."""
     pack = packmod.read_pack(pack_dir, verify=verify)
+    with _one_transaction(conn) as joined:
+        return _load(joined, pack, Path(pack_dir).name)
+
+
+def load_newer_seed(conn: sqlite3.Connection, pack_dir: str | Path) -> LoadOutcome | None:
+    """Load the pack only if its version is newer than the store's; None when it is not.
+
+    Raises `ValueError` when the two versions differ and either is not of the known form.
+    """
+    manifest = json.loads((Path(pack_dir) / packmod.MANIFEST).read_text(encoding="utf-8"))
+    if not _is_newer(manifest["seed_version"], schema_meta(conn, "seed_version")):
+        return None
+    pack = packmod.read_pack(pack_dir)
+    with _one_transaction(conn) as joined:
+        # Asked again now that no one else can write: another process may have loaded one meanwhile.
+        if not _is_newer(pack.version, schema_meta(conn, "seed_version")):
+            return None
+        return _load(joined, pack, Path(pack_dir).name)
+
+
+def _is_newer(version: str, held: str | None) -> bool:
+    return version != held and _version_key(version) > _version_key(held)
+
+
+def _version_key(version: str | None) -> tuple[int, ...]:
+    """"2026-12-v10" as (2026, 12, 10), so v10 comes after v9."""
+    match = re.fullmatch(r"([0-9]{4})-([0-9]{2})-v([0-9]+)", version or "")
+    if match is None:
+        raise ValueError(f"seed version {version!r} is not of the form 2026-12-v1")
+    return tuple(int(part) for part in match.groups())
+
+
+class _Joined:
+    """The connection inside `_one_transaction`: a `with conn:` block joins it and commits nothing."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._conn, name)
+
+    def __enter__(self) -> _Joined:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+@contextmanager
+def _one_transaction(conn: sqlite3.Connection) -> Iterator[_Joined]:
+    conn.execute("BEGIN IMMEDIATE")
+    with conn:
+        yield _Joined(conn)
+
+
+def _load(conn, pack: packmod.SeedPack, pack_name: str) -> LoadOutcome:
     out = LoadOutcome(seed_version=pack.version)
 
     company_ids = _load_companies(conn, pack, out)
@@ -56,7 +117,7 @@ def load_seed(conn: sqlite3.Connection, pack_dir: str | Path, *, verify: bool = 
 
     with conn:
         set_schema_meta(conn, "seed_version", pack.version)
-        set_schema_meta(conn, "seed_loaded_from", str(Path(pack_dir).name))
+        set_schema_meta(conn, "seed_loaded_from", pack_name)
     return out
 
 
@@ -185,6 +246,13 @@ def _load_filings(conn, pack, company_ids, source_ids, out) -> dict[str, int]:
                 out.filings += 1
             else:
                 filing_id = int(found["filing_id"])
+                # A newer pack may have settled how long a period the filing covers.
+                months = packmod.integer(row["period_months"])
+                conn.execute(
+                    "UPDATE filing SET period_months = ?"
+                    " WHERE filing_id = ? AND period_months IS NOT ?",
+                    (months, filing_id, months),
+                )
             ids[row["filing_key"]] = filing_id
     return ids
 

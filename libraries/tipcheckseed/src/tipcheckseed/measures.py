@@ -20,6 +20,10 @@ def _add(check_id: str, unit: str, items: dict[str, tuple[str, str]]) -> None:
 _add("results_quality", "INR", {
     "profit": ("Profit for the quarter", "Profit after tax as the filing reports it, in rupees"),
     "profit_base": ("Profit it is measured against", "The same quarter a year earlier, else the previous quarter"),
+    "revenue": ("Revenue for the quarter", "Revenue from operations as the filing reports it, in rupees"),
+})
+_add("results_quality", "INR_per_share", {
+    "eps": ("EPS for the quarter", "Basic earnings per share as the filing reports it"),
 })
 _add("results_quality", "pct", {
     "profit_change": ("Profit change", "Against the base the study used"),

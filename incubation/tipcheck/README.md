@@ -54,7 +54,8 @@ sidecar (Python)      the store's read queries and the Upstox price refresh; the
 The store is `tipcheck.sqlite` in Electron's `app.getPath('userData')` (or `TIPCHECK_USER_DATA`),
 and the sidecar's log is `logs/sidecar.log` beside it. On a first run the file is not there; the
 sidecar builds it from the newest seed pack — `seed/` in a checkout, `resources/seed/` in a packaged
-app — with the store's own loader, while the screen says the store is being prepared. Nothing is
+app — with the store's own loader, while the screen says the store is being prepared. A store on an
+older seed is brought up to that pack the same way, keeping the prices the user pulled. Nothing is
 ever written inside the app bundle: the embedded interpreter runs with `-I -B`, and the sidecar's
 environment sets `PYTHONDONTWRITEBYTECODE`.
 
@@ -143,16 +144,14 @@ A gap is named where it appears, from a fact in the store or in the app. Shown t
 | A bank | cards 6 and 7: the latest results filing's own form is the banking one |
 | Too few results | cards 2, 4 and 5: under five counted |
 | A month has not passed | cards 2 and 5: answers stored as `too_recent`, with their reason |
+| A filing with only half-year figures | card 1: the filing is stored as 6 months, with the quarter's figures `not_in_filing` |
 | Failed a data check | card 6: figures stored as `held_back`, with their reason |
 | No news archive | the news row and card 8: the dates the stored news check covers, or that there is none |
 | Not computed | card 5, against the average stock: nothing computes it, and it needs every NSE stock's prices |
 | Nothing held, or listed with no file | the filings, actions and news rows, and the cards that read them |
 
-Not shown, because nothing can detect them yet:
+Not shown, because nothing can detect it yet:
 
-- **A filing with only half-year figures.** No stored answer records it: a quarter like that is stored
-  with its profit simply not there, and reads "not recorded". An answer stored as `not_in_filing`
-  would be shown in its own words.
 - **NSE not answering.** The app asks NSE for nothing, so it cannot know.
 
 

@@ -14,3 +14,5 @@ for package in ("tipcheckstore", "tipcheckseed"):
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 STAGED = FIXTURES / "staged"
 RECOVERED = FIXTURES / "recovered"
+NO_PERIODS = FIXTURES / "period_lengths.csv"
+"""An empty list of settled periods: the committed one names filings this slice does not hold."""

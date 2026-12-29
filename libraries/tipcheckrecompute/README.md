@@ -78,7 +78,7 @@ year-to-date.
 design-report.md's own description of it (section 2.10, step 1) and then run over the real
 `financials.csv` and checked against `events.csv` — the study's own answers for the same 3,662
 releases (`docs/store.md`, "the seed loads `events.csv` as the study's own answers"). Running the
-full 14,141 rows of `financials.csv` against the committed seed (`seed/2026-12-v1`):
+full 14,141 rows of `financials.csv` against the committed seed (`seed/2026-12-v2`):
 
 - 12,649 releases recomputed, 1,492 not (407 no file, 143 a file with no profit/revenue/EPS
   extracted, 12 held back as the two-period defect, 720 with no earlier quarter at all to compare

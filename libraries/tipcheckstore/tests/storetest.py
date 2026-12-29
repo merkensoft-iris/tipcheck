@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "libraries" / "tipcheckstore" / "src"))
 
-SEED_DIR = ROOT / "seed" / "2026-12-v1"
+SEED_DIR = ROOT / "seed" / "2026-12-v2"
 AT = "2026-12-14T00:00:00+05:30"
 
 

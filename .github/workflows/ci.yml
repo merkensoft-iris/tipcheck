@@ -105,7 +105,7 @@ jobs:
       # loader makes at first start, run here so a pack can never be committed half-updated.
       - name: The committed seed pack matches its own SHA256SUMS
         run: |
-          cd seed/2026-12-v1
+          cd seed/2026-12-v2
           sha256sum --check --strict SHA256SUMS
 
   ci-required:

@@ -27,7 +27,7 @@ from tipcheckxbrl.method import Price
 from tipcheckxbrl.run import Step1Part
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
-SEED_DIR = ROOT / "seed" / "2026-12-v1"
+SEED_DIR = ROOT / "seed" / "2026-12-v2"
 AT = "2026-12-14T00:00:00+05:30"
 NOW = "2026-12-29T22:00:00+05:30"
 URL = "https://nsearchives.nseindia.in/corporate/xbrl/"

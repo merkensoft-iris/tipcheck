@@ -65,6 +65,10 @@ export function beforePrices(view: ReportView): string[] {
 export function cardGaps(view: ReportView, held: Held | null, card: CardId): string[] {
   const r = view.report;
   switch (card) {
+    case "results_quality": {
+      const profit = r.results_quality.latest?.measures.profit;
+      return profit?.status === "not_in_filing" && profit.reason ? [`${sentence(profit.reason)}, so the quarter can't be judged.`] : [];
+    }
     case "price_reaction": {
       const said: string[] = [];
       const { tally, releases } = r.price_reaction;
