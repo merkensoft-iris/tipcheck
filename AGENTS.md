@@ -13,7 +13,7 @@ then the recompute of the 550's releases, then the checks themselves.
 
 | Directory | What lives there |
 |---|---|
-| `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/`. `tipcheckstore` is the store; `tipcheckseed` is the one-time seed builder; `upstoxday` pulls Upstox day candles; `nsebhavcopy` fetches NSE's daily files into the store |
+| `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/`. `tipcheckstore` is the store; `tipcheckseed` is the one-time seed builder; `upstoxday` pulls Upstox day candles; `nsebhavcopy` fetches NSE's daily files into the store; `tipcheckrecompute` is the recompute, one module per step |
 | `bin/` | Command-line entry points. They put the libraries on `sys.path` themselves, so no install step is needed |
 | `seed/<version>/` | The committed seed pack: one CSV per table, `MANIFEST.json`, `SHA256SUMS`. Rebuilt by `bin/tipcheck-seed`, never edited by hand |
 | `docs/` | `store.md` is the store's rules — read it before changing anything under `libraries/tipcheckstore/` |
@@ -38,7 +38,7 @@ then the recompute of the 550's releases, then the checks themselves.
 ```sh
 bin/tipcheck-load-seed --db data/tipcheck.sqlite --seed seed/2026-12-v1
 bin/tipcheck-seed --staged <staged-tree> --recovered <recovered-tree> --out seed/2026-12-v1
-python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy
+python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy libraries/tipcheckrecompute
 ```
 
 Rebuilding the seed needs the fleet's study output files, which are not in this repository. The
