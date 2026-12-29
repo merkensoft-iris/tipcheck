@@ -74,34 +74,59 @@ files for all 3,662 releases in `events.csv` (offline; step 1's direction taken 
 and the close set so that the market value is the study's, so the ratios test everything but the
 share count):
 
-| Measure | Agree | Only v4 | Only recomputed | Differ |
-|---|---|---|---|---|
-| margin change, other income, exceptional items, tax, core profit, finance cost | 2,752–3,554 each | 0 | 2–7 | 0 |
-| borrowings over six months | 1,213 | 0 | 87 | 0 |
-| signs against the headline (the list) | 3,656 | — | — | 6 |
-| D/E, its change, goodwill, OCF/profit, FCF, receivables gap | 1,127–3,649 each | 1–6 | 0–91 | 0–2 |
-| P/E, P/B, EV/EBITDA (on v4's market value) | 2,559–3,286 each | 1–5 | 0–117 | 0–2 |
+| Check | Measure | Agree | Differ | Only v4 | Only recomputed | Neither |
+|---|---|---|---|---|---|---|
+| `results_quality` | borrowings over six months | 1,213 | 0 | 0 | 87 | 2,362 |
+| `results_quality` | core profit change | 3,239 | 0 | 0 | 3 | 420 |
+| `results_quality` | exceptional items share | 3,554 | 0 | 0 | 2 | 106 |
+| `results_quality` | finance cost change | 2,752 | 0 | 0 | 3 | 907 |
+| `results_quality` | operating margin change | 2,760 | 0 | 0 | 7 | 895 |
+| `results_quality` | other income share | 3,416 | 0 | 0 | 2 | 244 |
+| `results_quality` | signs against the headline (the list) | 3,656 | 6 | 0 | 0 | 0 |
+| `results_quality` | tax rate change | 3,057 | 0 | 0 | 3 | 602 |
+| `balance_sheet` | D/E | 2,988 | 2 | 5 | 0 | 667 |
+| `balance_sheet` | D/E change | 2,635 | 2 | 2 | 91 | 932 |
+| `balance_sheet` | FCF positive | 2,815 | 1 | 4 | 8 | 834 |
+| `balance_sheet` | goodwill share | 3,026 | 0 | 6 | 0 | 630 |
+| `balance_sheet` | OCF over profit | 2,711 | 0 | 3 | 8 | 940 |
+| `balance_sheet` | receivables gap | 1,127 | 0 | 1 | 0 | 2,534 |
+| `valuation` | EV/EBITDA | 2,562 | 2 | 0 | 69 | 989 |
+| `valuation` | P/B | 3,286 | 2 | 5 | 0 | 329 |
+| `valuation` | P/E | 2,980 | 0 | 1 | 117 | 524 |
+| `valuation` | P/E against own median | 1,928 | 72 | 0 | 113 | 1,509 |
 
-The differences, by name:
+Valuation covers 3,622 of the 3,662: 40 releases have no market value in `events.csv` or no
+shareholding filing by their price date.
+
+The differences, by name (`compare --differences` lists every one):
 
 - **"Non-Consolidated" against "Standalone".** NSE's older listing labels a standalone filing
   "Non-Consolidated", the integrated one "Standalone". v4's balance-sheet and valuation code matched
-  the label, so where the year-earlier filing (or a trailing quarter) came from the older listing it
+  the label, so where the year-earlier filing or a trailing quarter came from the older listing it
   found none; the recompute reads both as standalone. That is most of the "only recomputed" counts:
-  91 of D/E's change, 117 P/Es, 68 EV/EBITDAs.
+  91 D/E changes, 117 P/Es, 69 EV/EBITDAs, and through them 113 P/Es against their own median.
+- **P/E against its own median** then differs on 72 releases, because the earlier P/Es it is
+  measured against differ by the same rule.
 - **Borrowings over six months:** 87 releases where both balance sheets are on file and v4 left
-  the change blank; 48 of them are releases v4 did not judge. No rule in v4's other numbers
-  explains the rest; the recompute reads them.
-- **Balance sheets not in the harvest:** for 5 releases v4 read a March or September balance sheet
-  whose filing is not in `manifest.csv`; the recompute says `not_in_filing`.
+  the change blank (48 of them are releases v4 did not judge). Nothing in v4's other numbers
+  explains the rest; the recompute reads them, and 3 of them add "borrowings up" to the signs
+  (AETHER and SANSERA Jul-Sep 2026, VINCOFE Jan-Mar 2026).
+- **A handful of quarters v4 left blank:** for MMTC Apr-Jun 2025 and 2026 and SIEMENS Oct-Dec 2025
+  v4 left some quality figures blank though the filings state them; the recompute reads them, and
+  their sign lists differ (the other 3 of the 6).
+- **Balance sheets not in the harvest:** for 6 releases (ATHERENERG, JSLL, JYOTHYLAB, LLOYDSENGG,
+  NMDC, TIMKEN) v4 read a March or September balance sheet whose filing is not in `manifest.csv`;
+  the recompute says `not_in_filing`. For AETHER and LXCHEM Apr-Jun 2025, v4's D/E, P/B and
+  EV/EBITDA are off the harvested March 2025 balance sheet by 2-21%, as if read from another
+  filing; GCSL Jul-Sep 2025's free cash flow sign differs. These three are unexplained.
+- **An insurer:** v4 gave STARHEALTH Apr-Jun 2026 a P/E; the recompute does not read an insurer's
+  results (as v4 itself did not for the life and general insurers' 33 releases).
 - **The sign count:** v4 wrote "2+" as 2; the recompute counts them all. On a flat or unjudged
   headline v4 wrote 0 signs; the recompute writes `not_applicable`, because nothing can read against
   a headline that has no direction.
 - **A bank's credit quality:** v4 recorded none for any bank, and its bank rule cannot be read
   back; the recompute writes `not_computed`. An NBFC's (credit cost up a point or more of revenue)
   reproduces v4's 25 of 25.
-- **P/E against its own history** follows the P/Es: where the recompute has a P/E v4 lacked, the
-  history differs.
 - **The share count** is the deliberate one: every valuation is struck on the shareholding filing's
   count, not on v4's paid-up-over-face-value or EPS-implied count.
 

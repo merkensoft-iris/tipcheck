@@ -471,6 +471,7 @@ def balance_sheet(release: Release) -> Part:
         measures.append(_num("de_change", None if then is None else de - then,
                              ("not_in_filing", "the year-earlier balance sheet states no borrowings, or equity is not positive")))
 
+    # A full balance sheet with no goodwill line has no goodwill, as v4 read it.
     assets = b.get("Assets")
     measures.append(_num("goodwill_share", b.get("Goodwill", 0.0) / assets * 100 if assets else None))
 
