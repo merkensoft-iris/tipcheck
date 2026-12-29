@@ -22,6 +22,8 @@ from .financials import FinancialsRow
 
 FLAT_BAND_PCT = 5.0
 
+PREVIOUS_QUARTER_MAX_DAYS = 100
+
 SIZE_LARGE = "large >100%"
 
 
@@ -154,15 +156,25 @@ def compute_company(
         qoq_base = _nearest_before(usable_desc, row.period_end, basis=row.basis)
         if yoy_base is not None:
             base, base_kind = yoy_base, "YoY"
-        elif qoq_base is not None:
-            base, base_kind = qoq_base, "QoQ"
-        else:
+        elif qoq_base is None:
             results.append(
                 QuarterResult(
                     row, status="no_base", reason="no earlier quarter on this basis to compare profit against"
                 )
             )
             continue
+        elif (row.period_end - qoq_base.period_end).days > PREVIOUS_QUARTER_MAX_DAYS:
+            results.append(
+                QuarterResult(
+                    row,
+                    status="no_previous_quarter",
+                    reason="no year-ago or previous quarter on this basis to compare profit against; "
+                    f"the latest earlier release on this basis is {qoq_base.period_end.isoformat()}",
+                )
+            )
+            continue
+        else:
+            base, base_kind = qoq_base, "QoQ"
 
         pct = pct_change(row.profit, base.profit)
         if pct is None:
@@ -234,7 +246,7 @@ def _fill_acceleration(results: list[QuarterResult]) -> None:
     """Acceleration compares this quarter's own year-on-year profit change against the previous
     quarter's, both read regardless of basis as `profit_yoy` is; "n/a" only where either quarter
     has no year-ago figure or the previous quarter was not answered (confirmed against ABB's
-    2025-09-30..2026-06-30 chain, where the QoQ-based quarters still read faster or slower, and
+    2025-12-31..2026-06-30 chain, where the QoQ-based quarters still read faster or slower, and
     AADHARHFC's 2024-06-30..2025-03-31 chain, where no year-ago release exists)."""
     for i, result in enumerate(results):
         if result.status != "ok":
