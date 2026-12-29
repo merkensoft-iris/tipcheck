@@ -2,10 +2,11 @@ name: ci
 
 # Every check this repository runs. The libraries and the sidecar are standard-library Python 3.12,
 # so their suites need nothing but an interpreter and pytest, and they run with no network: the seed
-# builder reads files given on the command line, the recompute reads facts already in the store, and
-# the store is one SQLite file. The desktop app's suite (incubation/tipcheck) needs Node too, and
-# runs the real sidecar on loopback; no Electron process is launched, so no Electron binary is
-# downloaded.
+# builder reads files given on the command line, the recompute reads facts already in the store and
+# files given on the command line, the XBRL step reads committed fixture filings through a stand-in
+# for NSE, and the store is one SQLite file. The desktop app's suite (incubation/tipcheck) needs Node
+# too, and runs the real sidecar on loopback; no Electron process is launched, so no Electron binary
+# is downloaded.
 #
 # `ci-required` is the one aggregate check a ruleset should require: it always runs and fails if
 # any job finished failure or cancelled.
@@ -52,6 +53,9 @@ jobs:
         run: python -m pytest libraries/nsebhavcopy -q
       - name: tipcheckrecompute
         run: python -m pytest libraries/tipcheckrecompute -q
+      # Committed fixture filings through a stand-in for NSE: no request leaves the runner.
+      - name: tipcheckxbrl
+        run: python -m pytest libraries/tipcheckxbrl -q
       # The sidecar's contract against a real sidecar process, including a first-run store built
       # from the committed seed pack.
       - name: sidecar
