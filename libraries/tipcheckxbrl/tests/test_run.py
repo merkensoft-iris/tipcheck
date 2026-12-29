@@ -10,7 +10,7 @@ import pytest
 from xbrltest import AUBANK, FIXTURES, NAZARA, NOW, Closes, Direction, filing_id, locator
 from tipcheckstore.save import Answer, Measure, RunSpec, save_run
 from tipcheckxbrl.prices import NO_PRICES_WHY, StorePrices
-from tipcheckxbrl.run import ORIGIN, STUDY_ID, VERSION, recompute_company
+from tipcheckxbrl.run import ORIGIN, STUDY_ID, VERSION, StoredStep1, recompute_company
 
 SEP_2025 = "release/2025-09-30/C"
 
@@ -191,3 +191,27 @@ def test_store_prices_pair_an_adjusted_close_with_the_carried_count(store, data_
     assert mar["market_value"]["value"] == pytest.approx(1306.3 * 87616256.0)   # the traded close x the count then
     _, sep = _answer(store, NAZARA, "valuation", SEP_2025)
     assert sep["pe"]["value"] == pytest.approx(134.45, abs=0.01)
+
+
+def test_step_1_saved_first_is_merged_with_the_signs(store, data_dir):
+    # A step-1 run (T6's) saves its answer for the release first, under the same version.
+    with store:
+        store.execute("INSERT OR IGNORE INTO check_def (check_id, version, title) VALUES ('results_quality', ?, 'x')",
+                      (VERSION,))
+    sep = filing_id(store, NAZARA, "2025-09-30", "C")
+    save_run(store, RunSpec(NAZARA, "results_quality", VERSION, "recomputed", NOW, study_id=STUDY_ID),
+             [Answer(NAZARA, "results_quality", SEP_2025, "2025-09-30", code="down",
+                     measures=(Measure("direction", text="down"), Measure("profit_change", value=-308.9)),
+                     inputs=(("filing", sep),))])
+    report = recompute_company(store, NAZARA, data_dir, step1=StoredStep1(), now=lambda: "2026-12-29T23:00:00+05:30")
+    assert report.outcomes["results_quality"].overwritten == 1
+    row, m = _answer(store, NAZARA, "results_quality", SEP_2025)
+    assert row["code"] == "down"
+    assert m["profit_change"]["value"] == -308.9
+    assert m["signs_list"]["text"] == "margin up; exceptional loss"
+    # releases step 1 did not answer are not written by this step either
+    assert ("release/2025-03-31/C", "step 1 did not answer this release") in report.not_answered["results_quality"]
+    # run again: step 1's part is read back without step 5's measures, and nothing changes
+    again = recompute_company(store, NAZARA, data_dir, step1=StoredStep1(), now=lambda: "2026-12-30T23:00:00+05:30")
+    assert again.outcomes["results_quality"].run_id is None
+    assert _answer(store, NAZARA, "results_quality", SEP_2025)[1]["signs_list"]["text"] == "margin up; exceptional loss"

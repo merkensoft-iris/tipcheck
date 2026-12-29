@@ -13,7 +13,7 @@ bin/tipcheck-xbrl fetch --db data/tipcheck.sqlite --data-dir data \
 # fetch it (outside 08:00-15:45 IST on a weekday; nsefilings' pacing; stops on NSE's first refusal)
 bin/tipcheck-xbrl fetch --db data/tipcheck.sqlite --data-dir data --nsefilings ... --symbol NAZARA
 # recompute from what is in the data folder
-bin/tipcheck-xbrl run --db data/tipcheck.sqlite --data-dir data --symbol NAZARA
+bin/tipcheck-xbrl run --db data/tipcheck.sqlite --data-dir data --symbol NAZARA [--step1 stored]
 # the acceptance check against the study's own answers
 bin/tipcheck-xbrl compare --db data/tipcheck.sqlite --events <recovered>/.../events.csv --differences diff.csv
 ```
@@ -75,6 +75,12 @@ and step 5's signs are both `results_quality`. The signs also depend on step 1's
 an object with `params` and `part(conn, company_id, period_end, basis) -> Step1Part` — and then
 writes one answer holding both: step 1's measures and code, step 5's signs, and both steps' inputs.
 Without it, `results_quality` is reported as waiting on step 1 and nothing is written for it.
+
+`run.StoredStep1` (`bin/tipcheck-xbrl run --step1 stored`) is that object when step 1 has already
+saved its own answers: it reads each release's current `results_quality` answer of this version,
+less step 5's measures, and this run overwrites it in place with both. Step 1 runs first; a
+release step 1 did not answer is not written here either. Re-running step 1 on its own afterwards
+would drop the signs again, so the two run in that order.
 
 ## How close the recompute comes to v4
 

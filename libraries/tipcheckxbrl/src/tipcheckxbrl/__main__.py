@@ -12,7 +12,7 @@ from tipcheckstore import connect
 from . import compare as comparing
 from . import fetch as fetching
 from .prices import NoPrices, StorePrices
-from .run import recompute_company
+from .run import StoredStep1, recompute_company
 
 
 def _companies(conn, symbols: list[str] | None) -> list[tuple[int, str]]:
@@ -61,6 +61,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--data-dir", required=True, type=Path)
     _selection(r)
     r.add_argument("--verbose", action="store_true", help="list every release not answered, not just the counts")
+    r.add_argument("--step1", choices=("stored", "none"), default="none",
+                   help="results_quality: merge the signs into step 1's answer already saved in the store "
+                        "(run step 1 first), or write no results_quality (default)")
     r.add_argument("--prices", choices=("store", "none"), default="store",
                    help="closes from the store's day bars (default; none there yet prices nothing), or none at all")
 
@@ -99,7 +102,8 @@ def main(argv: list[str] | None = None) -> int:
 
     for company_id, name in _companies(conn, symbols):
         prices = StorePrices(conn) if args.prices == "store" else NoPrices()
-        report = recompute_company(conn, company_id, args.data_dir, prices=prices)
+        report = recompute_company(conn, company_id, args.data_dir, prices=prices,
+                                   step1=StoredStep1() if args.step1 == "stored" else None)
         for check, outcome in report.outcomes.items():
             wrote = "wrote nothing" if outcome is None or outcome.run_id is None else (
                 f"run {outcome.run_id}: {outcome.added} added, {outcome.overwritten} overwritten, "

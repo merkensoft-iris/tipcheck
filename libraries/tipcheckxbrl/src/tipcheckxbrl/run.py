@@ -117,6 +117,49 @@ class Step1(Protocol):
         """Step 1's part for the release, or None when step 1 cannot answer it."""
 
 
+STEP5_QUALITY = frozenset({
+    "margin", "margin_change", "other_income_share", "exceptional_share", "tax_change",
+    "core_profit_yoy", "finance_cost_yoy", "finance_cost_share", "borrowings_6m",
+    "borrowings_to_revenue", "credit_cost_change", "audit", "signs_against", "signs_list",
+})
+"""The `results_quality` measures step 5 writes; everything else in the answer is step 1's."""
+
+
+class StoredStep1:
+    """Step 1 as a step-1 run already saved it: the current `results_quality` answer of this
+    version, less step 5's own measures (a second step-5 run reads its own merged answer back).
+
+    The step-1 run writes first; this run then overwrites the answer in place with both steps
+    (`save.py` rule 4: same version, the inputs changed). A later step-1 run on its own would
+    overwrite it back without the signs, so step 1 is run before step 5 whenever it is re-run.
+    """
+
+    params = {"step1": f"the results_quality answer step 1 saved, version {VERSION}"}
+
+    def part(self, conn: sqlite3.Connection, company_id: int, period_end: str, basis: str) -> Step1Part | None:
+        row = conn.execute(
+            "SELECT r.result_id, r.code, r.status, r.reason FROM result r JOIN check_run c USING (run_id)"
+            " WHERE r.company_id = ? AND r.check_id = 'results_quality' AND r.subject = ?"
+            "   AND r.version = ? AND c.origin = ?",
+            (company_id, f"release/{period_end}/{basis}", VERSION, ORIGIN),
+        ).fetchone()
+        if row is None:
+            return None
+        measures = tuple(
+            Measure(m["name"], m["value"], m["text"], m["status"], m["reason"])
+            for m in conn.execute(
+                "SELECT name, value, text, status, reason FROM measure WHERE result_id = ? ORDER BY name",
+                (row["result_id"],),
+            )
+            if m["name"] not in STEP5_QUALITY
+        )
+        direction = next((m.text for m in measures if m.name == "direction" and m.status == "ok"), None)
+        inputs = [(r["kind"], r["ref"]) for r in conn.execute(
+            "SELECT kind, ref FROM result_input WHERE result_id = ?", (row["result_id"],))]
+        return Step1Part(direction if direction in ("up", "down", "flat") else None, measures, inputs,
+                         code=row["code"], status=row["status"], reason=row["reason"])
+
+
 # --- the filings, and reading them -------------------------------------------
 
 
