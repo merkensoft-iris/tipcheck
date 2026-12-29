@@ -62,7 +62,7 @@ class QuarterResult:
     """What the method found for one release - or why it could not answer for it."""
 
     row: FinancialsRow
-    status: str  # "ok", or an unavailable reason key (see run.UNANSWERED_REASONS)
+    status: str  # "ok", or why it was not answered (the keys `compute_company` sets)
     reason: str | None = None
     base_row: FinancialsRow | None = None
     base_kind: str | None = None  # "YoY" or "QoQ"
