@@ -29,9 +29,10 @@ network.
 
 Profit against the same quarter a year earlier on the same basis, else the previous quarter;
 within ±5% flat. The previous quarter means the one immediately before, on the same basis (its
-period end at most 100 days earlier); a release with neither is not answered. This gives direction, change, a size bucket, revenue agreement, acceleration
-and a loss flag for every row of `financials.csv` — the 12 two-period files and the 407
-file-less rows included, each one listed with why it could not be answered rather than guessed.
+period end at most 100 days earlier); a release with neither is not answered. This gives
+direction, change, a size bucket, revenue agreement, acceleration and a loss flag for every row
+of `financials.csv` — the 12 two-period files and the 407 file-less rows included, each one
+listed with why it could not be answered rather than guessed.
 
 ### Layout
 
