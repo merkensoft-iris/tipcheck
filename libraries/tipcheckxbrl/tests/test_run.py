@@ -37,6 +37,20 @@ def _latest_run(store, company_id: int, check: str):
     ).fetchone()
 
 
+def _listed_without_file(store, company_id: int, period_end: str, basis: str) -> None:
+    """Mark a release as NSE listed it with no XBRL file: a permanent gap, not a pending fetch."""
+    with store:
+        store.execute(
+            "UPDATE source SET outcome = 'absent', detail = 'the release was listed with no XBRL file'"
+            " WHERE source_id = (SELECT source_id FROM filing WHERE filing_id = ?)",
+            (filing_id(store, company_id, period_end, basis),))
+
+
+NAZARA_CLOSES = {"2025-11-12": ("2025-11-11", 256.4), "2025-08-12": ("2025-08-11", 1401.5),
+                 "2025-05-26": ("2025-05-23", 1306.3), "2025-02-14": ("2025-02-13", 926.2)}
+UNFETCHED = "the XBRL file has not been fetched yet"
+
+
 def test_the_balance_sheet_is_recomputed_and_labelled(store, data_dir):
     report = recompute_company(store, NAZARA, data_dir, now=lambda: NOW)
     row, m = _answer(store, NAZARA, "balance_sheet", SEP_2025)
@@ -125,9 +139,8 @@ def test_with_a_close_the_valuation_is_priced_on_the_shareholding_count(store, d
         series = store.execute(
             "INSERT INTO price_series (instrument_key, vendor, adjustment, fetched_at)"
             " VALUES ('NSE_EQ|INE418L01047', 'upstox', 'vendor_adjusted', ?)", (NOW,)).lastrowid
-    closes = Closes({"2025-11-12": ("2025-11-11", 256.4), "2025-08-12": ("2025-08-11", 1401.5),
-                     "2025-05-26": ("2025-05-23", 1306.3), "2025-02-14": ("2025-02-13", 926.2)}, series)
-    report = recompute_company(store, NAZARA, data_dir, prices=closes, now=lambda: NOW)
+    closes = Closes(NAZARA_CLOSES, series)
+    recompute_company(store, NAZARA, data_dir, prices=closes, now=lambda: NOW)
     row, m = _answer(store, NAZARA, "valuation", SEP_2025)
     assert m["pe"]["value"] == pytest.approx(134.45, abs=0.01)
     assert m["shares"]["value"] == 370465024.0
@@ -135,18 +148,40 @@ def test_with_a_close_the_valuation_is_priced_on_the_shareholding_count(store, d
     inputs = {(r["kind"], r["ref"]) for r in store.execute(
         "SELECT kind, ref FROM result_input WHERE result_id = ?", (row["result_id"],))}
     assert ("series", series) in inputs
+    # P/E against its own history needs two earlier P/Es. Sep-2025 has one (Jun-2025's).
+    assert (m["pe_vs_own_median"]["status"], m["pe_vs_own_median"]["reason"]) == (
+        "not_measured", "fewer than 2 earlier P/Es")
+
+
+def test_a_valuation_reading_an_unfetched_quarter_is_not_written(store, data_dir):
+    # Mar-2025's trailing year reaches back to Jun-2024, whose file was never fetched.
+    report = recompute_company(store, NAZARA, data_dir, prices=Closes(NAZARA_CLOSES), now=lambda: NOW)
+    why = f"a filing it reads is unavailable: {UNFETCHED}"
+    assert ("release/2025-03-31/C", why) in report.not_answered["valuation"]
+    assert _answer(store, NAZARA, "valuation", "release/2025-03-31/C")[0] is None
+    assert _latest_run(store, NAZARA, "valuation")["status"] == "partial"
+
+
+def test_a_valuation_reading_an_unfetched_balance_sheet_is_not_written(store, data_dir):
+    (data_dir / locator(NAZARA, "INTEGRATED_FILING_INDAS_1451577_26052025075229_WEB.xml")).unlink()
+    report = recompute_company(store, NAZARA, data_dir, prices=Closes(NAZARA_CLOSES), now=lambda: NOW)
+    # Jun-2025 reads Mar-2025's balance sheet (and its quarter), whose file is not in the data folder.
+    why = f"a filing it reads is unavailable: {UNFETCHED}"
+    assert ("release/2025-06-30/C", why) in report.not_answered["valuation"]
+    assert _answer(store, NAZARA, "valuation", "release/2025-06-30/C")[0] is None
+
+
+def test_a_valuation_over_a_quarter_never_filed_is_written_with_the_gap(store, data_dir):
+    _listed_without_file(store, NAZARA, "2024-06-30", "C")
+    report = recompute_company(store, NAZARA, data_dir, prices=Closes(NAZARA_CLOSES), now=lambda: NOW)
+    _, mar = _answer(store, NAZARA, "valuation", "release/2025-03-31/C")
     # The Mar-2025 release is priced on 23 May 2025, on the 31 Mar 2025 filing's count.
-    assert _answer(store, NAZARA, "valuation", "release/2025-03-31/C")[1]["shares"]["value"] == 87616256.0
+    assert mar["shares"]["value"] == 87616256.0
+    assert mar["pe"]["status"] == "not_in_filing"
+    assert mar["pe"]["reason"] == "a quarter of the trailing twelve months: the release was listed with no XBRL file"
     # Dec-2024's close predates every shareholding filing in this store: not written, and said why.
     assert ("release/2024-12-31/C", "no shareholding filing as of 2025-02-13 reports a share count") \
         in report.not_answered["valuation"]
-    # P/E against its own history needs two earlier P/Es. Sep-2025 has one (Jun-2025's): Mar-2025's
-    # trailing year reaches back to Jun-2024, whose file was never fetched, so it has no P/E.
-    assert (m["pe_vs_own_median"]["status"], m["pe_vs_own_median"]["reason"]) == (
-        "not_measured", "fewer than 2 earlier P/Es")
-    _, mar = _answer(store, NAZARA, "valuation", "release/2025-03-31/C")
-    assert mar["pe"]["status"] == "unavailable"
-    assert mar["pe"]["reason"] == "a quarter of the trailing twelve months: the XBRL file has not been fetched yet"
 
 
 def test_without_step_1_the_signs_wait_and_results_quality_is_not_written(store, data_dir):
@@ -165,10 +200,32 @@ def test_with_step_1_one_answer_holds_both_steps(store, data_dir):
     assert m["signs_against"]["value"] == 2.0
     # step 1 did not answer the other releases: not written, and said so
     assert ("release/2025-03-31/C", "step 1 did not answer this release") in report.not_answered["results_quality"]
-    _, unjudged = _answer(store, NAZARA, "results_quality", "release/2025-06-30/C")
-    assert unjudged["signs_against"]["status"] == "not_applicable"
     run = _latest_run(store, NAZARA, "results_quality")
     assert run["status"] == "partial" and run["origin"] == "recomputed"
+
+
+def test_signs_over_an_unfetched_year_earlier_filing_are_not_written(store, data_dir):
+    # Jun-2025's year-earlier quarter is Jun-2024, whose file was never fetched.
+    report = recompute_company(store, NAZARA, data_dir, step1=Direction({"2025-06-30": "up"}), now=lambda: NOW)
+    why = f"an earlier filing is unavailable: {UNFETCHED}"
+    assert ("release/2025-06-30/C", why) in report.not_answered["results_quality"]
+    assert _answer(store, NAZARA, "results_quality", "release/2025-06-30/C")[0] is None
+
+
+def test_signs_over_an_unfetched_six_months_earlier_filing_are_not_written(store, data_dir):
+    # Sep-2025's balance sheet six months earlier is Mar-2025's.
+    (data_dir / locator(NAZARA, "INTEGRATED_FILING_INDAS_1451577_26052025075229_WEB.xml")).unlink()
+    report = recompute_company(store, NAZARA, data_dir, step1=Direction({"2025-09-30": "down"}), now=lambda: NOW)
+    assert (SEP_2025, f"an earlier filing is unavailable: {UNFETCHED}") in report.not_answered["results_quality"]
+    assert _answer(store, NAZARA, "results_quality", SEP_2025)[0] is None
+
+
+def test_signs_over_a_year_earlier_release_never_filed_are_written_with_the_gap(store, data_dir):
+    _listed_without_file(store, NAZARA, "2024-06-30", "C")
+    recompute_company(store, NAZARA, data_dir, step1=Direction({"2025-06-30": None}), now=lambda: NOW)
+    _, unjudged = _answer(store, NAZARA, "results_quality", "release/2025-06-30/C")
+    assert unjudged["signs_against"]["status"] == "not_applicable"
+    assert unjudged["margin_change"]["status"] == "not_in_filing"
 
 
 def test_the_fixture_files_are_the_ones_the_readme_lists():
@@ -257,6 +314,7 @@ def test_store_prices_pair_an_adjusted_close_with_the_carried_count(store, data_
             "INSERT INTO price_bar (series_id, session_date, close) VALUES (?,?,?)",
             [(series, "2025-05-23", 1306.3 / 4), (series, "2025-11-11", 256.4)],
         )
+    _listed_without_file(store, NAZARA, "2024-06-30", "C")
     recompute_company(store, NAZARA, data_dir, prices=StorePrices(store), now=lambda: NOW)
     _, mar = _answer(store, NAZARA, "valuation", "release/2025-03-31/C")
     assert mar["shares"]["value"] == 87616256.0 * 4

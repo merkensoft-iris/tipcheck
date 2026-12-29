@@ -388,8 +388,11 @@ def recompute_company(
 
         if step1 is not None:
             part1 = step1.part(conn, company_id, filing.period_end, filing.basis)
+            gap = _unfetched(_quality_reads(release))
             if part1 is None:
                 skipped["results_quality"].append((subject, "step 1 did not answer this release"))
+            elif gap is not None:
+                skipped["results_quality"].append((subject, f"an earlier filing is {gap.status}: {gap.reason}"))
             else:
                 part5 = method.quality(release, part1.direction)
                 answers["results_quality"].append(Answer(
@@ -412,7 +415,10 @@ def recompute_company(
         released = (filing.broadcast_at or "")[:10]
         price = prices.close_before(company_id, released) if released else None
         count = share_count(conn, company_id, price.session_date, price.adjusted_to) if price else None
-        if not released:
+        gap = _unfetched(_value_reads(release))
+        if gap is not None:
+            skipped["valuation"].append((subject, f"a filing it reads is {gap.status}: {gap.reason}"))
+        elif not released:
             skipped["valuation"].append((subject, "no release time on file, so no close before it"))
         elif price is None:
             skipped["valuation"].append((subject, getattr(prices, "reason", "no close before the release")))
@@ -458,6 +464,28 @@ def recompute_company(
         )
     report.held_back_at_import = _held_back_at_import(conn, company_id)
     return report
+
+
+def _quality_reads(release: Release) -> list[Doc]:
+    """The earlier filings the signs read for this format."""
+    if release.fmt == "insurer":
+        return []
+    if release.fmt in method.LENDERS or not release.this.has_balance_sheet:
+        return [release.year_ago]
+    return [release.year_ago, release.six_months_ago]
+
+
+def _value_reads(release: Release) -> list[Doc]:
+    """The filings valuation reads for this format."""
+    docs = [] if release.fmt == "insurer" else list(release.trailing)
+    if release.fmt not in ("banking", "insurer"):
+        docs.append(release.balance_sheet)
+    return docs
+
+
+def _unfetched(docs: Sequence[Doc]) -> Gap | None:
+    """The first filing not on disk yet, or unreadable: a gap a later fetch can clear."""
+    return next((d for d in docs if isinstance(d, Gap) and d.status == "unavailable"), None)
 
 
 def _merge(first: Sequence[Measure], second: Sequence[Measure]) -> tuple[Measure, ...]:
