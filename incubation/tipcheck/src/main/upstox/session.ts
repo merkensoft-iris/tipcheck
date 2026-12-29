@@ -48,6 +48,7 @@ export interface SessionDeps {
   fetch: UpstoxFetch;
   /** Opens a URL in the user's own browser (Electron's shell.openExternal). */
   openExternal(url: string): Promise<void>;
+  packaged: boolean;
   env: Record<string, string | undefined>;
   now?: () => number;
   onChange?: (state: UpstoxState) => void;
@@ -225,7 +226,7 @@ export class UpstoxSession {
 
   private keys(): { source: UpstoxState["keys"]; keys: AppKeys | null } {
     const env = this.deps.env;
-    if (env[ENV_CLIENT_ID] || env[ENV_CLIENT_SECRET]) {
+    if (!this.deps.packaged && (env[ENV_CLIENT_ID] || env[ENV_CLIENT_SECRET])) {
       const keys = checkKeys({ clientId: env[ENV_CLIENT_ID], clientSecret: env[ENV_CLIENT_SECRET], redirectUri: env[ENV_REDIRECT_URI] || DEFAULT_REDIRECT_URI });
       return { source: "environment", keys: typeof keys === "string" ? null : keys };
     }

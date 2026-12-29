@@ -69,7 +69,7 @@ afterEach(async () => {
   while (sessions.length) await sessions.pop().dispose();
 });
 
-async function setup({ upstox = fakeUpstox(), seal = fakeSeal(), env = {}, platform = "darwin", clock, loginTimeoutMs } = {}) {
+async function setup({ upstox = fakeUpstox(), seal = fakeSeal(), env = {}, packaged = false, platform = "darwin", clock, loginTimeoutMs } = {}) {
   const dir = join(tempDir("upstox"), "credentials");
   const port = await freePort();
   const redirectUri = `http://127.0.0.1:${port}/upstox/callback`;
@@ -80,6 +80,7 @@ async function setup({ upstox = fakeUpstox(), seal = fakeSeal(), env = {}, platf
     vault: new Vault(dir, seal, platform),
     fetch: upstox.fetch,
     openExternal: async (url) => void opened.push(url),
+    packaged,
     env,
     now: clock ?? (() => now.t),
     onChange: (s) => pushed.push(s),
@@ -427,6 +428,33 @@ test("keys from the environment (a development run) are used, cannot be replaced
   const sidecar = sidecarEnv({ PATH: "/bin", ...env, tipcheck_upstox_client_secret: CLIENT_SECRET }, "t".repeat(64));
   assertNoSecrets(sidecar, "the sidecar's environment");
   assert.equal(sidecar.PATH, "/bin");
+});
+
+test("a packaged app ignores keys in the environment and uses the ones the user saved", async () => {
+  const env = {
+    TIPCHECK_UPSTOX_CLIENT_ID: "env-key",
+    TIPCHECK_UPSTOX_CLIENT_SECRET: "env-secret",
+    TIPCHECK_UPSTOX_REDIRECT_URI: "http://127.0.0.1:5999/env",
+  };
+  const t = await setup({ env, packaged: true });
+  const before = t.handlers[CHANNELS.upstoxState]();
+  assert.equal(before.keys, "none");
+  assert.equal(before.redirectUri, oauth.DEFAULT_REDIRECT_URI);
+  await signedIn(t);
+  assert.equal(t.handlers[CHANNELS.upstoxState]().keys, "keychain");
+  const sent = new URL(t.opened[0]).searchParams;
+  assert.equal(sent.get("client_id"), CLIENT_ID);
+  assert.equal(sent.get("redirect_uri"), t.redirectUri);
+  assert.equal(new URLSearchParams(t.upstox.calls[0].init.body).get("client_secret"), CLIENT_SECRET);
+});
+
+test("a redirect URL with no path is kept, shown and sent as entered, with no slash added", async () => {
+  const t = await setup();
+  const entered = `http://127.0.0.1:${t.port}`;
+  await signedIn({ ...t, redirectUri: entered });
+  assert.equal(t.handlers[CHANNELS.upstoxState]().redirectUri, entered);
+  assert.equal(new URL(t.opened[0]).searchParams.get("redirect_uri"), entered);
+  assert.equal(new URLSearchParams(t.upstox.calls[0].init.body).get("redirect_uri"), entered);
 });
 
 test("a keychain TipCheck cannot use turns sign-in off, in words, and nothing is written", async () => {

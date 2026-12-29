@@ -81,9 +81,9 @@ export function checkKeys(input: unknown): AppKeys | string {
   if (typeof clientSecret !== "string" || !SECRET.test(clientSecret.trim())) {
     return "the API secret should be the app's secret from Upstox, with no spaces, at most 256 characters";
   }
-  const url = checkRedirectUri(redirectUri);
-  if (typeof url === "string") return url;
-  return { clientId: clientId.trim(), clientSecret: clientSecret.trim(), redirectUri: url.toString() };
+  const redirect = checkRedirectUri(redirectUri);
+  if (typeof redirect === "string") return redirect;
+  return { clientId: clientId.trim(), clientSecret: clientSecret.trim(), redirectUri: (redirectUri as string).trim() };
 }
 
 // --- the state ---------------------------------------------------------------------------------------

@@ -77,7 +77,8 @@ Upstox's OAuth 2 authorization-code flow in the **system browser** (never an emb
    redirect URL. Register the redirect URL on the Upstox app exactly as shown; the default is
    `http://127.0.0.1:47615/upstox/callback`, and any `http://127.0.0.1` or `http://localhost` URL with
    a port from 1024 up is accepted. For a development run, `TIPCHECK_UPSTOX_CLIENT_ID`,
-   `TIPCHECK_UPSTOX_CLIENT_SECRET` and (optionally) `TIPCHECK_UPSTOX_REDIRECT_URI` take their place.
+   `TIPCHECK_UPSTOX_CLIENT_SECRET` and (optionally) `TIPCHECK_UPSTOX_REDIRECT_URI` take their place;
+   a packaged app ignores them.
 2. **Sign in.** Main listens on the redirect URL's port, on 127.0.0.1 only and only while a sign-in is
    pending (five minutes at most), and opens Upstox's login dialog in the browser with a fresh
    `state` — 32 random bytes, single use, compared in constant time. Upstox takes no PKCE, so the

@@ -86,6 +86,7 @@ const upstox = new UpstoxSession({
   vault: new Vault(paths.credentials, safeStorage, process.platform),
   fetch: fetch as unknown as UpstoxFetch,
   openExternal: (url) => shell.openExternal(url),
+  packaged: app.isPackaged,
   env: process.env,
   onChange: (state: UpstoxState) => {
     if (win && !win.isDestroyed()) win.webContents.send(CHANNELS.upstoxStateChanged, state);
