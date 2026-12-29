@@ -19,7 +19,9 @@ bin/tipcheck-xbrl compare --db data/tipcheck.sqlite --events <recovered>/.../eve
 ```
 
 `--all` in place of `--symbol` means every company: for `fetch` that is the full 13,734-file fetch,
-which waits for the captain's word.
+which waits for the captain's word. Both `fetch` and `run --all` are heavy jobs: they neither start
+nor carry on during 08:00-16:30 IST on a weekday (`run --all` checks before each company, and the
+companies already done keep their saved runs).
 
 | Module | What it is |
 |---|---|
@@ -36,9 +38,9 @@ which waits for the captain's word.
 The files are fetched by trader-essence's `libraries/nsefilings` — the one tool the captain allowed
 NSE's `/api/` for — given on the command line (`--nsefilings`), not copied here. Its client keeps
 every term of that exception: GET only, one request per 1.5 s host-wide, only files under
-`https://nsearchives.nseindia.in/corporate/xbrl/`, no request during 08:00-16:30 IST on a weekday (nsefilings stops at 15:45; this host is quiet to 16:30),
-and the first refusal (401/403/429, or a block page where XBRL was expected) stops the run with no
-retry. This package holds nsefilings' host-wide run lock while it fetches.
+`https://nsearchives.nseindia.in/corporate/xbrl/`, no request during 08:00-16:30 IST on a weekday
+(nsefilings stops at 15:45; this host is quiet to 16:30), and the first refusal (401/403/429, or a
+block page where XBRL was expected) stops the run with no retry. This package holds nsefilings' host-wide run lock while it fetches.
 
 The store already knows every file: the seed loaded the harvest's `manifest.csv` as one `source` row
 per filing, locator `raw/nse/results-xbrl/<SYMBOL>/<file>.xml`, detail the URL. A fetched file lands
