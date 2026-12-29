@@ -21,11 +21,11 @@ export const isBank = (held: Held | null) => held?.results.format === "banking";
 
 export const BANK_FIGURE = "not applicable: a bank";
 
-/** Why there is no stored answer that comes from results filings. */
+/** Why a check that reads results filings has no stored answer. */
 export function noResults(held: Held | null): string {
   if (!held) return "no results stored";
   if (held.results.count === 0) return `no results filing held for this company; ${coverage(held.results, held)}`;
-  return `${plural(held.results.count, "results filing")} held, but no check has read ${held.results.count === 1 ? "it" : "them"}`;
+  return `${plural(held.results.count, "results filing")} held, but this check has no answer from ${held.results.count === 1 ? "it" : "them"}`;
 }
 
 export function noShareholding(held: Held | null): string {

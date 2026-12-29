@@ -294,6 +294,9 @@ test("a company with no current ISIN has nothing to click, and says why", async 
   await pick("NOISINCO");
   assert.ok(button().disabled);
   assert.match(row().textContent, /no current ISIN for this company, so Upstox cannot be asked/);
+  await pick("ALOANBANK");
+  // Another check did read these filings, so the gap is this card's alone.
+  assert.match($(`section.card[data-card="price_reaction"]`).textContent, /7 results filings held, but this check has no answer from them/);
   const answer = await tell(pullPrices(NOISINCO));
   assert.deepEqual([answer.ok, answer.error], [false, "no_current_isin"]);
 });

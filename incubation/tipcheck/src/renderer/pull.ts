@@ -263,7 +263,7 @@ function filings(id: string, title: string, held: Held, kind: Held["results"], w
     title,
     mark: kind.no_file ? "part" : "ok",
     stands: kind.no_file ? "NSE · partial" : "NSE · from the seed",
-    said: [`${plural(kind.count, what)} held, for periods ${span(kind)}. Last fetched ${when(kind.fetched_at)}.`, NO_REFRESH],
+    said: [`${plural(kind.count, what)} held, for periods ${span(kind)}. Last fetched ${when(kind.fetched_at)}. ${NO_REFRESH}`],
     gaps: kind.no_file ? [`${n(kind.no_file)} of them ${kind.no_file === 1 ? "was" : "were"} listed with no file to read, so ${kind.no_file === 1 ? "it has" : "they have"} no figures.`] : [],
   };
 }
@@ -283,7 +283,7 @@ function actions(view: ReportView, held: Held): Row {
     title,
     mark: "ok",
     stands: "NSE · from the seed",
-    said: [`${plural(kind.count, "corporate action")} held, ${span(kind)}: ${found.join("; ")}. Last fetched ${when(kind.fetched_at)}.`, NO_REFRESH],
+    said: [`${n(kind.count)} held: ${found.join("; ")}. Last fetched ${when(kind.fetched_at)}. ${NO_REFRESH}`],
     gaps: [],
   };
 }
@@ -291,8 +291,8 @@ function actions(view: ReportView, held: Held): Row {
 function news(view: ReportView, held: Held): Row {
   const kind = held.news;
   const said = kind.count
-    ? [`${plural(kind.count, "item")} held, ${span(kind)}. Last fetched ${when(kind.fetched_at)}.`, NO_REFRESH]
-    : [`No item held for this company; ${coverage(kind, held)}.`, NO_REFRESH];
+    ? [`${plural(kind.count, "item")} held, ${span(kind)}. Last fetched ${when(kind.fetched_at)}. ${NO_REFRESH}`]
+    : [`No item held for this company; ${coverage(kind, held)}. ${NO_REFRESH}`];
   return {
     id: "news",
     title: "Company announcements and news",
@@ -306,8 +306,9 @@ function news(view: ReportView, held: Held): Row {
 const BENCHMARK_NAMES: Record<string, string> = { "nifty-50": "Nifty 50", niftybees: "NIFTYBEES" };
 
 function comparison(held: Held): Row {
-  const said = Object.entries(held.benchmarks).map(([key, series]) => {
-    const name = BENCHMARK_NAMES[key] ?? key;
+  const said = Object.entries(BENCHMARK_NAMES).flatMap(([key, name]) => {
+    const series = held.benchmarks[key];
+    if (!series) return [];
     return series.count ? `${name}: ${plural(series.count, "day")} held, ${span(series)}. Last fetched ${when(series.fetched_at)}.` : `${name}: no prices held.`;
   });
   return {
@@ -315,7 +316,7 @@ function comparison(held: Held): Row {
     title: "Comparison prices",
     mark: "q",
     stands: "not pulled by the app yet",
-    said: [...said, "The app cannot pull these yet."],
+    said: [`${said.join(" ")} The app cannot pull these yet.`],
     gaps: ["The average stock: not available — needs every NSE stock's daily prices."],
   };
 }

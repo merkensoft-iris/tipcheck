@@ -12,7 +12,8 @@ done.reason        # why the history was pulled again, in words; None otherwise
 done.bars_added    # and first_date, last_date, bars, added_from, added_to, requests ...
 ```
 
-The sidecar's two refresh routes are its only caller (`sidecar/README.md`).
+The sidecar's two refresh routes are the only callers of `refresh` (`sidecar/README.md`). `source_locators`
+says how an instrument's `source` rows are found again.
 
 | Module | What it is |
 |---|---|

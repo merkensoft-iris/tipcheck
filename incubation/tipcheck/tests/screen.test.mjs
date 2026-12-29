@@ -208,7 +208,7 @@ test("the pull screen counts what the seed really holds, a kind at a time in the
   ]);
   const row = kinds();
   assert.match(row.identity.textContent, /ISIN INE418L01047\..*ISIN changed once \(INE418L01021 until 12 Aug 2025\)/);
-  assert.match(row.results.textContent, /23 results filings held, for periods 31 Mar 2021 to 30 Sep 2026\. Last fetched 14 Dec 2026\.From the seed; the app cannot refresh it yet\./);
+  assert.match(row.results.textContent, /23 results filings held, for periods 31 Mar 2021 to 30 Sep 2026\. Last fetched 14 Dec 2026\. From the seed; the app cannot refresh it yet\./);
   assert.match(row.shareholding.textContent, /38 shareholding filings held, for periods 25 Mar 2021 to 12 Oct 2026/);
   assert.match(row.corporate_actions.textContent, /split 4:1, 26 Sep 2025/);
   assert.match(row.news.textContent, /3 items held, 12 Oct 2026 to 13 Oct 2026.*News checked only from 9 Oct 2026 to 26 Oct 2026\. Results before that have no news check\./);
