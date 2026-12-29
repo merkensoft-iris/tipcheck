@@ -573,3 +573,33 @@ test("the screen: add keys, sign in, see who and until when, sign out - and neve
   assert.equal(s.$("#upstox .who").textContent, "Upstox: not signed in.");
   assertNoSecrets(s.dom.serialize(), "the page");
 });
+
+test("the keys panel is drawn only while it is open: not at launch, nor after Close or a save", async () => {
+  const t = await setup();
+  const s = mountScreen(t);
+  await s.ui.idle();
+  // The page's own stylesheet decides this, so ask for the computed display, not the attribute. In a
+  // browser every page rule beats the browser's own [hidden] rule; jsdom compares the two by
+  // specificity alone. Raising every page rule by one id gives the browser's order back and leaves
+  // the page's rules in the same order among themselves.
+  for (const sheet of s.dom.window.document.styleSheets) {
+    for (const rule of sheet.cssRules) {
+      if (rule.selectorText) rule.selectorText = rule.selectorText.split(",").map((x) => `${x}:not(#none)`).join(",");
+    }
+  }
+  const display = () => s.dom.window.getComputedStyle(s.$("#upstox-keys")).display;
+  assert.equal(display(), "none", "at launch");
+
+  s.click("Upstox keys");
+  assert.equal(display(), "flex", "opened");
+  s.click("Close");
+  assert.equal(display(), "none", "after Close");
+
+  s.click("Upstox keys");
+  s.$("#upstox-keys input[name=clientId]").value = CLIENT_ID;
+  s.$("#upstox-keys input[name=clientSecret]").value = CLIENT_SECRET;
+  s.$("#upstox-keys input[name=redirectUri]").value = t.redirectUri;
+  s.$("#upstox-keys form").dispatchEvent(new s.dom.window.Event("submit", { cancelable: true }));
+  await s.ui.idle();
+  assert.equal(display(), "none", "after a save");
+});
