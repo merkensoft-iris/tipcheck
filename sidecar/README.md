@@ -4,8 +4,8 @@ The TipCheck sidecar: the store's read queries served to the desktop app over lo
 refresh of day prices from Upstox. A thin entry over `libraries/tipcheckstore` and
 `libraries/upstoxday` — it holds no query of its own and computes no answer. It writes to the store
 at start, when the store's own loader loads a seed pack, and on the two refresh routes, which alone
-reach the network and write only prices. The Electron app's
-main process starts it, owns its lifecycle and is its only client (`incubation/tipcheck/README.md`).
+reach the network and write only prices. The Electron app's main process starts it, owns its
+lifecycle and is its only client (`incubation/tipcheck/README.md`).
 
 ```sh
 TIPCHECK_SIDECAR_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32))') \
@@ -104,5 +104,5 @@ python -m pytest sidecar
 ```
 
 The suite starts real sidecar processes, one of them building a store from the committed seed pack
-and some loading it into an older store (about half a minute); those skip if the pack is not there. The refresh routes are tested with Upstox
-mocked. Nothing makes a network call beyond loopback.
+and some loading it into an older store (about half a minute); those skip if the pack is not there.
+The refresh routes are tested with Upstox mocked. Nothing makes a network call beyond loopback.
