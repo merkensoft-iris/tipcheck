@@ -3,7 +3,9 @@ builds the answers, and writes them through `tipcheckstore.save_run` - the only 
 
 A subject the method cannot answer is **not written**; it is only listed here, so the acceptance
 rule ("the 12 two-period files and 407 file-less rows are listed, not guessed") holds without
-putting a guess into `result`. A company with some releases answered and some skipped gets a
+putting a guess into `result`. The one exception is a subject whose current answer an earlier
+recompute wrote: left alone, that answer would stay current, so it is replaced by one that says why
+there is none. A study's answer, or the app's, is never replaced that way. A company with some releases answered and some skipped gets a
 `partial` run with a reason naming how many releases and why; a company with nothing answerable
 gets no run at all and appears only in the report's unanswered list.
 """
@@ -22,7 +24,6 @@ from .answers import (
     CARD_ORDER,
     CHECK_ID,
     MEASURE_DEFS,
-    NOT_A_QUARTER,
     ORIGIN,
     PARAMS,
     STUDY_ID,
@@ -30,6 +31,7 @@ from .answers import (
     VERSION,
     build_answer,
     build_unanswered,
+    subject_for,
 )
 from .direction import QuarterResult, compute_company
 from .financials import FinancialsRow, group_by_symbol, held_back_periods, load_financials
@@ -52,6 +54,7 @@ class RecomputeReport:
     companies_recomputed: int = 0
     companies_unresolved: list[str] = field(default_factory=list)
     answered: int = 0
+    withdrawn: int = 0  # an earlier recompute's answers, replaced by the reason there is none
     unanswered: list[Unanswered] = field(default_factory=list)
 
     @property
@@ -64,6 +67,7 @@ class RecomputeReport:
             "companies_recomputed": self.companies_recomputed,
             "companies_unresolved": sorted(self.companies_unresolved),
             "answered": self.answered,
+            "withdrawn": self.withdrawn,
             "unanswered_by_status": dict(sorted(self.status_counts.items())),
             "unanswered": [
                 {
@@ -120,6 +124,16 @@ def find_filing_id(conn: sqlite3.Connection, company_id: int, period_end, basis:
     return int(row["filing_id"]) if row is not None else None
 
 
+def recompute_answered(conn: sqlite3.Connection, company_id: int, subject: str) -> bool:
+    """Whether the subject's current answer is one a recompute gave (step 1 alone or merged with
+    step 5), not a study's, the app's or an already withdrawn one."""
+    return conn.execute(
+        "SELECT 1 FROM result r JOIN check_run c USING (run_id)"
+        " WHERE r.company_id = ? AND r.check_id = ? AND r.subject = ? AND r.status = 'ok' AND c.origin = ?",
+        (company_id, CHECK_ID, subject, ORIGIN),
+    ).fetchone() is not None
+
+
 def not_quarters(
     conn: sqlite3.Connection, company_id: int, rows: list[FinancialsRow]
 ) -> dict[tuple[str, str, date], int | None]:
@@ -163,13 +177,15 @@ def recompute_results_direction(
             continue
 
         answers = []
+        withdrawn = 0
         skipped: list[tuple[QuarterResult, str, str]] = []
         for result in quarters:
             if not result.ok:
                 skipped.append((result, result.status, result.reason or ""))
-                if result.status in NOT_A_QUARTER:
+                if recompute_answered(conn, company_id, subject_for(result)):
                     filing_id = find_filing_id(conn, company_id, result.row.period_end, result.row.basis)
                     answers.append(build_unanswered(company_id, filing_id, result))
+                    withdrawn += 1
                 continue
             filing_id = find_filing_id(conn, company_id, result.row.period_end, result.row.basis)
             if filing_id is None:
@@ -205,7 +221,8 @@ def recompute_results_direction(
         outcome = save_run(conn, run, answers)
         if outcome.wrote:
             report.companies_recomputed += 1
-        report.answered += outcome.wrote
+        report.answered += outcome.wrote - withdrawn
+        report.withdrawn += withdrawn
 
     return report
 

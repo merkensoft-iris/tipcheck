@@ -354,7 +354,7 @@ def test_a_filing_whose_period_is_not_settled_is_neither_answered_nor_a_base():
         "period_not_settled", "what period this filing's figures cover is not settled"
     )
     assert jun.status == "no_base"
-    assert jun.reason.endswith("the previous quarter's filing does not give that quarter's figures alone")
+    assert jun.reason.endswith("the 2019-03-31 filing does not give that quarter's figures alone")
 
 
 def test_a_loss_in_a_half_year_does_not_flag_the_quarter_after_it():

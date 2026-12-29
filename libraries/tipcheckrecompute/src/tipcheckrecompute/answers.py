@@ -103,19 +103,28 @@ def build_answer(company_id: int, filing_id: int, base_filing_id: int | None, re
     )
 
 
-NOT_A_QUARTER = {"not_a_quarter": "not_in_filing", "period_not_settled": "held_back"}
-"""The releases whose filing does not give one quarter's figures, and the store's status for each."""
+UNANSWERED_STATUS = {
+    "no_file": "not_in_filing",
+    "no_data": "not_in_filing",
+    "not_a_quarter": "not_in_filing",
+    "held_back": "held_back",
+    "period_not_settled": "held_back",
+    "no_base": "unavailable",
+    "no_previous_quarter": "unavailable",
+    "undefined_base": "not_computed",
+}
+"""Why the method did not answer a release, in the store's own status vocabulary."""
 
 
 def build_unanswered(company_id: int, filing_id: int, result: QuarterResult) -> Answer:
-    """A release whose figures are not one quarter's: its status and reason, no direction and no
-    figure, so that it replaces an answer that read them as the quarter's."""
+    """What replaces an earlier recompute's answer for a release this version cannot answer: the
+    status and the reason, no direction and no figure."""
     return Answer(
         company_id=company_id,
         check_id=CHECK_ID,
         subject=subject_for(result),
         subject_date=result.row.period_end.isoformat(),
-        status=NOT_A_QUARTER[result.status],
+        status=UNANSWERED_STATUS[result.status],
         reason=result.reason,
         inputs=[("filing", filing_id)],
     )

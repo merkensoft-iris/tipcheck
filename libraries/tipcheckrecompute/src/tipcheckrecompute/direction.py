@@ -185,10 +185,12 @@ def compute_company(
             if (r.symbol, r.basis, r.period_end) in not_quarters
             and _is_previous_quarter(r.period_end, row.period_end)
         ]
-        lost_base = (
-            "; the previous quarter's filing does not give that quarter's figures alone"
-            if any(r.basis == row.basis for r in before)
-            else ""
+        lost_base = "".join(
+            f"; the {r.period_end.isoformat()} filing does not give that quarter's figures alone"
+            for r in rows
+            if (r.symbol, r.basis, r.period_end) in not_quarters
+            and r.basis == row.basis
+            and (r in before or r.period_end == _year_ago(row.period_end))
         )
         if yoy_base is not None:
             base, base_kind = yoy_base, "YoY"

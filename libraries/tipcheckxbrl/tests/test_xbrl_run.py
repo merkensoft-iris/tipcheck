@@ -433,3 +433,19 @@ def test_step_5_finds_and_merges_what_the_step_1_run_saved(xbrl_store, data_dir,
     run = _latest_run(xbrl_store, NAZARA, "results_quality")
     assert (run["n_overwritten"], run["n_kept"]) == (3, 0)
     assert _answer(xbrl_store, NAZARA, "balance_sheet", SEP_2025)[0]["version"] == VERSION
+
+
+def test_a_release_step_1_withdrew_gives_step_5_no_direction_and_no_figures(xbrl_store, data_dir, tmp_path):
+    # Both steps answered it; then the store learns that the filing is a half-year.
+    _step_1(xbrl_store, tmp_path)
+    _step_5_stored(data_dir, tmp_path)
+    assert "margin" in _answer(xbrl_store, NAZARA, "results_quality", SEP_2025)[1]
+    sep = filing_id(xbrl_store, NAZARA, "2025-09-30", "C")
+    with xbrl_store:
+        xbrl_store.execute("UPDATE filing SET period_months = 6 WHERE filing_id = ?", (sep,))
+    assert _step_1(xbrl_store, tmp_path).withdrawn == 1
+    assert _answer(xbrl_store, NAZARA, "results_quality", SEP_2025)[1] == {}
+
+    part = StoredStep1().part(xbrl_store, NAZARA, "2025-09-30", "C")
+    assert (part.direction, part.code, part.measures) == (None, None, ())
+    assert (part.status, part.reason) == ("not_in_filing", "this filing gives only half-year figures")

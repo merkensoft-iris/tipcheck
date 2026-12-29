@@ -46,6 +46,10 @@ if that quarter were missing. The store decides which these are (`docs/store.md`
 `period_length_from_filing/1`); there is no list here. Version 1 read their figures as the
 quarter's, so the version is 2.
 
+A release this step cannot answer is listed and not written, so a study's answer for it stays. Only
+where an earlier recompute's answer is the current one is it replaced, by an answer that has no
+direction and no figures and says why; the old one goes to the trail (`docs/store.md`, rule 5).
+
 ### Layout
 
 - `financials.py` — reads `financials.csv`; finds the 407 rows with no XBRL file and the 12
