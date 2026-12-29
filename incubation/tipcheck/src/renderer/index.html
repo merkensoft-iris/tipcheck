@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <!-- The page loads only its own files and asks nothing of the network: the sidecar is reached
-         through main over IPC, never from here. -->
+         through main over IPC, never from here, and so is Upstox (main signs in, in the browser). -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <title>TipCheck</title>
     <style>
@@ -62,6 +62,23 @@
       .hrun p { margin: 0 0 4px; }
       .hrun ul { margin: 4px 0; padding-left: 18px; max-height: 220px; overflow: auto; }
       .kept { color: var(--na); }
+      /* Upstox sign-in: the indicator at the top right, and the keys panel under it. */
+      .upstox { margin-left: auto; font-size: 12px; color: var(--mute); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+      .upstox::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--mute); }
+      .upstox.ok::before { background: var(--win); } .upstox.warn::before { background: var(--na); } .upstox.bad::before { background: var(--loss); }
+      .upstox.ok .who { color: var(--ink); }
+      .upstox button, .keys button { font-size: 12px; padding: 3px 10px; }
+      button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+      button.quiet { background: transparent; }
+      .error { color: var(--loss); font-size: 12px; }
+      .keys { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; max-width: 620px; align-self: flex-end; }
+      .keys[hidden] { display: none; }
+      .keys h2 { margin: 0; font-size: 14px; }
+      .keys p { margin: 0; }
+      .keys-form { display: flex; flex-direction: column; gap: 8px; }
+      .keys-form .field { display: flex; flex-direction: column; gap: 2px; }
+      .keys-form input { width: 100%; }
+      .keys-form .actions { display: flex; gap: 8px; }
     </style>
   </head>
   <body>
@@ -69,7 +86,9 @@
       <div class="top">
         <h1>TipCheck</h1>
         <div id="status" class="status"><span>Starting…</span></div>
+        <div id="upstox" class="upstox"></div>
       </div>
+      <section id="upstox-keys" class="keys" hidden></section>
       <label class="label" for="search">Pick a company</label>
       <input id="search" type="search" autocomplete="off" spellcheck="false" disabled placeholder="Waiting for the store…" />
       <div id="results"></div>

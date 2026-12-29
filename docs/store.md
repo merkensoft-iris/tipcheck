@@ -64,8 +64,9 @@ A run's own status is `done`, `partial`, `cant_run` or `failed`.
   converts once.
 - Raw layers are **append-only**: a revision is a new `filing` row beside the original.
 - A **failed fetch is a `source` row**, never a data row and never silence.
-- The Upstox login token is never in the database or the data folder. It belongs in the OS keychain
-  (Electron's `safeStorage`).
+- The Upstox login token is never in the database, `raw/` or `exports/`, and never on disk in the
+  clear. It belongs in the OS keychain (Electron's `safeStorage`): the app keeps only the sealed
+  bytes, in `credentials/` under its userData (`incubation/tipcheck/README.md`, Upstox sign-in).
 - One database file per installation.
 
 ## How a re-run updates the store

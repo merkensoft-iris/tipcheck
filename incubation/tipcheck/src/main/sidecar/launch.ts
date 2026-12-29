@@ -73,11 +73,14 @@ export function resolveLaunch(ctx: LaunchContext, sidecar: SidecarArgs): Launch 
  * The environment the sidecar runs with. The token travels here rather than on the command line,
  * where any local user can read it from the process list. A user's PYTHONHOME/PYTHONPATH would point
  * the interpreter at a foreign stdlib, so every PYTHON* variable is dropped before the few it needs.
+ * The Upstox app's keys, given in the environment for a development run, belong to main alone: every
+ * TIPCHECK_UPSTOX_* variable is dropped too.
  */
 export function sidecarEnv(base: NodeJS.ProcessEnv, token: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(base)) {
-    if (!key.toUpperCase().startsWith("PYTHON") && key !== "TIPCHECK_SIDECAR_TOKEN") env[key] = value;
+    const name = key.toUpperCase();
+    if (!name.startsWith("PYTHON") && !name.startsWith("TIPCHECK_UPSTOX_") && key !== "TIPCHECK_SIDECAR_TOKEN") env[key] = value;
   }
   return {
     ...env,

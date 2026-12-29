@@ -12,8 +12,9 @@ than taken on trust.
 The **results store** and its **seed**: the database every later slice reads and writes, and the
 one-time load of what the studies have already found. And the **desktop app's shell**: an Electron
 app whose main process runs the store's read queries in a Python sidecar, with one screen — pick a
-company, read its latest stored report and each card's history. There is no sign-in, no check run
-and no network call yet; see `docs/store.md` for the store's rules and [Layout](#layout) for where
+company, read its latest stored report and each card's history — and **Upstox sign-in**, run by
+the app's main process with the token in the OS keychain. There is no check run and no data call
+yet; see `docs/store.md` for the store's rules and [Layout](#layout) for where
 everything lives.
 
 | Package | What it is |

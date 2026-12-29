@@ -8,6 +8,8 @@ export interface AppPaths {
   userData: string;
   db: string;
   log: string;
+  /** The Upstox keys and token, sealed by the OS keychain (upstox/vault.ts). Never handed to the sidecar. */
+  credentials: string;
   seedRoot: string;
   repoRoot: string;
 }
@@ -27,6 +29,7 @@ export function appPaths(ctx: PathContext): AppPaths {
     userData: ctx.userData,
     db: join(ctx.userData, "tipcheck.sqlite"),
     log: join(ctx.userData, "logs", "sidecar.log"),
+    credentials: join(ctx.userData, "credentials"),
     seedRoot: ctx.packaged ? join(ctx.resourcesPath, "seed") : join(repoRoot, "seed"),
     repoRoot,
   };
