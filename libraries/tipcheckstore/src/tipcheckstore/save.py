@@ -109,7 +109,7 @@ class RunSpec:
 
 @dataclass(frozen=True)
 class RunOutcome:
-    """What a run did. `run_id` is None when it found nothing new and so wrote no row."""
+    """What a run did. `run_id` is None when a `done` run found nothing new and so wrote no row."""
 
     run_id: int | None
     added: int = 0
@@ -331,7 +331,7 @@ def _why_kept(
 
 
 def _touch_last_checked(conn: sqlite3.Connection, run: RunSpec) -> None:
-    """Rule 6: a run that found nothing new only moves the latest run's `last_checked_at`."""
+    """Rule 6: a `done` run that found nothing new only moves the latest run's `last_checked_at`."""
     conn.execute(
         "UPDATE check_run SET last_checked_at = ? "
         "WHERE run_id = (SELECT max(run_id) FROM check_run WHERE company_id = ? AND check_id = ?)"

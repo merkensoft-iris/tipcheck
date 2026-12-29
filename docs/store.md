@@ -103,10 +103,10 @@ check runs. Per subject:
    one `check_run` row** with its counts (added / overwritten / kept — all zero when nothing was
    written), its status and its reason. A `done` run that found nothing new writes **no row**, even
    if it carries a reason; it moves `last_checked_at` on the latest one, so a card can say "checked
-   25 Jan, nothing new". This
-   is how a run that answered nothing because it genuinely could not — a new quarter whose filing
-   has no XBRL file, say, while every other subject is a cache hit — still shows up as the latest
-   run with its reason, rather than leaving an older `done` row showing and the reason lost.
+   25 Jan, nothing new". This is how a run that answered nothing because it genuinely could not —
+   a new quarter whose filing has no XBRL file, say, while every other subject is a cache hit —
+   still shows up as the latest run with its reason, rather than leaving an older `done` row
+   showing and the reason lost.
 7. **What a card shows:** the current answers, the latest run in its header (`latest_run`: when,
    which version, what it added, overwrote and kept), and a **History** control inside it listing
    the earlier runs newest first. Opening a run shows the answers it changed and, for an answer
