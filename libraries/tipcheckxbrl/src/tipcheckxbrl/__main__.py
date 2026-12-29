@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from tipcheckstore import connect
@@ -12,7 +13,7 @@ from tipcheckstore import connect
 from . import compare as comparing
 from . import fetch as fetching
 from .prices import NoPrices, StorePrices
-from .run import StoredStep1, recompute_company
+from .run import IST, StoredStep1, in_quiet_hours, recompute_company
 
 
 def _companies(conn, symbols: list[str] | None) -> list[tuple[int, str]]:
@@ -41,7 +42,7 @@ def _selection(p: argparse.ArgumentParser) -> None:
     who.add_argument("--all", action="store_true", help="every company with results filings in the store")
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, clock=lambda: datetime.now(IST)) -> int:
     parser = argparse.ArgumentParser(prog="tipcheck-xbrl", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -94,12 +95,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(files)} files would be asked for", file=sys.stderr)
             return 0
         nse = fetching.load_nsefilings(args.nsefilings)
-        report = fetching.fetch(conn, args.data_dir, files, nse, log=lambda m: print(m, flush=True))
+        report = fetching.fetch(conn, args.data_dir, files, nse, clock=clock, log=lambda m: print(m, flush=True))
         print(f"asked {report.asked}: fetched {len(report.fetched)}, 404 {len(report.absent)}, "
               f"failed {len(report.failed)}" + (f"; STOPPED, NSE refused: {report.refused}" if report.refused else "")
               + (f"; stopped: {report.stopped}" if report.stopped else ""))
         return report.exit_code
 
+    if args.all and in_quiet_hours(clock()):
+        print("stopped: run --all is a heavy job, and 08:00-16:30 IST on a weekday is not its time",
+              file=sys.stderr)
+        return fetching.EXIT_MARKET_HOURS
     for company_id, name in _companies(conn, symbols):
         prices = StorePrices(conn) if args.prices == "store" else NoPrices()
         report = recompute_company(conn, company_id, args.data_dir, prices=prices,

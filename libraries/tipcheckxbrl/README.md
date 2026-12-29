@@ -10,7 +10,7 @@ shareholding filing. Answers are saved through `tipcheckstore`'s `save.py`, labe
 # what would be fetched, asking NSE nothing
 bin/tipcheck-xbrl fetch --db data/tipcheck.sqlite --data-dir data \
     --nsefilings <trader-essence>/libraries/nsefilings/src --symbol NAZARA --dry-run
-# fetch it (outside 08:00-15:45 IST on a weekday; nsefilings' pacing; stops on NSE's first refusal)
+# fetch it (outside 08:00-16:30 IST on a weekday; nsefilings' pacing; stops on NSE's first refusal)
 bin/tipcheck-xbrl fetch --db data/tipcheck.sqlite --data-dir data --nsefilings ... --symbol NAZARA
 # recompute from what is in the data folder
 bin/tipcheck-xbrl run --db data/tipcheck.sqlite --data-dir data --symbol NAZARA [--step1 stored]
@@ -36,7 +36,7 @@ which waits for the captain's word.
 The files are fetched by trader-essence's `libraries/nsefilings` — the one tool the captain allowed
 NSE's `/api/` for — given on the command line (`--nsefilings`), not copied here. Its client keeps
 every term of that exception: GET only, one request per 1.5 s host-wide, only files under
-`https://nsearchives.nseindia.in/corporate/xbrl/`, no request during 08:00-15:45 IST on a weekday,
+`https://nsearchives.nseindia.in/corporate/xbrl/`, no request during 08:00-16:30 IST on a weekday (nsefilings stops at 15:45; this host is quiet to 16:30),
 and the first refusal (401/403/429, or a block page where XBRL was expected) stops the run with no
 retry. This package holds nsefilings' host-wide run lock while it fetches.
 

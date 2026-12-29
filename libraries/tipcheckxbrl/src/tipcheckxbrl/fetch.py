@@ -10,7 +10,8 @@ It does not talk to NSE itself. `nsefilings` (trader-essence's `libraries/nsefil
 command line because it lives in another repository) is the one tool the captain allowed NSE's
 `/api/` for, and every term of that exception is its client's: GET only, at most one request per
 1.5 s **host-wide**, only files under `https://nsearchives.nseindia.in/corporate/xbrl/`, the
-market-hours stop (08:00-15:45 IST on a weekday) asked before every request, and **the first
+market-hours stop asked before every request — widened here to this host's quiet hours, 08:00-16:30
+IST on a weekday, so a fetch neither starts nor carries on then — and **the first
 refusal (401/403/429, or a block page where XBRL was expected) stops the run** — no back-off, no
 retry, nothing written. This module holds nsefilings' host-wide run lock for the length of the
 fetch, as its own harvest does, so the two never run at once.
@@ -41,7 +42,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, Sequence
 
-from .run import IST, SOURCE_KIND, now_ist
+from .run import IST, SOURCE_KIND, in_quiet_hours, now_ist
 
 EXIT_OK, EXIT_TRANSIENT, EXIT_MARKET_HOURS, EXIT_REFUSED, EXIT_LOCKED = 0, 2, 3, 4, 5
 
@@ -146,9 +147,12 @@ def fetch(
     """Fetch `files` with nsefilings' client, recording every answer; stop at the first refusal."""
     data_dir = Path(data_dir)
     report = FetchReport()
+    if in_quiet_hours(clock()):
+        report.stopped = "08:00-16:30 IST on a weekday: no heavy job on this host"
+        return report
     if cli is None:
         cli = nse.client.Client(nse.client.CurlTransport(),
-                                guard=lambda: nse.harvest.in_market_hours(clock()))
+                                guard=lambda: nse.harvest.in_market_hours(clock()) or in_quiet_hours(clock()))
     lock_path = nse.client.state_dir() / "run.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with open(lock_path, "w") as lock:

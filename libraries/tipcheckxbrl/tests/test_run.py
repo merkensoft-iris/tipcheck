@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import shutil
+from datetime import datetime
 
 import pytest
 
-from xbrltest import AUBANK, FIXTURES, NAZARA, NOW, Closes, Direction, filing_id, locator
+from xbrltest import AUBANK, FIXTURES, NAZARA, NOW, RELEASES, Closes, Direction, filing_id, locator
 from tipcheckstore.save import Answer, Measure, RunSpec, save_run
 from tipcheckxbrl.prices import NO_PRICES_WHY, StorePrices
-from tipcheckxbrl.run import ORIGIN, STUDY_ID, VERSION, StoredStep1, recompute_company
+from tipcheckxbrl.__main__ import main
+from tipcheckxbrl.fetch import EXIT_MARKET_HOURS
+from tipcheckxbrl.run import IST, ORIGIN, STUDY_ID, VERSION, StoredStep1, recompute_company
 
 SEP_2025 = "release/2025-09-30/C"
 
@@ -168,8 +173,66 @@ def test_with_step_1_one_answer_holds_both_steps(store, data_dir):
 
 def test_the_fixture_files_are_the_ones_the_readme_lists():
     readme = (FIXTURES / "README.md").read_text()
-    for path in sorted((FIXTURES / "raw").rglob("*.xml")):
-        assert path.name in readme
+    listed = set(re.findall(r"^\| `([^`]+\.xml)` \|", readme, re.M))
+    hashes = dict((name, sha) for sha, name in re.findall(r"^([0-9a-f]{64})  (\S+\.xml)$", readme, re.M))
+    root = FIXTURES / "raw" / "nse" / "results-xbrl"
+    on_disk = {path.relative_to(root).as_posix(): path for path in root.rglob("*.xml")}
+    assert listed == set(on_disk) == set(hashes)
+    assert {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in on_disk.items()} == hashes
+
+
+def test_a_balance_sheet_whose_filing_is_a_gap_is_not_written(store, data_dir):
+    (data_dir / locator(NAZARA, "INTEGRATED_FILING_INDAS_1451577_26052025075229_WEB.xml")).unlink()
+    report = recompute_company(store, NAZARA, data_dir, now=lambda: NOW)
+    # Jun-2025 reads Mar-2025's balance sheet, whose file is not in the data folder.
+    why = "the balance-sheet filing is unavailable: the XBRL file has not been fetched yet"
+    assert ("release/2025-06-30/C", why) in report.not_answered["balance_sheet"]
+    assert _answer(store, NAZARA, "balance_sheet", "release/2025-06-30/C")[0] is None
+    assert _answer(store, NAZARA, "balance_sheet", SEP_2025)[0] is not None
+    run = _latest_run(store, NAZARA, "balance_sheet")
+    assert run["status"] == "partial"
+    assert run["reason"] == f"3 of 6 releases not answered: 2 the XBRL file has not been fetched yet; 1 {why}"
+
+
+def test_own_history_p_e_is_kept_per_basis(store, data_dir):
+    # NAZARA also files standalone (the consolidated bytes stand in for them here).
+    with store:
+        for period_end, _, _, broadcast, name in RELEASES[NAZARA][1:]:
+            source_id = store.execute(
+                "INSERT INTO source (kind, locator, published_at, fetched_at, outcome, detail)"
+                " VALUES ('nse_results_xbrl', ?, ?, '2026-12-14T00:00:01+05:30', 'content', 'standalone')",
+                (locator(NAZARA, name), broadcast)).lastrowid
+            store.execute(
+                "INSERT INTO filing (company_id, kind, period_end, period_months, basis, xbrl_format,"
+                " broadcast_at, source_id) VALUES (?, 'results', ?, 3, 'S', 'indas', ?, ?)",
+                (NAZARA, period_end, broadcast, source_id))
+    closes = Closes({"2025-11-12": ("2025-11-11", 256.4), "2025-08-12": ("2025-08-11", 1401.5),
+                     "2025-05-26": ("2025-05-23", 1306.3)})
+    recompute_company(store, NAZARA, data_dir, prices=closes, now=lambda: NOW)
+    for basis in ("C", "S"):
+        row, m = _answer(store, NAZARA, "valuation", f"release/2025-09-30/{basis}")
+        assert m["pe"]["status"] == "ok"
+        # one earlier P/E on each basis (Jun-2025's), never the other basis's
+        assert (m["pe_vs_own_median"]["status"], m["pe_vs_own_median"]["reason"]) == (
+            "not_measured", "fewer than 2 earlier P/Es")
+        other = "S" if basis == "C" else "C"
+        inputs = {(r["kind"], r["ref"]) for r in store.execute(
+            "SELECT kind, ref FROM result_input WHERE result_id = ?", (row["result_id"],))}
+        assert ("filing", filing_id(store, NAZARA, "2025-06-30", other)) not in inputs
+        assert ("filing", filing_id(store, NAZARA, "2025-06-30", basis)) in inputs
+
+
+@pytest.mark.parametrize("when", [datetime(2026, 12, 29, 8, 0, tzinfo=IST), datetime(2026, 12, 29, 16, 29, tzinfo=IST)])
+def test_run_all_refuses_in_the_hosts_quiet_hours(store, data_dir, tmp_path, when):
+    argv = ["run", "--db", str(tmp_path / "tipcheck.sqlite"), "--data-dir", str(data_dir), "--all"]
+    assert main(argv, clock=lambda: when) == EXIT_MARKET_HOURS
+    assert store.execute("SELECT count(*) FROM check_run").fetchone()[0] == 0
+
+
+def test_run_all_runs_after_1630(store, data_dir, tmp_path):
+    argv = ["run", "--db", str(tmp_path / "tipcheck.sqlite"), "--data-dir", str(data_dir), "--all"]
+    assert main(argv, clock=lambda: datetime(2026, 12, 29, 16, 30, tzinfo=IST)) == 0
+    assert store.execute("SELECT count(*) FROM check_run").fetchone()[0] > 0
 
 
 def test_store_prices_pair_an_adjusted_close_with_the_carried_count(store, data_dir):

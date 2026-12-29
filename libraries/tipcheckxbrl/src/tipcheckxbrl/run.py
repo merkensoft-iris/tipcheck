@@ -32,7 +32,7 @@ import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Protocol, Sequence
 
@@ -72,6 +72,15 @@ NEW_MEASURES = (
     ("ebitda_ttm", "Operating profit before depreciation, trailing twelve months", "INR", "valuation",
      "Profit before exceptional items and tax, plus finance costs and depreciation, less other income"),
 )
+
+
+QUIET_START, QUIET_END = time(8, 0), time(16, 30)
+
+
+def in_quiet_hours(now: datetime) -> bool:
+    """08:00-16:30 IST on a weekday: no heavy job runs on this host then."""
+    t = now.astimezone(IST)
+    return t.weekday() < 5 and QUIET_START <= t.time() < QUIET_END
 
 
 def now_ist() -> str:
@@ -364,8 +373,8 @@ def recompute_company(
     started = now()
     answers: dict[str, list[Answer]] = {c: [] for c in CHECKS}
     skipped: dict[str, list[tuple[str, str]]] = {c: [] for c in CHECKS}
-    history: list[float] = []
-    history_inputs: set[tuple[str, int]] = set()
+    history: dict[str, list[float]] = {}
+    history_inputs: dict[str, set[tuple[str, int]]] = {}
 
     for filing in company.releases():
         subject = f"release/{filing.period_end}/{filing.basis}"
@@ -390,11 +399,15 @@ def recompute_company(
                     inputs=sorted(set(part1.inputs) | set(company.inputs(quality_reads))),
                 ))
 
-        part = method.balance_sheet(release)
-        answers["balance_sheet"].append(Answer(
-            company_id, "balance_sheet", subject, filing.period_end,
-            measures=part.measures, inputs=company.inputs(balance_reads),
-        ))
+        if isinstance(release.balance_sheet, Gap) and release.fmt not in method.NOT_READ:
+            gap = release.balance_sheet
+            skipped["balance_sheet"].append((subject, f"the balance-sheet filing is {gap.status}: {gap.reason}"))
+        else:
+            part = method.balance_sheet(release)
+            answers["balance_sheet"].append(Answer(
+                company_id, "balance_sheet", subject, filing.period_end,
+                measures=part.measures, inputs=company.inputs(balance_reads),
+            ))
 
         released = (filing.broadcast_at or "")[:10]
         price = prices.close_before(company_id, released) if released else None
@@ -413,15 +426,17 @@ def recompute_company(
                 inputs.add(("filing", count.filing_id))
             if price.series_id is not None:
                 inputs.add(("series", price.series_id))
+            earlier = history.setdefault(filing.basis, [])
+            earlier_inputs = history_inputs.setdefault(filing.basis, set())
             answers["valuation"].append(Answer(
                 company_id, "valuation", subject, filing.period_end,
-                measures=(*part.measures, method.against_own_history(pe, history)),
-                # P/E against its own history reads the earlier releases' P/Es, so their inputs too.
-                inputs=sorted(inputs | history_inputs),
+                measures=(*part.measures, method.against_own_history(pe, earlier)),
+                # P/E against its own history reads the same basis's earlier P/Es, so their inputs too.
+                inputs=sorted(inputs | earlier_inputs),
             ))
             if pe is not None:
-                history.append(pe)
-                history_inputs |= inputs
+                earlier.append(pe)
+                earlier_inputs |= inputs
 
     for check in CHECKS:
         if check == "results_quality" and step1 is None:

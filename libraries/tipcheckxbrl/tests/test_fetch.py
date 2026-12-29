@@ -8,13 +8,21 @@ its `harvest.download` — that answers from the fixture files and never opens a
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from xbrltest import FIXTURES, NAZARA, locator
 from tipcheckxbrl import fetch as fetching
+from tipcheckxbrl.run import IST
 
 PREFIX = "https://nsearchives.nseindia.in/corporate/xbrl/"
+
+
+def evening() -> datetime:
+    return datetime(2026, 12, 29, 21, 0, tzinfo=IST)   # a Tuesday, after the host's quiet hours
 
 
 @dataclass(frozen=True)
@@ -88,7 +96,7 @@ def test_a_fetched_file_lands_in_the_data_folder_with_a_source_row(store, data_d
     empty = tmp_path / "fresh"
     nse, asked = fake_nse(tmp_path, {})
     files = fetching.wanted(store, empty, ["NAZARA"], since="2025-09-30")
-    report = fetching.fetch(store, empty, files, nse, cli=object(), now=lambda: "2026-12-29T22:00:00+05:30")
+    report = fetching.fetch(store, empty, files, nse, cli=object(), clock=evening, now=lambda: "2026-12-29T22:00:00+05:30")
     assert report.exit_code == fetching.EXIT_OK
     assert asked == ["INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml"]
     landed = empty / locator(NAZARA, "INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml")
@@ -101,14 +109,14 @@ def test_a_fetched_file_lands_in_the_data_folder_with_a_source_row(store, data_d
 
 def test_a_404_is_recorded_and_not_asked_again_and_a_failure_is(store, data_dir, tmp_path):
     nse, asked = fake_nse(tmp_path, {"INDAS_112296_1226476_14082024062039.xml": NotFound()})
-    report = fetching.fetch(store, data_dir, fetching.wanted(store, data_dir, ["NAZARA"]), nse, cli=object())
+    report = fetching.fetch(store, data_dir, fetching.wanted(store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
     assert report.absent == [locator(NAZARA, "INDAS_112296_1226476_14082024062039.xml")]
     assert "404" in _sources(store, "absent")[0]["detail"]
     assert fetching.wanted(store, data_dir, ["NAZARA"]) == []
 
     empty = tmp_path / "fresh"
     nse, _ = fake_nse(tmp_path, {"INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml": Failed("rc=28 http=0")})
-    report = fetching.fetch(store, empty, fetching.wanted(store, empty, ["NAZARA"], since="2025-09-30"), nse, cli=object())
+    report = fetching.fetch(store, empty, fetching.wanted(store, empty, ["NAZARA"], since="2025-09-30"), nse, cli=object(), clock=evening)
     assert report.exit_code == fetching.EXIT_TRANSIENT
     assert len(fetching.wanted(store, empty, ["NAZARA"], since="2025-09-30")) == 1
 
@@ -118,7 +126,7 @@ def test_the_first_refusal_stops_the_fetch_and_writes_nothing(store, tmp_path):
     first = "INDAS_116761_1315191_15112024045205.xml"
     nse, asked = fake_nse(tmp_path, {first: Refused("http 403")})
     files = fetching.wanted(store, empty, ["NAZARA"])
-    report = fetching.fetch(store, empty, files, nse, cli=object())
+    report = fetching.fetch(store, empty, files, nse, cli=object(), clock=evening)
     assert report.exit_code == fetching.EXIT_REFUSED
     assert asked == ["INDAS_112296_1226476_14082024062039.xml", first]   # nothing after the refusal
     assert len(_sources(store, "refused")) == 1
@@ -127,7 +135,7 @@ def test_the_first_refusal_stops_the_fetch_and_writes_nothing(store, tmp_path):
 
 def test_market_hours_stop_the_fetch(store, tmp_path):
     nse, asked = fake_nse(tmp_path, {"INDAS_112296_1226476_14082024062039.xml": MarketHours("08:00-15:45 IST")})
-    report = fetching.fetch(store, tmp_path / "fresh", fetching.wanted(store, tmp_path / "fresh", ["NAZARA"]), nse, cli=object())
+    report = fetching.fetch(store, tmp_path / "fresh", fetching.wanted(store, tmp_path / "fresh", ["NAZARA"]), nse, cli=object(), clock=evening)
     assert report.exit_code == fetching.EXIT_MARKET_HOURS
     assert len(asked) == 1
 
@@ -137,7 +145,7 @@ def test_a_link_outside_nses_archive_is_never_requested(store, data_dir, tmp_pat
         store.execute("UPDATE source SET detail = 'https://example.com/x.xml'"
                       " WHERE locator = ?", (locator(NAZARA, "INDAS_112296_1226476_14082024062039.xml"),))
     nse, asked = fake_nse(tmp_path, {})
-    report = fetching.fetch(store, data_dir, fetching.wanted(store, data_dir, ["NAZARA"]), nse, cli=object())
+    report = fetching.fetch(store, data_dir, fetching.wanted(store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
     assert asked == []
     assert report.failed and report.asked == 0
 
@@ -149,5 +157,23 @@ def test_another_nsefilings_run_holding_the_lock_stops_this_one(store, data_dir,
     lock_path.parent.mkdir(parents=True)
     with open(lock_path, "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
-        report = fetching.fetch(store, data_dir, fetching.wanted(store, data_dir, ["NAZARA"]), nse, cli=object())
+        report = fetching.fetch(store, data_dir, fetching.wanted(store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
     assert asked == [] and report.stopped
+
+
+@pytest.mark.parametrize("hour, minute", [(8, 0), (15, 46), (16, 29)])
+def test_a_fetch_does_not_start_in_the_hosts_quiet_hours(store, tmp_path, hour, minute):
+    nse, asked = fake_nse(tmp_path, {})
+    files = fetching.wanted(store, tmp_path / "fresh", ["NAZARA"])
+    report = fetching.fetch(store, tmp_path / "fresh", files, nse, cli=object(),
+                            clock=lambda: datetime(2026, 12, 29, hour, minute, tzinfo=IST))
+    assert asked == [] and report.exit_code == fetching.EXIT_MARKET_HOURS
+
+
+def test_a_fetch_runs_after_1630_and_at_weekends(store, tmp_path):
+    for when in (datetime(2026, 12, 29, 16, 30, tzinfo=IST), datetime(2027, 1, 2, 11, 0, tzinfo=IST)):
+        nse, asked = fake_nse(tmp_path, {})
+        empty = tmp_path / f"fresh-{when.day}"
+        report = fetching.fetch(store, empty, fetching.wanted(store, empty, ["NAZARA"], since="2025-09-30"),
+                                nse, cli=object(), clock=lambda: when)
+        assert asked and report.exit_code == fetching.EXIT_OK
