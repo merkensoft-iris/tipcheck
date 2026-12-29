@@ -343,6 +343,23 @@ def test_store_prices_pair_an_adjusted_close_with_the_carried_count(store, data_
     assert sep["pe"]["value"] == pytest.approx(134.45, abs=0.01)
 
 
+def test_store_prices_take_the_last_close_across_an_isin_change(store):
+    # The seed's two NAZARA ISINs: the old one listed to 12 Aug 2025, the new one from 12 Nov 2025.
+    with store:
+        store.executemany(
+            "INSERT INTO company_alias (company_id, kind, value, valid_from, valid_to) VALUES (?, 'isin', ?, ?, ?)",
+            [(NAZARA, "INE418L01021", "2022-09-09", "2025-08-12"), (NAZARA, "INE418L01047", "2025-11-12", None)])
+        old, new = (store.execute(
+            "INSERT INTO price_series (instrument_key, vendor, adjustment, fetched_at)"
+            " VALUES (?, 'upstox', 'raw', ?)", (f"NSE_EQ|{isin}", NOW)).lastrowid
+            for isin in ("INE418L01021", "INE418L01047"))
+        store.executemany(
+            "INSERT INTO price_bar (series_id, session_date, close) VALUES (?,?,?)",
+            [(old, "2025-05-23", 1306.3), (old, "2025-08-11", 1401.5), (new, "2025-11-11", 256.4)])
+    price = StorePrices(store).close_before(NAZARA, "2025-11-12")
+    assert (price.session_date, price.close, price.series_id) == ("2025-11-11", 256.4, new)
+
+
 def test_step_1_saved_first_is_merged_with_the_signs(store, data_dir):
     # A step-1 run (T6's) saves its answer for the release first, under the same version.
     with store:

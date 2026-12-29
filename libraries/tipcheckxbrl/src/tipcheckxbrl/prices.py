@@ -44,7 +44,7 @@ class StorePrices:
     """Closes from the store's day bars, on the company's own `NSE_EQ|<ISIN>` series.
 
     A company whose ISIN changed (NAZARA's was re-issued at its split) has a series per ISIN; the
-    one listed for the day is preferred, then the newest.
+    last session before the day is taken across all of them, the newest series on a tie.
     """
 
     reason = "no close in the store's day bars before the release"
@@ -60,9 +60,7 @@ class StorePrices:
             "  JOIN price_bar b ON b.series_id = s.series_id"
             " WHERE a.company_id = ? AND a.kind = 'isin' AND s.interval = 'day'"
             "   AND b.session_date < ? AND b.close IS NOT NULL"
-            " ORDER BY (ifnull(a.valid_from, '') <= b.session_date"
-            "           AND (a.valid_to IS NULL OR b.session_date <= a.valid_to)) DESC,"
-            "          b.session_date DESC, s.series_id DESC LIMIT 1",
+            " ORDER BY b.session_date DESC, s.series_id DESC LIMIT 1",
             (company_id, day),
         ).fetchone()
         if row is None:
