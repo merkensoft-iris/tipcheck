@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Mapping, Sequence
 
 CARDS = (
     "results_quality",
@@ -282,6 +282,13 @@ def card_vs_market(conn: sqlite3.Connection, company_id: int, windows=(21, 63)) 
             len(complete),
             "complete windows only; a window the seal cut is too_recent and is not counted",
         )
+    # The releases with no window to count, each with which kind of gap it is and why.
+    out["gaps"] = conn.execute(
+        "SELECT subject, subject_date, status, reason FROM result"
+        " WHERE company_id = ? AND check_id = 'vs_market' AND status <> 'ok'"
+        " ORDER BY ifnull(subject_date, ''), subject",
+        (company_id,),
+    ).fetchall()
     return out
 
 
@@ -344,6 +351,111 @@ def report(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
         "balance_sheet": card_balance_sheet(conn, company_id),
         "risks_news": card_risks_news(conn, company_id),
     }
+
+
+# --- what is held: the "pull the data" screen -----------------------------
+
+
+def held(
+    conn: sqlite3.Connection,
+    company_id: int,
+    *,
+    instrument_key: str | None,
+    price_locators: Sequence[str] = (),
+    benchmarks: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """What the store really holds for one company, a kind of data at a time, counted here.
+
+    `instrument_key` is the key its prices are asked for under (None without a current ISIN), and
+    `price_locators` are the beginnings of the locators its price answers are recorded under:
+    `source` has no company column, so that is how the last try, a failed one included, is found.
+    `companies` beside a kind is how many companies the store holds any of it for, which tells "none
+    for this one" from "hardly any for anyone".
+    """
+    return {
+        "companies": conn.execute("SELECT count(*) FROM company").fetchone()[0],
+        "results": _held_filings(conn, company_id, "results"),
+        "shareholding": _held_filings(conn, company_id, "shareholding"),
+        "corporate_actions": _held_rows(conn, company_id, "corporate_action", "ex_date"),
+        "news": _held_rows(conn, company_id, "news_item", "published_at"),
+        "prices": _held_prices(conn, company_id, instrument_key, price_locators),
+        "benchmarks": {
+            name: _current_series(conn, key) for name, key in (benchmarks or {}).items()
+        },
+    }
+
+
+def _held_filings(conn: sqlite3.Connection, company_id: int, kind: str) -> dict[str, Any]:
+    row = conn.execute(
+        "SELECT count(*) AS count, min(f.period_end) AS first, max(f.period_end) AS last,"
+        "       max(s.fetched_at) AS fetched_at,"
+        "       ifnull(sum(s.outcome = 'absent'), 0) AS no_file"
+        "  FROM filing f JOIN source s USING (source_id) WHERE f.company_id = ? AND f.kind = ?",
+        (company_id, kind),
+    ).fetchone()
+    form = conn.execute(
+        "SELECT xbrl_format FROM filing WHERE company_id = ? AND kind = ? AND xbrl_format IS NOT NULL"
+        " ORDER BY period_end DESC, filing_id DESC LIMIT 1",
+        (company_id, kind),
+    ).fetchone()
+    companies = conn.execute(
+        "SELECT count(DISTINCT company_id) FROM filing WHERE kind = ?", (kind,)
+    ).fetchone()[0]
+    return dict(row, format=form and form["xbrl_format"], companies=companies)
+
+
+def _held_rows(conn: sqlite3.Connection, company_id: int, table: str, when: str) -> dict[str, Any]:
+    row = conn.execute(
+        f"SELECT count(*) AS count, min(t.{when}) AS first, max(t.{when}) AS last,"
+        f"       max(s.fetched_at) AS fetched_at"
+        f"  FROM {table} t JOIN source s USING (source_id) WHERE t.company_id = ?",
+        (company_id,),
+    ).fetchone()
+    companies = conn.execute(f"SELECT count(DISTINCT company_id) FROM {table}").fetchone()[0]
+    return dict(row, companies=companies)
+
+
+_SERIES = (
+    "SELECT p.instrument_key, p.vendor, p.fetched_at, count(b.session_date) AS count,"
+    "       min(b.session_date) AS first, max(b.session_date) AS last"
+    "  FROM price_series p LEFT JOIN price_bar b USING (series_id)"
+    " WHERE p.superseded_by IS NULL AND p.interval = 'day' AND "
+)
+_UPSTOX = "p.vendor = 'upstox' AND p.adjustment = 'vendor_adjusted'"
+
+
+def _current_series(conn: sqlite3.Connection, key: str | None) -> dict[str, Any]:
+    """The current Upstox series of one instrument; a count of 0 when there is none."""
+    row = conn.execute(
+        f"{_SERIES}{_UPSTOX} AND p.instrument_key = ? GROUP BY p.series_id"
+        " ORDER BY p.series_id DESC LIMIT 1",
+        (key,),
+    ).fetchone()
+    if row is None:
+        return {"count": 0, "first": None, "last": None, "fetched_at": None}
+    return {name: row[name] for name in ("count", "first", "last", "fetched_at")}
+
+
+def _held_prices(
+    conn: sqlite3.Connection, company_id: int, key: str | None, locators: Sequence[str]
+) -> dict[str, Any]:
+    tried = None
+    if locators:
+        where = " OR ".join("substr(locator, 1, ?) = ?" for _ in locators)
+        tried = conn.execute(
+            f"SELECT fetched_at, outcome, detail FROM source WHERE kind = 'upstox_day' AND ({where})"
+            " ORDER BY fetched_at DESC, source_id DESC LIMIT 1",
+            [arg for locator in locators for arg in (len(locator), locator)],
+        ).fetchone()
+    # Prices held that are not the series above: an earlier ISIN's, or NSE's own unadjusted ones.
+    others = conn.execute(
+        f"{_SERIES}p.instrument_key IN (SELECT 'NSE_EQ|' || value FROM company_alias"
+        "   WHERE company_id = ? AND kind = 'isin')"
+        f" AND NOT ({_UPSTOX} AND p.instrument_key = ifnull(?, ''))"
+        " GROUP BY p.series_id ORDER BY p.vendor DESC, first",
+        (company_id, key),
+    ).fetchall()
+    return dict(_current_series(conn, key), instrument_key=key, last_try=tried, others=others)
 
 
 def _is_quarter_end(period_end: str) -> bool:

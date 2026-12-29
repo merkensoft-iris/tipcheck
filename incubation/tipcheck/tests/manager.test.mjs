@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { events, FAKE, load, tempDir, waitFor } from "./helpers.mjs";
 
-const { SidecarManager, SidecarUnavailable } = await load("src/main/sidecar/manager.js");
+const { SidecarManager, SidecarUnavailable, RefreshTimedOut, RefreshCut, DEFAULT_TIMING } = await load("src/main/sidecar/manager.js");
 const { SidecarLog } = await load("src/main/sidecar/log.js");
 const { sidecarEnv } = await load("src/main/sidecar/launch.js");
 
@@ -23,6 +23,7 @@ const FAST = {
   maxRestarts: 3,
   healthyResetMs: 60_000,
   requestTimeoutMs: 2000,
+  refreshTimeoutMs: 4000,
   shutdownRequestMs: 500,
   exitWaitMs: 400,
 };
@@ -99,6 +100,50 @@ test("the token: fresh per spawn, in the environment only, sent on every request
 test("request: with no running sidecar there is nothing to ask", async () => {
   const h = harness([{}]);
   await assert.rejects(h.mgr.request("/companies?q=X"), SidecarUnavailable);
+});
+
+const REFRESH = "/companies/7/prices/refresh";
+const UPSTOX = "upstox.token-for-one-request";
+
+test("only a company's price refresh is a POST with the Upstox token; every GET stays as it was", async (t) => {
+  const h = harness([{}]);
+  t.after(() => h.mgr.stop());
+  await h.mgr.start();
+  await h.mgr.request("/companies/7/held");
+  await h.mgr.request(REFRESH, { method: "POST", upstoxToken: UPSTOX });
+  await h.mgr.request("/companies/7/report");
+  const asked = events(h.dir).filter((e) => e.event === "request").map(({ path, method, upstox }) => [method, path, upstox]);
+  assert.deepEqual(asked, [["GET", "/companies/7/held", null], ["POST", REFRESH, UPSTOX], ["GET", "/companies/7/report", null]]);
+  for (const path of ["/companies/7/report", "/shutdown", "/benchmarks/nifty-50/prices/refresh", "/companies/0/prices/refresh", `${REFRESH}?x=1`, `/companies/7/../7/prices/refresh`]) {
+    await assert.rejects(h.mgr.request(path, { method: "POST", upstoxToken: UPSTOX }), /only a price refresh/);
+  }
+  assert.equal(events(h.dir).filter((e) => e.event === "request").length, 3);
+  h.log.write(`printed ${UPSTOX} and ${h.starts()[0].token}`);
+  assert.match(h.logText(), /printed <token> and <token>/, "sending the token is what hides it, and the sidecar's stays hidden");
+});
+
+test("the refresh alone has the longer limit, and covers the library's worst case", async (t) => {
+  assert.equal(DEFAULT_TIMING.requestTimeoutMs, 30_000);
+  assert.ok(DEFAULT_TIMING.refreshTimeoutMs >= 3 * (3_000 + 30_000) + 30_000);
+  const h = harness([{ answerAfterMs: 400 }], { requestTimeoutMs: 150 });
+  t.after(() => h.mgr.stop());
+  await h.mgr.start();
+  await assert.rejects(h.mgr.request("/companies/7/report"), { name: "TimeoutError" });
+  assert.equal((await h.mgr.request(REFRESH, { method: "POST", upstoxToken: UPSTOX })).status, 200);
+  h.mgr.timing.refreshTimeoutMs = 100;
+  await assert.rejects(h.mgr.request(REFRESH, { method: "POST", upstoxToken: UPSTOX }), RefreshTimedOut);
+});
+
+test("a refresh cut off by the sidecar's end says so, and repeats nothing fetch said", async (t) => {
+  const h = harness([{ answerAfterMs: 5000, crashAfterMs: 200 }, {}]);
+  t.after(() => h.mgr.stop());
+  await h.mgr.start();
+  await assert.rejects(h.mgr.request(REFRESH, { method: "POST", upstoxToken: UPSTOX }), RefreshCut);
+  // A value that cannot be a header: fetch's own error would quote it.
+  await h.statusIs("running");
+  const odd = await h.mgr.request(REFRESH, { method: "POST", upstoxToken: "odd\ntoken" }).catch((err) => err);
+  assert.ok(odd instanceof RefreshCut);
+  assert.doesNotMatch(`${odd.message} ${odd.stack} ${odd.cause}`, /odd/);
 });
 
 test("a failed start backs off 1x, 2x, 4x and gives up after the cap with the reason", async () => {

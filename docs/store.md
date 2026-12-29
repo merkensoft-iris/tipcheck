@@ -142,7 +142,8 @@ change, restatement or split.
 
 **Computed at read time, never stored:** the tallies ("with 1, barely 5, against 2 of 8", "beat the
 Nifty 3 of 6"), the latest-quarter pick, rupee-crore display, pledged share from shares held, the
-change since the previous filing, and the comparison pivot. The tallies are read-time *on purpose*:
+change since the previous filing, how much of each kind of data is held (`read.held`), and the
+comparison pivot. The tallies are read-time *on purpose*:
 whether the breakout's own release counts flips PVRINOX's verdict, so the counting rule is one
 visible query over stored labels rather than a stored number.
 

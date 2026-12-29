@@ -10,7 +10,7 @@
 //
 // Main also runs the Upstox sign-in (upstox/session.ts): the app's keys and the access token stay
 // here and in the OS keychain (safeStorage); the renderer is told only whether and as whom it is
-// signed in, and the sidecar is told nothing.
+// signed in, and the sidecar gets the token only in the header of a price refresh (pull.ts).
 
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -18,6 +18,7 @@ import { app, BrowserWindow, ipcMain, safeStorage, shell, type IpcMainInvokeEven
 import { CHANNELS, type AppState, type UpstoxState } from "../shared/api.js";
 import { makeHandlers } from "./bridge.js";
 import { appPaths } from "./paths.js";
+import { makePullHandler } from "./pull.js";
 import { latestSeedPack, resolveLaunch, sidecarEnv } from "./sidecar/launch.js";
 import { SidecarLog } from "./sidecar/log.js";
 import { SidecarManager, type FetchLike } from "./sidecar/manager.js";
@@ -79,6 +80,7 @@ ipcMain.handle(CHANNELS.report, (e, id: unknown) => (fromOurWindow(e) ? handlers
 ipcMain.handle(CHANNELS.history, (e, id: unknown, check: unknown) =>
   fromOurWindow(e) ? handlers.history(id, check) : refusedSender,
 );
+ipcMain.handle(CHANNELS.held, (e, id: unknown) => (fromOurWindow(e) ? handlers.held(id) : refusedSender));
 ipcMain.handle(CHANNELS.restart, (e) => (fromOurWindow(e) ? handlers.restart() : null));
 ipcMain.handle(CHANNELS.logs, (e) => (fromOurWindow(e) ? log.lines() : []));
 
@@ -97,6 +99,9 @@ for (const [channel, handle] of Object.entries(makeUpstoxHandlers(upstox))) {
     fromOurWindow(e) ? (handle as (...a: unknown[]) => unknown)(...args) : refusedSender,
   );
 }
+
+const pullPrices = makePullHandler(sidecar, upstox);
+ipcMain.handle(CHANNELS.pullPrices, (e, id: unknown) => (fromOurWindow(e) ? pullPrices(id) : refusedSender));
 
 function createWindow(): void {
   win = new BrowserWindow({

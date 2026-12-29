@@ -8,6 +8,7 @@
 //   crashAfterMs exit 9 on its own this long after the ready line
 //   onShutdown  "exit" (default) | "ignore"
 //   onSigterm   "exit" (default) | "ignore"
+//   answerAfterMs answer everything but /health and /shutdown this late
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -61,8 +62,8 @@ const server = createServer((req, res) => {
     if (how.onShutdown === "exit") setTimeout(() => process.exit(0), 10);
     return;
   }
-  record("request", { path: req.url });
-  return send(200, { path: req.url });
+  record("request", { path: req.url, method: req.method, upstox: req.headers["x-upstox-token"] ?? null });
+  setTimeout(() => send(200, { path: req.url }), how.answerAfterMs ?? 0);
 });
 
 server.listen(0, "127.0.0.1", () => {
