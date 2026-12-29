@@ -119,7 +119,15 @@ def test_a_second_run_with_the_same_inputs_writes_nothing_new(store, tmp_path):
 
     after = store.execute("SELECT count(*) AS n FROM check_run").fetchone()["n"]
     after_results = store.execute("SELECT count(*) AS n FROM result").fetchone()["n"]
-    assert after == before  # the cache hit: same version, same inputs digest, no new run row
+    # The cache hit: same version, same inputs digest, nothing written. The run is still partial,
+    # so it gets its own zero-count row carrying the reason (docs/store.md rule 6).
+    assert after == before + 1
+    latest = store.execute(
+        "SELECT status, reason, n_added, n_overwritten, n_kept FROM check_run ORDER BY run_id DESC LIMIT 1"
+    ).fetchone()
+    assert latest["status"] == "partial"
+    assert latest["reason"]
+    assert (latest["n_added"], latest["n_overwritten"], latest["n_kept"]) == (0, 0, 0)
     assert after_results == before_results
     assert second_report.companies_recomputed == 0
     assert second_report.answered == 0
