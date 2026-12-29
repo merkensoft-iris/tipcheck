@@ -1,0 +1,172 @@
+"""One company's step-5 run, through the store's save routine."""
+
+from __future__ import annotations
+
+import json
+import shutil
+
+import pytest
+
+from xbrltest import AUBANK, FIXTURES, NAZARA, NOW, Closes, Direction, filing_id, locator
+from tipcheckstore.save import Answer, Measure, RunSpec, save_run
+from tipcheckxbrl.prices import NO_PRICES_WHY
+from tipcheckxbrl.run import ORIGIN, STUDY_ID, VERSION, recompute_company
+
+SEP_2025 = "release/2025-09-30/C"
+
+
+def _answer(store, company_id: int, check: str, subject: str):
+    row = store.execute(
+        "SELECT * FROM result WHERE company_id = ? AND check_id = ? AND subject = ?",
+        (company_id, check, subject),
+    ).fetchone()
+    if row is None:
+        return None, {}
+    measures = {m["name"]: m for m in store.execute("SELECT * FROM measure WHERE result_id = ?", (row["result_id"],))}
+    return row, measures
+
+
+def _latest_run(store, company_id: int, check: str):
+    return store.execute(
+        "SELECT * FROM latest_run WHERE company_id = ? AND check_id = ?", (company_id, check)
+    ).fetchone()
+
+
+def test_the_balance_sheet_is_recomputed_and_labelled(store, data_dir):
+    report = recompute_company(store, NAZARA, data_dir, now=lambda: NOW)
+    row, m = _answer(store, NAZARA, "balance_sheet", SEP_2025)
+    assert row["version"] == VERSION
+    assert m["de"]["value"] == pytest.approx(0.02443815289614433)
+    run = _latest_run(store, NAZARA, "balance_sheet")
+    assert (run["origin"], run["study_id"], run["version"]) == (ORIGIN, STUDY_ID, VERSION)
+    assert (run["origin"], run["study_id"], run["version"]) == ("recomputed", "recompute:v3v4", "recompute-v3v4/1")
+    # 2024-06-30 is listed but its file was never fetched: not written, and the run says so
+    assert run["status"] == "partial"
+    assert "1 of 6 releases not answered: 1 the XBRL file has not been fetched yet" == run["reason"]
+    assert report.not_answered["balance_sheet"] == [("release/2024-06-30/C", "the XBRL file has not been fetched yet")]
+    assert _answer(store, NAZARA, "balance_sheet", "release/2024-06-30/C")[0] is None
+    assert store.execute(
+        "SELECT count(*) FROM check_def WHERE version = ?", (VERSION,)).fetchone()[0] == 3
+
+
+def test_a_release_listed_with_no_file_is_not_written(store, data_dir):
+    report = recompute_company(store, AUBANK, data_dir, now=lambda: NOW)
+    assert ("release/2025-12-31/S", "the release was listed with no XBRL file") in report.not_answered["balance_sheet"]
+    _, m = _answer(store, AUBANK, "balance_sheet", "release/2025-09-30/S")
+    assert m["de"]["status"] == "not_applicable"
+
+
+def test_every_file_read_is_an_input_with_its_sha256(store, data_dir):
+    recompute_company(store, NAZARA, data_dir, now=lambda: NOW)
+    row, _ = _answer(store, NAZARA, "balance_sheet", SEP_2025)
+    inputs = {(r["kind"], r["ref"]) for r in store.execute(
+        "SELECT kind, ref FROM result_input WHERE result_id = ?", (row["result_id"],))}
+    assert ("filing", filing_id(store, NAZARA, "2025-09-30", "C")) in inputs
+    assert ("filing", filing_id(store, NAZARA, "2024-09-30", "C")) in inputs
+    sources = store.execute(
+        "SELECT locator, sha256, detail FROM source WHERE source_id IN (%s)"
+        % ",".join(str(ref) for kind, ref in inputs if kind == "source")).fetchall()
+    assert {s["locator"] for s in sources} == {
+        locator(NAZARA, "INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml"),
+        locator(NAZARA, "INDAS_116761_1315191_15112024045205.xml"),
+    }
+    assert all(len(s["sha256"]) == 64 for s in sources)
+
+
+def test_a_second_run_with_nothing_new_writes_nothing(store, data_dir):
+    recompute_company(store, NAZARA, data_dir, now=lambda: NOW)
+    runs = store.execute("SELECT count(*) FROM check_run").fetchone()[0]
+    again = recompute_company(store, NAZARA, data_dir, now=lambda: "2026-12-30T22:00:00+05:30")
+    assert again.outcomes["balance_sheet"].run_id is None
+    assert again.outcomes["balance_sheet"].skipped == 5
+    assert store.execute("SELECT count(*) FROM check_run").fetchone()[0] == runs
+
+
+def test_fetching_a_missing_file_changes_the_answer_that_needed_it(store, data_dir):
+    sep_2025 = data_dir / locator(NAZARA, "INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml")
+    moved = data_dir / "held"
+    shutil.move(sep_2025, moved)
+    recompute_company(store, NAZARA, data_dir, now=lambda: NOW)
+    # Without its file, Sep-2025's own answer cannot be written.
+    assert _answer(store, NAZARA, "balance_sheet", SEP_2025)[0] is None
+    shutil.move(moved, sep_2025)
+    report = recompute_company(store, NAZARA, data_dir, now=lambda: "2026-12-30T22:00:00+05:30")
+    assert report.outcomes["balance_sheet"].added == 1
+    assert _answer(store, NAZARA, "balance_sheet", SEP_2025)[1]["de"]["value"] == pytest.approx(0.0244381528)
+
+
+def test_the_studys_answer_is_kept_in_the_trail(store, data_dir):
+    with store:
+        store.execute("INSERT INTO check_def (check_id, version, title) VALUES ('balance_sheet', 'study:v4', 'x')")
+    save_run(store, RunSpec(NAZARA, "balance_sheet", "study:v4", "study_import", "2026-12-14T00:00:00+05:30",
+                            study_id="results-reaction-18-v4-forward"),
+             [Answer(NAZARA, "balance_sheet", SEP_2025, "2025-09-30", measures=(Measure("de", value=0.0244),))])
+    recompute_company(store, NAZARA, data_dir, now=lambda: NOW)
+    kept = store.execute("SELECT * FROM result_superseded").fetchone()
+    assert (kept["why"], kept["version"]) == ("check_version", "study:v4")
+    assert json.loads(kept["measures"])["de"][0] == 0.0244
+
+
+def test_without_prices_no_valuation_is_written_and_the_report_says_why(store, data_dir):
+    report = recompute_company(store, NAZARA, data_dir, now=lambda: NOW)
+    assert report.outcomes["valuation"].run_id is None
+    assert report.answered["valuation"] == 0
+    assert (SEP_2025, NO_PRICES_WHY) in report.not_answered["valuation"]
+    assert _answer(store, NAZARA, "valuation", SEP_2025)[0] is None
+
+
+def test_with_a_close_the_valuation_is_priced_on_the_shareholding_count(store, data_dir):
+    with store:
+        series = store.execute(
+            "INSERT INTO price_series (instrument_key, vendor, adjustment, fetched_at)"
+            " VALUES ('NSE_EQ|INE418L01047', 'upstox', 'vendor_adjusted', ?)", (NOW,)).lastrowid
+    closes = Closes({"2025-11-12": ("2025-11-11", 256.4), "2025-08-12": ("2025-08-11", 1401.5),
+                     "2025-05-26": ("2025-05-23", 1306.3), "2025-02-14": ("2025-02-13", 926.2)}, series)
+    report = recompute_company(store, NAZARA, data_dir, prices=closes, now=lambda: NOW)
+    row, m = _answer(store, NAZARA, "valuation", SEP_2025)
+    assert m["pe"]["value"] == pytest.approx(134.45, abs=0.01)
+    assert m["shares"]["value"] == 370465024.0
+    assert m["price_date"]["text"] == "2025-11-11"
+    inputs = {(r["kind"], r["ref"]) for r in store.execute(
+        "SELECT kind, ref FROM result_input WHERE result_id = ?", (row["result_id"],))}
+    assert ("series", series) in inputs
+    # The Mar-2025 release is priced on 23 May 2025, on the 31 Mar 2025 filing's count.
+    assert _answer(store, NAZARA, "valuation", "release/2025-03-31/C")[1]["shares"]["value"] == 87616256.0
+    # Dec-2024's close predates every shareholding filing in this store: not written, and said why.
+    assert ("release/2024-12-31/C", "no shareholding filing as of 2025-02-13 reports a share count") \
+        in report.not_answered["valuation"]
+    # P/E against its own history needs two earlier P/Es. Sep-2025 has one (Jun-2025's): Mar-2025's
+    # trailing year reaches back to Jun-2024, whose file was never fetched, so it has no P/E.
+    assert (m["pe_vs_own_median"]["status"], m["pe_vs_own_median"]["reason"]) == (
+        "not_measured", "fewer than 2 earlier P/Es")
+    _, mar = _answer(store, NAZARA, "valuation", "release/2025-03-31/C")
+    assert mar["pe"]["status"] == "unavailable"
+    assert mar["pe"]["reason"] == "a quarter of the trailing twelve months: the XBRL file has not been fetched yet"
+
+
+def test_without_step_1_the_signs_wait_and_results_quality_is_not_written(store, data_dir):
+    report = recompute_company(store, NAZARA, data_dir, now=lambda: NOW)
+    assert "results_quality" in report.waiting
+    assert _latest_run(store, NAZARA, "results_quality") is None
+
+
+def test_with_step_1_one_answer_holds_both_steps(store, data_dir):
+    step1 = Direction({"2025-09-30": "down", "2025-06-30": None})
+    report = recompute_company(store, NAZARA, data_dir, step1=step1, now=lambda: NOW)
+    row, m = _answer(store, NAZARA, "results_quality", SEP_2025)
+    assert row["code"] == "down"
+    assert m["direction"]["text"] == "down"
+    assert m["signs_list"]["text"] == "margin up; exceptional loss"
+    assert m["signs_against"]["value"] == 2.0
+    # step 1 did not answer the other releases: not written, and said so
+    assert ("release/2025-03-31/C", "step 1 did not answer this release") in report.not_answered["results_quality"]
+    _, unjudged = _answer(store, NAZARA, "results_quality", "release/2025-06-30/C")
+    assert unjudged["signs_against"]["status"] == "not_applicable"
+    run = _latest_run(store, NAZARA, "results_quality")
+    assert run["status"] == "partial" and run["origin"] == "recomputed"
+
+
+def test_the_fixture_files_are_the_ones_the_readme_lists():
+    readme = (FIXTURES / "README.md").read_text()
+    for path in sorted((FIXTURES / "raw").rglob("*.xml")):
+        assert path.name in readme

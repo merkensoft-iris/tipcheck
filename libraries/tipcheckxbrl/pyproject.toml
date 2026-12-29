@@ -1,0 +1,20 @@
+[project]
+name = "tipcheckxbrl"
+version = "0.1.0"
+description = "Step 5 of the recompute of the 550's releases: quality, balance sheet, shares and valuation read from the results XBRL files, saved through tipcheckstore"
+requires-python = ">=3.12"
+dependencies = ["tipcheckstore"]    # standard library otherwise; nsefilings is given on the command line to fetch
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../tipcheckstore/src"]
