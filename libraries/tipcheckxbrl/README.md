@@ -4,7 +4,8 @@ Step 5 of the recompute of the 550's releases (design report §2.10): the qualit
 its balance sheet, its share count and its valuation, read from the results XBRL files themselves
 with v4's method (`xq.py`, `bs.py`, `bsval.py`), the share count taken from the company's own
 shareholding filing. Answers are saved through `tipcheckstore`'s `save.py`, labelled
-`origin = recomputed`, study `recompute:v3v4`, version `recompute-v3v4/1`, one `check_run` per check.
+`origin = recomputed`, study `recompute:v3v4`, version `recompute-v3v4/1` (`results_quality`: step
+1's version), one `check_run` per check.
 
 ```sh
 # what would be fetched, asking NSE nothing
@@ -85,7 +86,7 @@ writes one answer holding both: step 1's measures and code, step 5's signs, and 
 Without it, `results_quality` is reported as waiting on step 1 and nothing is written for it.
 
 `run.StoredStep1` (`bin/tipcheck-xbrl run --step1 stored`) is that object when step 1 has already
-saved its own answers: it reads each release's current `results_quality` answer of this version,
+saved its own answers: it reads each release's current `results_quality` answer of step 1's version,
 less step 5's measures, and this run overwrites it in place with both. Step 1 runs first; a
 release step 1 did not answer is not written here either, nor is one whose year-earlier or
 six-months-earlier filing is not fetched yet (or failed, or is unreadable): step 1's answer stays

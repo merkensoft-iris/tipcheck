@@ -13,13 +13,26 @@ from __future__ import annotations
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from tipcheckstore import RunSpec, save_run
 
-from .answers import CARD_ORDER, CHECK_ID, MEASURE_DEFS, ORIGIN, PARAMS, STUDY_ID, TITLE, VERSION, build_answer
+from .answers import (
+    CARD_ORDER,
+    CHECK_ID,
+    MEASURE_DEFS,
+    NOT_A_QUARTER,
+    ORIGIN,
+    PARAMS,
+    STUDY_ID,
+    TITLE,
+    VERSION,
+    build_answer,
+    build_unanswered,
+)
 from .direction import QuarterResult, compute_company
-from .financials import group_by_symbol, held_back_periods, load_financials
+from .financials import FinancialsRow, group_by_symbol, held_back_periods, load_financials
 
 
 @dataclass(frozen=True)
@@ -107,6 +120,26 @@ def find_filing_id(conn: sqlite3.Connection, company_id: int, period_end, basis:
     return int(row["filing_id"]) if row is not None else None
 
 
+def not_quarters(
+    conn: sqlite3.Connection, company_id: int, rows: list[FinancialsRow]
+) -> dict[tuple[str, str, date], int | None]:
+    """The releases whose filing in the store does not cover one quarter, with the months it does
+    (None: not settled). The store decides (docs/store.md, `period_length_from_filing/1`); a
+    release with no figures, or no filing in the store, is not one of them."""
+    months = {
+        (row["period_end"], row["basis"]): row["period_months"]
+        for row in conn.execute(
+            "SELECT period_end, basis, period_months FROM filing WHERE company_id = ? AND kind = 'results'",
+            (company_id,),
+        )
+    }
+    return {
+        (row.symbol, row.basis, row.period_end): months[row.period_end.isoformat(), row.basis]
+        for row in rows
+        if row.has_data and months.get((row.period_end.isoformat(), row.basis), 3) != 3
+    }
+
+
 def recompute_results_direction(
     conn: sqlite3.Connection, financials_path: str | Path, started_at: str
 ) -> RecomputeReport:
@@ -119,9 +152,10 @@ def recompute_results_direction(
     report = RecomputeReport(companies_seen=len(by_symbol))
 
     for symbol, symbol_rows in sorted(by_symbol.items()):
-        quarters = compute_company(symbol_rows, held_back)
         as_of = max(r.period_end for r in symbol_rows).isoformat()
         company_id = find_company_id(conn, symbol, as_of)
+        flagged = {} if company_id is None else not_quarters(conn, company_id, symbol_rows)
+        quarters = compute_company(symbol_rows, held_back, flagged)
         if company_id is None:
             report.companies_unresolved.append(symbol)
             for result in quarters:
@@ -133,6 +167,9 @@ def recompute_results_direction(
         for result in quarters:
             if not result.ok:
                 skipped.append((result, result.status, result.reason or ""))
+                if result.status in NOT_A_QUARTER:
+                    filing_id = find_filing_id(conn, company_id, result.row.period_end, result.row.basis)
+                    answers.append(build_unanswered(company_id, filing_id, result))
                 continue
             filing_id = find_filing_id(conn, company_id, result.row.period_end, result.row.basis)
             if filing_id is None:

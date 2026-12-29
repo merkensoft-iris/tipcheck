@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from .run import VERSION
+from .run import VERSIONS
 
 # check, the store's measure, the events.csv column
 PAIRS = (
@@ -84,7 +84,7 @@ def compare(conn: sqlite3.Connection, events_csv: str | Path) -> Comparison:
             for check in {p[0] for p in PAIRS}:
                 result = conn.execute(
                     "SELECT result_id FROM result WHERE company_id = ? AND check_id = ? AND subject = ?"
-                    "   AND version = ?", (company_id, check, subject, VERSION)).fetchone()
+                    "   AND version = ?", (company_id, check, subject, VERSIONS[check])).fetchone()
                 if result is None:
                     out.not_recomputed[check] += 1
                     continue

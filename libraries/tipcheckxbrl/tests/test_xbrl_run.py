@@ -16,7 +16,9 @@ from tipcheckstore.save import Answer, Measure, RunSpec, save_run
 from tipcheckxbrl.prices import NO_PRICES_WHY, StorePrices
 from tipcheckxbrl.__main__ import main
 from tipcheckxbrl.fetch import EXIT_MARKET_HOURS
-from tipcheckxbrl.run import IST, ORIGIN, STUDY_ID, VERSION, StoredStep1, recompute_company
+from tipcheckrecompute.answers import VERSION as STEP1_VERSION
+from tipcheckrecompute.run import recompute_results_direction
+from tipcheckxbrl.run import IST, ORIGIN, STUDY_ID, VERSION, VERSIONS, StoredStep1, recompute_company
 
 SEP_2025 = "release/2025-09-30/C"
 
@@ -66,8 +68,7 @@ def test_the_balance_sheet_is_recomputed_and_labelled(xbrl_store, data_dir):
     assert "1 of 6 releases not answered: 1 the XBRL file has not been fetched yet" == run["reason"]
     assert report.not_answered["balance_sheet"] == [("release/2024-06-30/C", "the XBRL file has not been fetched yet")]
     assert _answer(xbrl_store, NAZARA, "balance_sheet", "release/2024-06-30/C")[0] is None
-    assert xbrl_store.execute(
-        "SELECT count(*) FROM check_def WHERE version = ?", (VERSION,)).fetchone()[0] == 3
+    assert dict(xbrl_store.execute("SELECT check_id, version FROM check_def")) == VERSIONS
 
 
 def test_a_release_listed_with_no_file_is_not_written(xbrl_store, data_dir):
@@ -373,9 +374,9 @@ def test_step_1_saved_first_is_merged_with_the_signs(xbrl_store, data_dir):
     with xbrl_store:
         xbrl_store.execute(
             "INSERT OR IGNORE INTO check_def (check_id, version, title) VALUES ('results_quality', ?, 'x')",
-            (VERSION,))
+            (STEP1_VERSION,))
     sep = filing_id(xbrl_store, NAZARA, "2025-09-30", "C")
-    save_run(xbrl_store, RunSpec(NAZARA, "results_quality", VERSION, "recomputed", NOW, study_id=STUDY_ID),
+    save_run(xbrl_store, RunSpec(NAZARA, "results_quality", STEP1_VERSION, "recomputed", NOW, study_id=STUDY_ID),
              [Answer(NAZARA, "results_quality", SEP_2025, "2025-09-30", code="down",
                      measures=(Measure("direction", text="down"), Measure("profit_change", value=-308.9)),
                      inputs=(("filing", sep),))])
@@ -395,3 +396,40 @@ def test_step_1_saved_first_is_merged_with_the_signs(xbrl_store, data_dir):
     assert (outcome.added, outcome.overwritten, outcome.kept) == (0, 0, 0)
     signs = _answer(xbrl_store, NAZARA, "results_quality", SEP_2025)[1]["signs_list"]
     assert signs["text"] == "margin up; exceptional loss"
+
+
+# period end, revenue and profit of NAZARA's fixture filings, in rupees, as financials.csv has them
+NAZARA_FIGURES = (
+    ("30-SEP-2024", 3189400000.0, 162400000.0), ("31-DEC-2024", 5346900000.0, 136800000.0),
+    ("31-MAR-2025", 5202000000.0, 40700000.0), ("30-JUN-2025", 4987700000.0, 513400000.0),
+    ("30-SEP-2025", 5264600000.0, -339300000.0),
+)
+
+
+def _step_1(conn, tmp_path):
+    """The step-1 run itself, over NAZARA's own figures."""
+    path = tmp_path / "financials.csv"
+    path.write_text(
+        "symbol,source,period_end,cons,kind,audited,broadcast,xbrl,file,eps,revenue,profit,board,quarter_context\n"
+        + "".join(f"NAZARA,integrated,{end},Consolidated,Original,Un-Audited,,https://x/{end},{end}.xml,1,"
+                  f"{revenue},{profit},,yes\n" for end, revenue, profit in NAZARA_FIGURES))
+    return recompute_results_direction(conn, path, NOW)
+
+
+def _step_5_stored(data_dir, tmp_path):
+    return main(["run", "--db", str(tmp_path / "tipcheck.sqlite"), "--data-dir", str(data_dir),
+                 "--symbol", "NAZARA", "--step1", "stored"])
+
+
+def test_step_5_finds_and_merges_what_the_step_1_run_saved(xbrl_store, data_dir, tmp_path):
+    _step_1(xbrl_store, tmp_path)
+    assert _answer(xbrl_store, NAZARA, "results_quality", SEP_2025)[0]["version"] == STEP1_VERSION
+    assert _step_5_stored(data_dir, tmp_path) == 0
+    row, m = _answer(xbrl_store, NAZARA, "results_quality", SEP_2025)
+    assert (row["version"], row["code"]) == (VERSIONS["results_quality"], "down")
+    assert m["profit_change"]["value"] == pytest.approx(-308.93, abs=0.01)
+    assert m["signs_list"]["text"] == "margin up; exceptional loss"
+    # One version of the check: the merged answer replaces step 1's in place, not as a new version.
+    run = _latest_run(xbrl_store, NAZARA, "results_quality")
+    assert (run["n_overwritten"], run["n_kept"]) == (3, 0)
+    assert _answer(xbrl_store, NAZARA, "balance_sheet", SEP_2025)[0]["version"] == VERSION

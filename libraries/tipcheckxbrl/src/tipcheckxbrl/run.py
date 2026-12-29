@@ -1,7 +1,7 @@
 """Step 5 for one company: read its XBRL files from the data folder and save the answers.
 
 Labelling, as the design fixes it (`docs/store.md` rule 8): each check is one `check_run` with
-`origin = recomputed`, `study_id = recompute:v3v4`, version `recompute-v3v4/1`. A recomputed answer
+`origin = recomputed`, `study_id = recompute:v3v4`, version `VERSIONS[check]`. A recomputed answer
 replaces the study's answer for the same subject as a check-version change, so the study's answer
 moves into the trail. A subject the recompute cannot answer is **not written** — the study's answer
 stays current — and the run is `partial` with the reason. A run that would write nothing writes no
@@ -36,6 +36,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Protocol, Sequence
 
+from tipcheckrecompute.answers import VERSION as STEP1_VERSION
 from tipcheckstore.save import Answer, Measure, RunOutcome, RunSpec, save_run
 
 from . import method
@@ -48,6 +49,8 @@ VERSION = "recompute-v3v4/1"
 STUDY_ID = "recompute:v3v4"
 ORIGIN = "recomputed"
 CHECKS = ("results_quality", "balance_sheet", "valuation")
+VERSIONS = {"results_quality": STEP1_VERSION, "balance_sheet": VERSION, "valuation": VERSION}
+"""A `results_quality` answer holds step 1 and step 5 together, so it has one version: step 1's."""
 SOURCE_KIND = "nse_results_xbrl"
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -135,7 +138,7 @@ STEP5_QUALITY = frozenset({
 
 
 class StoredStep1:
-    """Step 1 as a step-1 run already saved it: the current `results_quality` answer of this
+    """Step 1 as a step-1 run already saved it: the current `results_quality` answer of its
     version, less step 5's own measures (a second step-5 run reads its own merged answer back).
 
     The step-1 run writes first; this run then overwrites the answer in place with both steps
@@ -143,14 +146,14 @@ class StoredStep1:
     overwrite it back without the signs, so step 1 is run before step 5 whenever it is re-run.
     """
 
-    params = {"step1": f"the results_quality answer step 1 saved, version {VERSION}"}
+    params = {"step1": f"the results_quality answer step 1 saved, version {STEP1_VERSION}"}
 
     def part(self, conn: sqlite3.Connection, company_id: int, period_end: str, basis: str) -> Step1Part | None:
         row = conn.execute(
             "SELECT r.result_id, r.code, r.status, r.reason FROM result r JOIN check_run c USING (run_id)"
             " WHERE r.company_id = ? AND r.check_id = 'results_quality' AND r.subject = ?"
             "   AND r.version = ? AND c.origin = ?",
-            (company_id, f"release/{period_end}/{basis}", VERSION, ORIGIN),
+            (company_id, f"release/{period_end}/{basis}", STEP1_VERSION, ORIGIN),
         ).fetchone()
         if row is None:
             return None
@@ -333,7 +336,7 @@ def ensure_definitions(conn: sqlite3.Connection, params: str) -> None:
             conn.execute(
                 "INSERT OR IGNORE INTO check_def (check_id, version, title, card_order, params, code_sha)"
                 " VALUES (?,?,?,?,?,?)",
-                (check_id, VERSION, title, order, params, code_sha()),
+                (check_id, VERSIONS[check_id], title, order, params, code_sha()),
             )
         conn.executemany(
             "INSERT OR IGNORE INTO measure_def (name, label, unit, check_id, description) VALUES (?,?,?,?,?)",
@@ -456,7 +459,7 @@ def recompute_company(
         report.outcomes[check] = save_run(
             conn,
             RunSpec(
-                company_id=company_id, check_id=check, version=VERSION, origin=ORIGIN,
+                company_id=company_id, check_id=check, version=VERSIONS[check], origin=ORIGIN,
                 started_at=started, study_id=STUDY_ID, status=status, reason=reason,
                 data_as_of=max((f.period_end for f in company.releases()), default=None),
                 finished_at=now(),

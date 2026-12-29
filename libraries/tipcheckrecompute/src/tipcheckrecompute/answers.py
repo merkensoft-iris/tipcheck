@@ -2,7 +2,8 @@
 
 `results_quality` already exists in `check_def` (the seed's `study_import` version); this module
 adds the recompute's own version beside it, per the captain's rule: one `check_run` per check,
-`origin = recomputed`, `study_id = recompute:v3v4`, version `recompute-v3v4/1`.
+`origin = recomputed`, `study_id = recompute:v3v4`, version `recompute-v3v4/2`. Version 1 read half-year
+figures as a quarter's; the version rose so that its answers are replaced, not kept as current.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from tipcheckstore import Answer, Measure
 from .direction import QuarterResult
 
 CHECK_ID = "results_quality"
-VERSION = "recompute-v3v4/1"
+VERSION = "recompute-v3v4/2"
 ORIGIN = "recomputed"
 STUDY_ID = "recompute:v3v4"
 PARAMS = json.dumps(
@@ -51,6 +52,8 @@ def subject_for(result: QuarterResult) -> str:
 
 
 def _previous_quarter_measure(name: str, pct: float | None, result: QuarterResult) -> Measure:
+    if result.previous_not_a_quarter:
+        return Measure(name, status="unavailable", reason="the filing before this one does not give its quarter alone")
     if result.previous_row is None:
         return Measure(name, status="unavailable", reason="no release for the quarter immediately before this one")
     if pct is None:
@@ -97,4 +100,22 @@ def build_answer(company_id: int, filing_id: int, base_filing_id: int | None, re
         status="ok",
         measures=measures,
         inputs=inputs,
+    )
+
+
+NOT_A_QUARTER = {"not_a_quarter": "not_in_filing", "period_not_settled": "held_back"}
+"""The releases whose filing does not give one quarter's figures, and the store's status for each."""
+
+
+def build_unanswered(company_id: int, filing_id: int, result: QuarterResult) -> Answer:
+    """A release whose figures are not one quarter's: its status and reason, no direction and no
+    figure, so that it replaces an answer that read them as the quarter's."""
+    return Answer(
+        company_id=company_id,
+        check_id=CHECK_ID,
+        subject=subject_for(result),
+        subject_date=result.row.period_end.isoformat(),
+        status=NOT_A_QUARTER[result.status],
+        reason=result.reason,
+        inputs=[("filing", filing_id)],
     )

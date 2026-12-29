@@ -40,7 +40,9 @@ def store(tmp_path) -> sqlite3.Connection:
     return conn
 
 
-def add_filing(conn: sqlite3.Connection, company_id: int, period_end: str, basis: str = "C") -> int:
+def add_filing(
+    conn: sqlite3.Connection, company_id: int, period_end: str, basis: str = "C", months: int | None = 3
+) -> int:
     """A results filing for `period_end`, with its own source row - mirrors tipcheckstore's own
     `storetest.add_filing`, but keyed by company and period so a test can add several quickly."""
     with conn:
@@ -50,7 +52,8 @@ def add_filing(conn: sqlite3.Connection, company_id: int, period_end: str, basis
         )
         source_id = int(cur.lastrowid)
         cur = conn.execute(
-            "INSERT INTO filing (company_id, kind, period_end, basis, source_id) VALUES (?, 'results', ?, ?, ?)",
-            (company_id, period_end, basis, source_id),
+            "INSERT INTO filing (company_id, kind, period_end, period_months, basis, source_id)"
+            " VALUES (?, 'results', ?, ?, ?, ?)",
+            (company_id, period_end, months, basis, source_id),
         )
     return int(cur.lastrowid)
