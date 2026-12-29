@@ -3,8 +3,9 @@ builds the answers, and writes them through `tipcheckstore.save_run` - the only 
 
 A subject the method cannot answer is **not written**; it is only listed here, so the acceptance
 rule ("the 12 two-period files and 407 file-less rows are listed, not guessed") holds without
-putting a guess into `result`. A company whose run wrote nothing and skipped something is marked
-`partial` with a reason naming how many releases and why.
+putting a guess into `result`. A company with some releases answered and some skipped gets a
+`partial` run with a reason naming how many releases and why; a company with nothing answerable
+gets no run at all and appears only in the report's unanswered list.
 """
 
 from __future__ import annotations
@@ -164,9 +165,10 @@ def recompute_results_direction(
             reason=_run_reason(skipped) if skipped else None,
             params=PARAMS,
         )
-        save_run(conn, run, answers)
-        report.companies_recomputed += 1
-        report.answered += len(answers)
+        outcome = save_run(conn, run, answers)
+        if outcome.run_id is not None:
+            report.companies_recomputed += 1
+        report.answered += outcome.wrote
 
     return report
 
