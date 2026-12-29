@@ -12,9 +12,10 @@ than taken on trust.
 The **results store** and its **seed**: the database every later slice reads and writes, and the
 one-time load of what the studies have already found. And the **desktop app's shell**: an Electron
 app whose main process runs the store's read queries in a Python sidecar, with one screen — pick a
-company, read its latest stored report and each card's history. There is no sign-in and no check run
-yet, and the only network call is `bin/tipcheck-bhavcopy`, run by hand; see `docs/store.md` for the
-store's rules and [Layout](#layout) for where everything lives.
+company, read its latest stored report and each card's history — and **Upstox sign-in**, run by
+the app's main process with the token in the OS keychain. There is no check run yet, and the app
+fetches no prices or filings; `bin/tipcheck-bhavcopy`, run by hand, fetches NSE's daily price files.
+See `docs/store.md` for the store's rules and [Layout](#layout) for where everything lives.
 
 | Package | What it is |
 |---|---|
