@@ -101,11 +101,11 @@ def main(argv: list[str] | None = None, *, clock=lambda: datetime.now(IST)) -> i
               + (f"; stopped: {report.stopped}" if report.stopped else ""))
         return report.exit_code
 
-    if args.all and in_quiet_hours(clock()):
-        print("stopped: run --all is a heavy job, and 08:00-16:30 IST on a weekday is not its time",
-              file=sys.stderr)
-        return fetching.EXIT_MARKET_HOURS
     for company_id, name in _companies(conn, symbols):
+        if args.all and in_quiet_hours(clock()):
+            print("stopped: run --all is a heavy job, and 08:00-16:30 IST on a weekday is not its time",
+                  file=sys.stderr)
+            return fetching.EXIT_MARKET_HOURS
         prices = StorePrices(conn) if args.prices == "store" else NoPrices()
         report = recompute_company(conn, company_id, args.data_dir, prices=prices,
                                    step1=StoredStep1() if args.step1 == "stored" else None)

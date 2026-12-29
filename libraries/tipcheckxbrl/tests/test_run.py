@@ -229,6 +229,15 @@ def test_run_all_refuses_in_the_hosts_quiet_hours(store, data_dir, tmp_path, whe
     assert store.execute("SELECT count(*) FROM check_run").fetchone()[0] == 0
 
 
+def test_run_all_stops_before_the_next_company_once_quiet_hours_begin(store, data_dir, tmp_path):
+    times = iter([datetime(2026, 12, 29, 7, 59, tzinfo=IST), datetime(2026, 12, 29, 8, 0, tzinfo=IST)])
+    argv = ["run", "--db", str(tmp_path / "tipcheck.sqlite"), "--data-dir", str(data_dir), "--all"]
+    assert main(argv, clock=lambda: next(times)) == EXIT_MARKET_HOURS
+    # AUBANK (first by name) ran before 08:00 and keeps its runs; NAZARA was never started.
+    done = {r["company_id"] for r in store.execute("SELECT DISTINCT company_id FROM check_run")}
+    assert done == {AUBANK}
+
+
 def test_run_all_runs_after_1630(store, data_dir, tmp_path):
     argv = ["run", "--db", str(tmp_path / "tipcheck.sqlite"), "--data-dir", str(data_dir), "--all"]
     assert main(argv, clock=lambda: datetime(2026, 12, 29, 16, 30, tzinfo=IST)) == 0
