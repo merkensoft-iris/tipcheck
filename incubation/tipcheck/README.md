@@ -54,7 +54,8 @@ sidecar (Python)      the store's read queries and the Upstox price refresh; the
 The store is `tipcheck.sqlite` in Electron's `app.getPath('userData')` (or `TIPCHECK_USER_DATA`),
 and the sidecar's log is `logs/sidecar.log` beside it. On a first run the file is not there; the
 sidecar builds it from the newest seed pack — `seed/` in a checkout, `resources/seed/` in a packaged
-app — with the store's own loader, while the screen says the store is being prepared. Nothing is
+app — with the store's own loader, while the screen says the store is being prepared. A store on an
+older seed is brought up to that pack the same way, keeping the prices the user pulled. Nothing is
 ever written inside the app bundle: the embedded interpreter runs with `-I -B`, and the sidecar's
 environment sets `PYTHONDONTWRITEBYTECODE`.
 

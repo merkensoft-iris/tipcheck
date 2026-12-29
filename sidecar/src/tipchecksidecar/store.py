@@ -4,6 +4,8 @@ The app's database lives under Electron's user-data directory, never inside the 
 first run the file is not there yet, so it is built from the committed seed pack with the store's
 own loader — into a `.preparing` file beside it, renamed into place only once the load finished,
 so an interrupted first run leaves no half-loaded store that a later start would take as ready.
+A store that is already there takes the app's seed pack only when the pack is a newer version, in
+one transaction: a load that fails or is killed leaves the store as it was, and it is served so.
 
 The sidecar never writes an answer: `save.py` stays the only writer of those tables, and the
 connections the read routes use are `query_only`. The price refresh opens a writing connection of
@@ -20,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tipcheckstore import connect, schema_meta
-from tipcheckstore.loadseed import load_seed
+from tipcheckstore.loadseed import load_newer_seed, load_seed
 
 PREPARING = "preparing"
 READY = "ready"
@@ -29,7 +31,10 @@ FAILED = "failed"
 
 @dataclass
 class StoreState:
-    """Where the store is in its first-start preparation, as /health reports it."""
+    """Where the store is in its preparation, as /health reports it.
+
+    `reason` says why it failed; on a ready store, why a different seed pack was not loaded.
+    """
 
     db: Path
     seed: Path
@@ -57,13 +62,14 @@ class StoreState:
 
 
 def prepare(state: StoreState) -> None:
-    """Make `state.db` ready to read, building it from `state.seed` if it is not there yet.
+    """Make `state.db` ready to read: built from `state.seed`, or brought up to it if it is newer.
 
     Never raises: a failure is recorded on `state` in words, and the routes answer 503 with it.
     """
     started = time.monotonic()
     try:
         built = False
+        reason = None
         if not state.db.exists():
             _build_from_seed(state.db, state.seed)
             built = True
@@ -76,10 +82,20 @@ def prepare(state: StoreState) -> None:
                 load_seed(conn, state.seed)
                 version = schema_meta(conn, "seed_version")
                 built = True
+            elif not built:
+                try:
+                    load_newer_seed(conn, state.seed)
+                except Exception as exc:  # noqa: BLE001 - the store it had is still good to serve
+                    reason = (
+                        f"the seed pack {state.seed.name} was not loaded, and the store stays on"
+                        f" {version}: {type(exc).__name__}: {exc}"
+                    )
+                version = schema_meta(conn, "seed_version")
         finally:
             conn.close()
         state._set(
             state=READY,
+            reason=reason,
             seed_version=version,
             built_from_seed=built,
             seconds=round(time.monotonic() - started, 2),
