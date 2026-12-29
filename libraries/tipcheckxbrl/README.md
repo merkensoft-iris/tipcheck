@@ -63,8 +63,9 @@ by the split.
 
 Until the bars are in the store, `NoPrices` answers None for every release: **no valuation is
 written**, the study's answer stays current, and the run's report says why. `prices.StorePrices` is
-the object to hand the run once they are: it reads `price_bar` from the company's current
-`NSE_EQ|<ISIN>` series (the key the price layer stores) and sets `adjusted_to` from a
+the object to hand the run once they are: it reads `price_bar` from the company's
+`NSE_EQ|<ISIN>` series (the key the price layer stores), taking the last session before the day
+across every ISIN the company has had (the newest series on a tie), and sets `adjusted_to` from a
 vendor-adjusted series' `fetched_at`. `bin/tipcheck-xbrl run` reads closes this way by default
 (`--prices none` for `NoPrices`); it asks no vendor for anything, and with no bars in the store it
 prices nothing.
