@@ -70,8 +70,9 @@ vendor-adjusted series' `fetched_at`. `bin/tipcheck-xbrl run` reads closes this 
 prices nothing.
 
 A valuation whose trailing quarters or balance-sheet filing are not fetched yet (or failed, or are
-unreadable) is not written either, and the report gives the reason. A filing NSE never listed, or
-one held back, does not stop it; the measures that needed that filing say why they are missing.
+unreadable) is not written either, and the report gives the reason. A filing NSE never listed, one
+its archive answered 404 for, or one held back, does not stop it; the measures that needed that
+filing say why they are missing.
 
 ## Step 1 and the one `results_quality` answer
 
@@ -87,9 +88,10 @@ saved its own answers: it reads each release's current `results_quality` answer 
 less step 5's measures, and this run overwrites it in place with both. Step 1 runs first; a
 release step 1 did not answer is not written here either, nor is one whose year-earlier or
 six-months-earlier filing is not fetched yet (or failed, or is unreadable): step 1's answer stays
-current until a later fetch brings the file in. A filing NSE never listed, or one held back, is a
-permanent gap; that release is written, and each measure that needed the filing says so. Re-running step 1 on its own afterwards
-would drop the signs again, so the two run in that order.
+current until a later fetch brings the file in. A filing NSE never listed, one its archive answered
+404 for, or one held back, is a permanent gap; that release is written, and each measure that needed
+the filing says so. Re-running step 1 on its own afterwards would drop the signs again, so the two
+run in that order.
 
 ## How close the recompute comes to v4
 

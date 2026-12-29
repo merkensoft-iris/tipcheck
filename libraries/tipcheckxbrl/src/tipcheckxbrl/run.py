@@ -251,6 +251,8 @@ class Company:
                 " ORDER BY fetched_at DESC, source_id DESC LIMIT 1",
                 (SOURCE_KIND, filing.locator),
             ).fetchone()
+            if failed is not None and failed["outcome"] == "absent":
+                return Read(Gap("not_in_filing", failed["detail"]))
             if failed is not None:
                 return Read(Gap("unavailable", f"the fetch {failed['outcome']}: {failed['detail']}"))
             return Read(Gap("unavailable", "the XBRL file has not been fetched yet"))

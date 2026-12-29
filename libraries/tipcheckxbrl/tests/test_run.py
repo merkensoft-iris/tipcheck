@@ -220,6 +220,26 @@ def test_signs_over_an_unfetched_six_months_earlier_filing_are_not_written(store
     assert _answer(store, NAZARA, "results_quality", SEP_2025)[0] is None
 
 
+def test_a_404_from_the_archive_is_a_permanent_gap_and_the_release_is_written(store, data_dir):
+    name = "INDAS_112296_1226476_14082024062039.xml"
+    detail = f"404 from NSE's archive: https://nsearchives.nseindia.in/corporate/xbrl/{name}"
+    with store:
+        store.execute(
+            "INSERT INTO source (kind, locator, fetched_at, outcome, detail)"
+            " VALUES ('nse_results_xbrl', ?, '2026-12-20T00:00:00+05:30', 'absent', ?)",
+            (locator(NAZARA, name), detail))
+    report = recompute_company(store, NAZARA, data_dir, prices=Closes(NAZARA_CLOSES),
+                               step1=Direction({"2025-06-30": "up"}), now=lambda: NOW)
+    # Jun-2024's fetch answered 404: Jun-2025's year-earlier filing and Mar-2025's trailing quarter.
+    _, jun = _answer(store, NAZARA, "results_quality", "release/2025-06-30/C")
+    assert (jun["margin_change"]["status"], jun["margin_change"]["reason"]) == (
+        "not_in_filing", f"the same quarter a year earlier: {detail}")
+    _, mar = _answer(store, NAZARA, "valuation", "release/2025-03-31/C")
+    assert (mar["pe"]["status"], mar["pe"]["reason"]) == (
+        "not_in_filing", f"a quarter of the trailing twelve months: {detail}")
+    assert ("release/2024-06-30/C", detail) in report.not_answered["balance_sheet"]
+
+
 def test_signs_over_a_year_earlier_release_never_filed_are_written_with_the_gap(store, data_dir):
     _listed_without_file(store, NAZARA, "2024-06-30", "C")
     recompute_company(store, NAZARA, data_dir, step1=Direction({"2025-06-30": None}), now=lambda: NOW)
