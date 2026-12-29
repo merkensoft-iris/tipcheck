@@ -166,7 +166,7 @@ def recompute_results_direction(
             params=PARAMS,
         )
         outcome = save_run(conn, run, answers)
-        if outcome.run_id is not None:
+        if outcome.wrote:
             report.companies_recomputed += 1
         report.answered += outcome.wrote
 
