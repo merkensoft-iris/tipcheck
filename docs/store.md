@@ -129,6 +129,7 @@ change, restatement or split.
 | Results and shareholding XBRL, parsed facts | `data/raw/nse/`; `filing`, `filing_fact`, `shareholding` | a new or revised filing is listed; a revision is a new row |
 | Corporate actions | `corporate_action` | every pull — a new split invalidates the price series |
 | Upstox day bars and benchmarks | `data/raw/upstox/`; `price_series`, `price_bar` | topped up from the last day; a mismatch or a split since the last pull forces a **full re-pull as a new series**, because Upstox re-adjusts its history on a split |
+| NSE bhavcopy day bars, whole market (`vendor = nse_bhavcopy`, `adjustment = raw`) | `data/raw/nse/bhavcopy/`; `price_series`, `price_bar` | one file per session, loaded by `bin/tipcheck-bhavcopy`; a date already held is not re-asked for, `--refetch` picks up a correction and its bars replace the date's — see `libraries/nsebhavcopy/README.md` |
 | News | `news_item` | topped up |
 | Check answers | `result`, `measure` | per subject, when its digest or the check version changes |
 | The evidence pack | `evidence` | a new `pack_version` |
