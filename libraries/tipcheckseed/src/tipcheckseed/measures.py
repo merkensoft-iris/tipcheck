@@ -236,12 +236,21 @@ _add("risks_news", "text", {
 })
 _add("shareholding", "pct", {
     "promoter_pct": ("Promoters' holding", ""),
-    "encumbered_pct_of_promoter": ("Pledged, as a share of the promoters' holding", ""),
-    "encumbered_pct_of_all": ("Pledged, as a share of all shares", ""),
+    "encumbered_pct_of_promoter": (
+        "Encumbered (pledged or otherwise), as a share of the promoters' holding",
+        "Every promoter share the filing reports as encumbered: pledged, under a non-disposal undertaking or otherwise, not the pledge alone",
+    ),
+    "encumbered_pct_of_all": (
+        "Encumbered (pledged or otherwise), as a share of all shares",
+        "Every promoter share the filing reports as encumbered: pledged, under a non-disposal undertaking or otherwise, not the pledge alone",
+    ),
 })
 _add("shareholding", "pp", {
     "promoter_change": ("Promoters' holding, change on the previous filing", ""),
-    "encumbered_change": ("Pledged share, change on the previous filing", ""),
+    "encumbered_change": (
+        "Encumbered share of all shares, change on the previous filing",
+        "The change in encumbered_pct_of_all: pledged, non-disposal undertaking and other encumbrance together",
+    ),
 })
 
 

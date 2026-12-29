@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 for package in ("tipcheckstore", "tipcheckrecompute"):
     sys.path.insert(0, str(ROOT / "libraries" / package / "src"))
 
-from tipcheckrecompute.__main__ import main
+from tipcheckrecompute.results_direction_cli import main
 
 if __name__ == "__main__":
     sys.exit(main())

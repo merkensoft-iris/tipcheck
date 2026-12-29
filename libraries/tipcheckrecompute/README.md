@@ -1,16 +1,44 @@
 # tipcheckrecompute
 
-The recompute of the 550's releases (design-report.md section 2.10) — step 1 only: **results
-direction** from `financials.csv`, no network.
+The recompute of the 550 companies' releases, `design-report.md` section 2.10: six steps, each
+reproducing one of the study's methods (v2-v5) with TipCheck's own code and inputs, labelled
+`origin = 'recomputed'`, `study_id = 'recompute:v3v4'`, `version = 'recompute-v3v4/1'`, and written
+through `tipcheckstore.save.save_run` — the only writer of answers, per `docs/store.md`.
+
+So far:
+
+- `pledges` (step 6, the v5 pledge method): the `shareholding` check's measures
+  (`promoter_pct`, `promoter_change`, `encumbered_pct_of_promoter`, `encumbered_pct_of_all`,
+  `encumbered_change`), read only from the `filing` and `shareholding` tables already in the store.
+  No network call, and no other input file.
+  The `encumbered_*` measures count the filing's whole promoter encumbrance (`enc_shares`:
+  pledged, non-disposal undertaking and other together), as the v5 method does, not the
+  pledge alone.
+  A filing with no XBRL file or an unparsable encumbrance section is not written; that
+  company's run records `partial` with each category and its count as the reason.
+- `direction` (step 1, results direction): the `results_quality` check's answers, read from
+  `financials.csv`, no network. See [Results direction](#results-direction-step-1) below.
+
+Each step reads what it needs from the store (and, where the design says so, the recovered study
+files named in `design-report.md`'s table for that step) and writes nothing else may write.
+
+## Results direction (step 1)
+
+Step 1 of design-report.md section 2.10: **results direction** from `financials.csv`, no
+network.
 
 Profit against the same quarter a year earlier on the same basis, else the previous quarter;
 within ±5% flat. The previous quarter means the one immediately before, on the same basis (its
-period end at most 100 days earlier); a release with neither is not answered. This gives
-direction, change, a size bucket, revenue agreement, acceleration and a loss flag for every row
-of `financials.csv` — the 12 two-period files and the 407 file-less rows included, each one
-listed with why it could not be answered rather than guessed.
+period end at most 100 days earlier); a release with neither is not answered. Every other
+"previous quarter" read — `profit_qoq`, `revenue_qoq`, the loss flag's previous quarter, the
+revenue-agreement fallback and acceleration's prior quarter — uses the same limit, on any basis:
+where the quarter immediately before has no release, `profit_qoq` and `revenue_qoq` are stored as
+`unavailable` with the reason, and the others leave it out. This gives direction, change, a size
+bucket, revenue agreement, acceleration and a loss flag for every row of `financials.csv` — the 12
+two-period files and the 407 file-less rows included, each one listed with why it could not be
+answered rather than guessed.
 
-## Layout
+### Layout
 
 - `financials.py` — reads `financials.csv`; finds the 407 rows with no XBRL file and the 12
   files listed against two periods a year apart (held back per `docs/store.md`'s correction
@@ -25,7 +53,7 @@ listed with why it could not be answered rather than guessed.
   `tipcheckstore.save_run`, and collects a `RecomputeReport` of what it answered and what it did
   not, for the acceptance rule ("listed, not guessed").
 
-## Running it
+### Running it
 
 ```sh
 bin/tipcheck-recompute-results-direction --db data/tipcheck.sqlite \
@@ -36,15 +64,15 @@ bin/tipcheck-recompute-results-direction --db data/tipcheck.sqlite \
 The store must already hold `filing` rows for the releases in `financials.csv` (the seed loads
 them); a release with no filing row in the store is reported as unanswered rather than guessed.
 
-## What it does not do
+### What it does not do
 
-Steps 2–6 of section 2.10 (the reaction session, the price read, market context, XBRL-level
-quality/valuation, pledges) need day prices or a re-fetch of the XBRL files and are out of scope
+Steps 2–5 of section 2.10 (the reaction session, the price read, market context, XBRL-level
+quality/valuation) need day prices or a re-fetch of the XBRL files and are out of scope
 here. `quarter_context` is carried through from `financials.csv` as the harvester wrote it; this
 step does not re-read the XBRL itself to confirm whether a figure is quarter-only or
 year-to-date.
 
-## Checked against `events.csv`, by name
+### Checked against `events.csv`, by name
 
 `v2/report.md` (the method's own writeup) was not recovered, so this step is built from
 design-report.md's own description of it (section 2.10, step 1) and then run over the real
@@ -58,6 +86,11 @@ full 14,141 rows of `financials.csv` against the committed seed (`seed/2026-12-v
   one, such as ABB 2025-09-30 C, whose latest earlier Consolidated release is 2022-06-30 — and 11
   where the base quarter's profit is exactly zero) — matching design-report.md's own
   counts for the 407 file-less rows and the 12 two-period files exactly.
+- Of the 12,649 answered, 178 have no release for the quarter immediately before (e.g.
+  ABCAPITAL 2019-12-31, whose latest earlier release is 2018-12-31): their `profit_qoq` and
+  `revenue_qoq` are `unavailable`, 80 of them read acceleration "n/a" and one loses its loss flag
+  from an older quarter. None of them is among `events.csv`'s releases, so the agreement figures
+  below are unchanged by it.
 - Of `events.csv`'s 3,662 releases, 88 are a company's first-ever filing in `financials.csv` (new
   listings such as AEGISVOPAK, BLUESTONE, EMMVEE) — this step leaves them unanswered for the same
   reason `events.csv` itself reads "n/a" for them.
@@ -69,12 +102,13 @@ Two rules follow the study's own answers rather than a narrower reading of the m
 
 - **Acceleration** compares this quarter's year-on-year profit change (read regardless of basis,
   as the `profit_yoy` measure is) against the previous quarter's, whichever base each quarter's
-  direction used. It reads "n/a" only where either quarter has no year-ago release or the
-  previous quarter was not answered. ABB's 2026-03-31 and 2026-06-30 releases are QoQ-based and
-  `events.csv` still reads them faster and slower than the prior quarter.
-- **The loss flag** reads "loss in quarter or base" when the quarter, its base or the previous
-  quarter is a loss. 63MOONS's 2025-03-31 release is a profit against a profit a year earlier,
-  but 2024-12-31 was a loss, and `events.csv` flags it.
+  direction used. It reads "n/a" only where either quarter has no year-ago release, the quarter
+  immediately before has no release, or it was not answered. ABB's 2026-03-31 and 2026-06-30
+  releases are QoQ-based and `events.csv` still reads them faster and slower than the prior
+  quarter.
+- **The loss flag** reads "loss in quarter or base" when the quarter, its base or the quarter
+  immediately before is a loss. 63MOONS's 2025-03-31 release is a profit against a profit a year
+  earlier, but 2024-12-31 was a loss, and `events.csv` flags it.
 
 Revenue's own year-on-year and quarter-on-quarter changes are read regardless of basis too:
 ABB's 2025-12-31 release reads `profit_base = QoQ` (its 2024-12-31 release was Standalone), but

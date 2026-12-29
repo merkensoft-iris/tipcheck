@@ -7,14 +7,14 @@ filings and prices, run the checks, read the report.
 Built in this order, checks last: **the store and its seed**, then the screens (here now: the
 Electron shell, its Python sidecar, the first screen and Upstox sign-in), then day data (here now:
 Upstox's in `libraries/upstoxday` and the sidecar's refresh routes, NSE's in `libraries/nsebhavcopy`),
-then the recompute of the 550's releases (its first, price-free step is here now), then the checks
+then the recompute of the 550's releases (its first, price-free steps are here now), then the checks
 themselves.
 
 ## Layout
 
 | Directory | What lives there |
 |---|---|
-| `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/`. `tipcheckstore` is the store; `tipcheckseed` is the one-time seed builder; `upstoxday` pulls Upstox day candles; `nsebhavcopy` fetches NSE's daily files into the store; `tipcheckrecompute` is the recompute of the 550's releases |
+| `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/`. `tipcheckstore` is the store; `tipcheckseed` is the one-time seed builder; `upstoxday` pulls Upstox day candles; `nsebhavcopy` fetches NSE's daily files into the store; `tipcheckrecompute` is the recompute of the 550's releases, one module per step |
 | `bin/` | Command-line entry points. They put the libraries on `sys.path` themselves, so no install step is needed |
 | `seed/<version>/` | The committed seed pack: one CSV per table, `MANIFEST.json`, `SHA256SUMS`. Rebuilt by `bin/tipcheck-seed`, never edited by hand |
 | `docs/` | `store.md` is the store's rules — read it before changing anything under `libraries/tipcheckstore/` |

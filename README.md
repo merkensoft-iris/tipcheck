@@ -13,8 +13,9 @@ The **results store** and its **seed**: the database every later slice reads and
 one-time load of what the studies have already found. And the **desktop app's shell**: an Electron
 app whose main process runs the store's read queries in a Python sidecar, with one screen — pick a
 company, read its latest stored report and each card's history — and **Upstox sign-in**, run by
-the app's main process with the token in the OS keychain. And the first step of the **recompute**
-of the 550's releases: results direction from the studies' `financials.csv`, written through the
+the app's main process with the token in the OS keychain. And the first steps of the **recompute**
+of the 550's releases: results direction from the studies' `financials.csv`, and the shareholding
+check's pledge measures, rebuilt from the filings already in the store, both written through the
 store's save routine. There is no check run yet, and the app fetches no prices or filings: the
 sidecar can bring a company's or a benchmark's Upstox day candles up to date, given an access token
 on the call, but nothing in the app calls it yet. `bin/tipcheck-bhavcopy`, run by hand, fetches
@@ -27,7 +28,7 @@ See `docs/store.md` for the store's rules and [Layout](#layout) for where everyt
 | `libraries/tipcheckseed/` | The one-time seed builder: reads the studies' own output files from a path given on the command line, never fetches, and writes the committed `seed/<version>/` pack |
 | `libraries/upstoxday/` | Upstox day candles for a company or a benchmark: the top-up and re-pull rule, kept as `price_series` and `price_bar` rows |
 | `libraries/nsebhavcopy/` | NSE's daily bhavcopy files: one per session, kept raw and parsed into the store's day bars |
-| `libraries/tipcheckrecompute/` | The recompute of the 550's releases, step 1 (results direction from `financials.csv`): reads the studies' recovered files from a path given on the command line, never fetches, writes through the save routine. Its `README.md` names every difference from the study's own answers |
+| `libraries/tipcheckrecompute/` | The recompute of the 550 companies' releases, one module per step, writing through the store's save routine; so far step 1 (results direction from `financials.csv`, read from a path given on the command line, never fetched) and the pledge step. Its `README.md` names every difference from the study's own answers |
 | `sidecar/` | The sidecar: the store's read queries and the Upstox price refresh, over loopback HTTP, behind a per-launch token, for the app's main process only |
 | `incubation/tipcheck/` | The desktop app: Electron main, preload and renderer; the SidecarManager and its three launch modes; packaging |
 
@@ -53,6 +54,9 @@ bin/tipcheck-load-seed --db data/tipcheck.sqlite --seed seed/2026-12-v1
 
 # Rebuild the seed pack from the studies' own files (needs those files; never fetches)
 bin/tipcheck-seed --staged <staged-dir> --recovered <recovered-dir> --out seed/2026-12-v1
+
+# Recompute the shareholding check's pledge measures from the store (no network)
+bin/tipcheck-recompute-pledges --db data/tipcheck.sqlite
 
 # Recompute results direction into the store (needs the seeded store and the studies' financials.csv)
 bin/tipcheck-recompute-results-direction --db data/tipcheck.sqlite \

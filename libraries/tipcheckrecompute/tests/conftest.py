@@ -1,4 +1,6 @@
-"""A small store with one company and a handful of its filings, for the recompute's own tests."""
+"""A small store: NAZARA (company_id 1) for the pledge recompute, AADHARHFC (company_id 3) for
+the results-direction recompute. company_id 2 is left free for tests that add their own company
+(test_pledges.py's OTHERCO)."""
 
 from __future__ import annotations
 
@@ -15,11 +17,25 @@ def store(tmp_path) -> sqlite3.Connection:
     conn = connect(tmp_path / "tipcheck.sqlite")
     with conn:
         conn.execute(
-            "INSERT INTO company (company_id, display_name, created_at) VALUES (1, 'AADHARHFC', ?)",
+            "INSERT INTO company (company_id, display_name, created_at) VALUES (1, 'NAZARA', ?)",
             (AT,),
         )
         conn.execute(
-            "INSERT INTO company_alias (company_id, kind, value) VALUES (1, 'nse_symbol', 'AADHARHFC')"
+            "INSERT INTO company (company_id, display_name, created_at) VALUES (3, 'AADHARHFC', ?)",
+            (AT,),
+        )
+        conn.execute(
+            "INSERT INTO company_alias (company_id, kind, value) VALUES (3, 'nse_symbol', 'AADHARHFC')"
+        )
+        conn.executemany(
+            "INSERT INTO measure_def (name, label, unit, check_id) VALUES (?,?,?,?)",
+            [
+                ("promoter_pct", "Promoters' holding", "pct", "shareholding"),
+                ("promoter_change", "Promoters' holding, change on the previous filing", "pp", "shareholding"),
+                ("encumbered_pct_of_promoter", "Encumbered (pledged or otherwise), as a share of the promoters' holding", "pct", "shareholding"),
+                ("encumbered_pct_of_all", "Encumbered (pledged or otherwise), as a share of all shares", "pct", "shareholding"),
+                ("encumbered_change", "Encumbered share of all shares, change on the previous filing", "pp", "shareholding"),
+            ],
         )
     return conn
 

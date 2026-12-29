@@ -39,7 +39,7 @@ def _seed_aadharhfc_filings(store):
     for period_end in (
         "2024-03-31", "2024-06-30", "2024-09-30", "2024-12-31", "2025-03-31", "2025-06-30",
     ):
-        add_filing(store, 1, period_end)
+        add_filing(store, 3, period_end)
 
 
 def test_recompute_writes_answers_marks_partial_and_lists_what_it_could_not_answer(store, tmp_path):
@@ -59,7 +59,7 @@ def test_recompute_writes_answers_marks_partial_and_lists_what_it_could_not_answ
     assert statuses[("UNKNOWNCO", "2024-03-31")] == "no_filing_in_store"
 
     run = store.execute(
-        "SELECT * FROM check_run WHERE company_id = 1 AND check_id = ?", (CHECK_ID,)
+        "SELECT * FROM check_run WHERE company_id = 3 AND check_id = ?", (CHECK_ID,)
     ).fetchone()
     assert run["version"] == VERSION
     assert run["origin"] == ORIGIN
@@ -69,7 +69,7 @@ def test_recompute_writes_answers_marks_partial_and_lists_what_it_could_not_answ
     assert run["n_added"] == 5
 
     results = store.execute(
-        "SELECT subject, code FROM result WHERE company_id = 1 AND check_id = ? ORDER BY subject",
+        "SELECT subject, code FROM result WHERE company_id = 3 AND check_id = ? ORDER BY subject",
         (CHECK_ID,),
     ).fetchall()
     by_subject = {row["subject"]: row["code"] for row in results}
@@ -99,10 +99,10 @@ def test_recompute_writes_answers_marks_partial_and_lists_what_it_could_not_answ
         )
     }
     dec_filing_id = store.execute(
-        "SELECT filing_id FROM filing WHERE company_id = 1 AND period_end = '2024-12-31'"
+        "SELECT filing_id FROM filing WHERE company_id = 3 AND period_end = '2024-12-31'"
     ).fetchone()["filing_id"]
     sep_filing_id = store.execute(
-        "SELECT filing_id FROM filing WHERE company_id = 1 AND period_end = '2024-09-30'"
+        "SELECT filing_id FROM filing WHERE company_id = 3 AND period_end = '2024-09-30'"
     ).fetchone()["filing_id"]
     assert inputs == {("filing", dec_filing_id), ("filing", sep_filing_id)}
 
