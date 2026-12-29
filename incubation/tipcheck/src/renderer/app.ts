@@ -122,7 +122,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
       }
       case "running":
         if (!store || store.state === "preparing") {
-          line("Preparing your store from the seed — the first start only, it takes a minute or so…");
+          line("Preparing your store from the seed — on the first start and after an update, it can take a minute or so…");
         } else if (store.state === "failed") {
           status.classList.add("bad");
           line(`The store could not be prepared: ${store.reason ?? "no reason given"}.`);

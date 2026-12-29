@@ -4,10 +4,11 @@ The TipCheck results store: the database the app reads, and the only code that w
 
 ```python
 from tipcheckstore import connect, read
-from tipcheckstore.loadseed import load_seed
+from tipcheckstore.loadseed import load_newer_seed, load_seed
 
 conn = connect("data/tipcheck.sqlite")      # creates or migrates the file
 load_seed(conn, "seed/2026-12-v2")          # first start; a second call writes nothing
+load_newer_seed(conn, "seed/2026-12-v2")    # a later start: only if the pack is newer than the store's
 
 company_id = read.find_company(conn, "PVR")[0]["company_id"]   # the old symbol still finds it
 card = read.card_price_reaction(conn, company_id)

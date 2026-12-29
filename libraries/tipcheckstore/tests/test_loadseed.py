@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import sqlite3
+
+import pytest
+
+from storetest import add_source
 from tipcheckstore import connect, pack as packmod
-from tipcheckstore.loadseed import load_seed
+from tipcheckstore.loadseed import load_newer_seed, load_seed
+from tipcheckstore.save import Answer, Measure, RunSpec, save_run
 
 AT = "2026-12-14T00:00:00+05:30"
 
@@ -80,8 +86,6 @@ def test_the_correction_keeps_the_study_value_beside_the_corrected_one(tmp_path)
 
 
 def test_a_pack_that_does_not_match_its_sums_is_refused(tmp_path):
-    import pytest
-
     out = packmod.write_pack(tiny_pack(), tmp_path / "seed")
     (out / "result.csv").write_text("result_key\nbroken\n", encoding="utf-8")
     with pytest.raises(packmod.PackError):
@@ -155,3 +159,95 @@ def test_a_newer_seed_settles_a_filings_length_and_keeps_the_prices_pulled_since
 
     load_seed(conn, newer)
     assert _everything(conn) == after
+
+
+# --- a newer seed for a store that is already there -------------------------
+
+
+def _user_rows(conn):
+    """What a user's own store holds by now: pulled prices with their source, and a run in the app."""
+    source = add_source(conn, "upstox_day", "raw/upstox_day/x.json", "aa", "2026-12-28T18:00:00+05:30")
+    with conn:
+        conn.execute(
+            "INSERT INTO price_series (instrument_key, vendor, adjustment, fetched_at, source_id)"
+            " VALUES ('NSE_EQ|INE418L01047', 'upstox', 'vendor_adjusted', ?, ?)", (AT, source))
+        conn.execute("INSERT INTO price_bar VALUES (1, '2026-12-28', 1, 2, 0.5, 1.5, 100)")
+        conn.execute("INSERT INTO check_def (check_id, version, title) VALUES ('valuation', 'app/1', 'Valuation')")
+    save_run(
+        conn,
+        RunSpec(company_id=1, check_id="valuation", version="app/1", origin="app", started_at=AT),
+        [Answer(company_id=1, check_id="valuation", subject="release/2025-09-30/C",
+                subject_date="2025-09-30", computed_at=AT, measures=[Measure("pe", 99.0)],
+                inputs=[("source", source)])],
+    )
+
+
+def _versions(tmp_path, held, offered, *, spoil=None):
+    """A store on seed `held` with a user's own rows, and a pack `offered` that settles a filing."""
+    conn = connect(tmp_path / "t.sqlite")
+    load_seed(conn, packmod.write_pack(
+        _pack_with_a_filing(held, months=3, facts=[("quarter", 80.0, "ok")], corrected=False),
+        tmp_path / "held",
+    ))
+    _user_rows(conn)
+    seed = _pack_with_a_filing(
+        offered, months=6, corrected=True,
+        facts=[("ytd", 80.0, "ok"), ("quarter", None, "not_in_filing")],
+    )
+    if spoil:
+        spoil(seed)
+    return conn, packmod.write_pack(seed, tmp_path / "offered")
+
+
+@pytest.mark.parametrize("held, offered", [
+    ("2026-12-v1", "2026-12-v2"), ("2026-12-v9", "2026-12-v10"), ("2026-12-v10", "2027-01-v1"),
+])
+def test_a_newer_version_is_loaded_and_what_the_user_has_is_kept(tmp_path, held, offered):
+    conn, newer = _versions(tmp_path, held, offered)
+    before = _everything(conn)
+    assert load_newer_seed(conn, newer).seed_version == offered
+    after = _everything(conn)
+    assert conn.execute("SELECT period_months FROM filing").fetchone()[0] == 6
+    for table in ("price_series", "price_bar", "result", "measure", "result_superseded"):
+        assert after[table] == before[table], table
+    assert set(before["source"]) < set(after["source"])
+    assert set(before["check_run"]) <= set(after["check_run"])
+    assert load_newer_seed(conn, newer) is None
+    assert _everything(conn) == after
+
+
+@pytest.mark.parametrize("held, offered", [
+    ("2026-12-v2", "2026-12-v2"), ("2026-12-v10", "2026-12-v9"), ("2027-01-v1", "2026-12-v2"),
+    ("tiny", "tiny"),
+])
+def test_the_same_or_an_older_version_does_nothing(tmp_path, held, offered):
+    conn, pack = _versions(tmp_path, held, offered)
+    before = _everything(conn)
+    assert load_newer_seed(conn, pack) is None
+    assert _everything(conn) == before
+
+
+@pytest.mark.parametrize("held, offered", [
+    ("2026-12-v1", "2026-12-v2-rc1"), ("mine", "2026-12-v2"), ("2026-12-v1", "2027"),
+])
+def test_a_version_of_another_form_is_left_alone_not_guessed(tmp_path, held, offered):
+    conn, pack = _versions(tmp_path, held, offered)
+    before = _everything(conn)
+    with pytest.raises(ValueError, match="is not of the form"):
+        load_newer_seed(conn, pack)
+    assert _everything(conn) == before
+
+
+def test_a_load_that_fails_in_the_middle_leaves_the_store_as_it_was(tmp_path):
+    """The pack's sums are right, and its filings go in, before an answer nothing defines."""
+    def spoil(seed):
+        seed.add("measure", {"result_key": "2", "name": "undefined", "value": 1.0, "text": None,
+                             "status": "ok", "reason": None})
+        seed.add("result", dict(seed.rows["result"][0], result_key="2", subject="release/2025-06-30/C"))
+
+    conn, broken = _versions(tmp_path, "2026-12-v1", "2026-12-v2", spoil=spoil)
+    before = _everything(conn)
+    with pytest.raises(sqlite3.IntegrityError):
+        load_newer_seed(conn, broken)
+    assert not conn.in_transaction
+    assert _everything(conn) == before

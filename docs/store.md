@@ -170,7 +170,7 @@ the raw files, re-run the checks. Only saved checks, the run log and the audit t
 `seed/<version>/` is committed: one CSV per table, a `MANIFEST.json` saying what each input file was
 (path, sha256, bytes, study id) and a `SHA256SUMS`. The loader checks the sums before reading a row,
 and runs every answer through the save routine as `study_import` runs — which is why **loading the
-seed twice writes nothing and adds no run**.
+seed twice writes nothing and adds no run**. A load is one transaction: whole, or not at all.
 
 Building the pack twice from the same inputs gives a byte-identical `SHA256SUMS`: tables are sorted,
 keys are assigned in a fixed traversal order, and nothing records the wall clock. The manifest
@@ -239,6 +239,7 @@ out this way is stored.
 
 Loading a newer pack into a store that already holds an older one updates the filing's length, its
 facts and the affected study answers in place, and leaves prices and everything the app wrote alone.
+The app does this at start when its pack is newer than the store's (`sidecar/README.md`).
 
 ## What the seed holds, and what it cannot
 

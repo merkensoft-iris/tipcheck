@@ -11,11 +11,13 @@ import json
 import sqlite3
 import subprocess
 import sys
+import time
 
 import pytest
 
 from sidecartest import ENTRY, SEED_DIR, start
 from tipchecksidecar.store import StoreState, open_read, prepare
+from tipcheckstore import connect
 
 pytestmark = pytest.mark.skipif(not SEED_DIR.is_dir(), reason="the committed seed pack is not here")
 
@@ -109,6 +111,96 @@ def test_a_second_start_reads_the_store_already_there(seeded, tmp_path):
         assert again.call("/companies?q=NAZARA")[0] == 200
     finally:
         assert again.stop() == 0
+
+
+HONASA_MONTHS = (
+    "SELECT period_months FROM filing f JOIN company_alias a USING (company_id)"
+    " WHERE a.value = 'HONASA' AND f.kind = 'results' AND f.period_end = '2025-09-30'"
+)
+
+
+@pytest.fixture
+def older(seeded, tmp_path):
+    """A store on an older seed, with one filing's length as that seed had it and prices pulled."""
+    db = tmp_path / "tipcheck.sqlite"
+    source, conn = connect(seeded.db), connect(db)
+    source.backup(conn)
+    source.close()
+    with conn:
+        conn.execute("UPDATE schema_meta SET value = '2026-12-v1' WHERE key = 'seed_version'")
+        conn.execute(
+            "UPDATE filing SET period_months = 3 WHERE filing_id ="
+            f" ({HONASA_MONTHS.replace('period_months', 'filing_id', 1)})"
+        )
+        conn.execute(
+            "INSERT INTO price_series (instrument_key, vendor, adjustment, fetched_at)"
+            " VALUES ('NSE_EQ|X', 'upstox', 'vendor_adjusted', '2026-12-28T18:00:00+05:30')"
+        )
+        conn.execute("INSERT INTO price_bar VALUES (1, '2026-12-28', 1, 2, 0.5, 1.5, 100)")
+    conn.close()
+    return db
+
+
+def _reads(db, *queries):
+    conn = open_read(db)
+    try:
+        return [conn.execute(query).fetchone()[0] for query in queries]
+    finally:
+        conn.close()
+
+
+def _wait_until_loading(db):
+    """Until the load's transaction is open: no one else can start to write."""
+    conn = sqlite3.connect(db, timeout=0, isolation_level=None)
+    try:
+        for _ in range(3000):
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError:
+                return
+            conn.execute("ROLLBACK")
+            time.sleep(0.01)
+    finally:
+        conn.close()
+    raise AssertionError("the load never began")
+
+
+def test_a_newer_seed_reaches_a_store_that_is_already_there(older):
+    """Killed half-way it changes nothing; a second start during the load is harmless."""
+    killed = start(older)
+    _wait_until_loading(older)
+    assert killed.call("/companies?q=HONASA")[1]["error"] == "store_preparing"
+    killed.proc.kill()
+    killed.proc.wait()
+    assert _reads(older, HONASA_MONTHS, "SELECT count(*) FROM price_bar") == [3, 1]
+
+    first = start(older)
+    _wait_until_loading(older)
+    second = start(older)
+    try:
+        assert first.wait_store()["seed_version"] == SEED_DIR.name
+        store = second.wait_store()
+        assert store["seed_version"] in ("2026-12-v1", SEED_DIR.name)
+        assert store["reason"] is None or "locked" in store["reason"]
+        for sidecar in (first, second):
+            assert sidecar.call("/companies?q=HONASA")[0] == 200
+    finally:
+        assert (first.stop(), second.stop()) == (0, 0)
+    assert _reads(
+        older, HONASA_MONTHS, "SELECT count(*) FROM price_bar",
+        "SELECT value FROM schema_meta WHERE key = 'seed_version'", "PRAGMA quick_check",
+    ) == [6, 1, SEED_DIR.name, "ok"]
+
+
+def test_a_newer_seed_that_cannot_be_loaded_leaves_the_store_ready_on_its_own(older, tmp_path):
+    pack = tmp_path / "2026-12-v2"
+    pack.mkdir()
+    (pack / "MANIFEST.json").write_text('{"seed_version": "2026-12-v2"}')
+    state = StoreState(db=older, seed=pack)
+    prepare(state)
+    said = state.as_dict()
+    assert (said["state"], said["seed_version"]) == ("ready", "2026-12-v1")
+    assert "2026-12-v2 was not loaded, and the store stays on 2026-12-v1: PackError" in said["reason"]
 
 
 def test_a_missing_seed_is_a_failed_store_in_words(tmp_path):
