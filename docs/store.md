@@ -236,11 +236,13 @@ unanswered (`libraries/tipcheckrecompute/README.md`). The answers read from the 
 settled length from the store too (`libraries/tipcheckxbrl/README.md`).
 
 **What a card shows for such a quarter is decided when it is read, by one switch**,
-`SHOW_DERIVED_QUARTER` in `libraries/tipcheckstore/src/tipcheckstore/quarter.py`. Off (the default),
-revenue and profit read `not_in_filing`. On, they are the half-year less the quarter before it on
-the same basis, labelled "half-year less June" (or whichever quarter it was), and still
-`not_in_filing` where that quarter is not on file. EPS is `not_in_filing` either way. Nothing worked
-out this way is stored.
+`SHOW_DERIVED_QUARTER` in `libraries/tipcheckstore/src/tipcheckstore/quarter.py`. On, as it is,
+revenue and profit are the half-year less the quarter before it on the same basis, labelled
+"half-year less June; worked out, not reported" (or whichever quarter it was), and `not_in_filing`
+where that quarter is not on file. Off, they read `not_in_filing`. Either way EPS is
+`not_in_filing`, and so is every figure of the three held-back filings, with the reason that their
+period is not settled. Nothing worked out this way is stored, and nothing is judged, compared or
+counted from it.
 
 Loading a newer pack into a store that already holds an older one updates the filing's length, its
 facts and the affected study answers in place, and leaves prices and everything the app wrote alone.

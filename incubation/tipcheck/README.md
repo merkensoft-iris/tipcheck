@@ -144,7 +144,7 @@ A gap is named where it appears, from a fact in the store or in the app. Shown t
 | A bank | cards 6 and 7: the latest results filing's own form is the banking one |
 | Too few results | cards 2, 4 and 5: under five counted |
 | A month has not passed | cards 2 and 5: answers stored as `too_recent`, with their reason |
-| A filing with only half-year figures | card 1: the filing is stored as 6 months, with the quarter's figures `not_in_filing` |
+| A filing with only half-year figures | card 1: the filing is stored as 6 months, with the quarter's figures `not_in_filing`. Profit and revenue are shown worked out from the quarter before, labelled so, where it is on file; the quarter is not judged |
 | Failed a data check | card 6: figures stored as `held_back`, with their reason |
 | No news archive | the news row and card 8: the dates the stored news check covers, or that there is none |
 | Not computed | card 5, against the average stock: nothing computes it, and it needs every NSE stock's prices |

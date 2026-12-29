@@ -143,33 +143,50 @@ test("NAZARA reads the Phase 1 figures", async () => {
   assert.equal(facts("results_quality")["Profit"].textContent, "₹35.4 cr against −₹33.9 cr");
 });
 
-test("a quarter whose filing reports only the half-year says so, with what the filing does report", async () => {
+test("a quarter whose filing reports only the half-year shows profit and revenue worked out, and is not judged", async () => {
   await pick("AARTIIND", "AARTIIND");
   const card = facts("results_quality");
-  const missing = "not in the filing: this filing gives only half-year figures";
-  assert.match(card["Latest quarter"].textContent, /^Jul–Sep 2026, consolidated/);
-  assert.equal(card["Profit"].textContent, missing);
-  assert.equal(card["Revenue"].textContent, missing);
-  assert.deepEqual(gaps("results_quality"), ["This filing gives only half-year figures, so the quarter can't be judged."]);
+  const how = "(half-year less June; worked out, not reported)";
+  assert.equal(card["Latest quarter"].textContent, "Jul–Sep 2026, consolidated · profit not judged");
+  assert.equal(card["Profit"].textContent, `₹168.5 cr ${how}`);
+  assert.equal(card["Revenue"].textContent, `₹3,668.1 cr ${how}`);
+  assert.equal(card["EPS"].textContent, "not in the filing: this filing gives only half-year figures");
+  assert.equal(card["Revenue, year on year"].textContent, "not compared: this filing gives only half-year figures");
+  assert.equal(card["Underneath"].textContent, "no headline to read against: the quarter is not judged");
+  assert.deepEqual(gaps("results_quality"), [
+    "This filing gives only half-year figures. The quarter's profit and revenue are worked out, to show only, so the quarter is not judged.",
+  ]);
+  assert.doesNotMatch($(`section.card[data-card="results_quality"]`).textContent, /as filed|against not recorded/);
   assert.match(kinds().results.textContent, /\d+ results filings held/);
   assert.doesNotMatch(kinds().results.textContent, /quarter/i);
   await pick("NAZARA", "NAZARA");
   assert.deepEqual(gaps("results_quality"), []);
+  assert.equal(facts("results_quality")["EPS"], undefined);
+  assert.match($(`section.card[data-card="results_quality"] p.rule`).textContent, /^Figures for Jul–Sep 2026 against the same quarter a year before, as filed\.$/);
 });
 
-test("a figure worked out from the half-year carries how it was worked out", () => {
-  const ok = (name, value, text = null) => ({ name, value, text, status: "ok", reason: null });
+test("a half-year with no quarter to take away stays not in the filing", async () => {
+  await pick("MOIL", "MOIL");
+  const card = facts("results_quality");
+  for (const name of ["Profit", "Revenue", "EPS"]) assert.equal(card[name].textContent, "not in the filing: this filing gives only half-year figures");
+  assert.deepEqual(gaps("results_quality"), ["This filing gives only half-year figures, so the quarter can't be judged."]);
+});
+
+test("a worked-out figure is not set against another quarter's, even one that is stored", () => {
+  const ok = (name, value, text = null, reason = null) => ({ name, value, text, status: "ok", reason });
+  const how = "half-year less June; worked out, not reported";
+  const why = "this filing gives only half-year figures";
   const latest = {
-    result: { subject: "release/2025-09-30/C", status: "ok", code: "up", reason: null },
+    result: { subject: "release/2025-09-30/C", status: "ok", code: null, reason: null },
     measures: {
-      profit: ok("profit", 392270000, "half-year less June"),
+      profit: ok("profit", 392270000, how, why),
       profit_base: ok("profit_base", 100000000),
-      revenue: ok("revenue", 5380630000, "half-year less June"),
+      revenue: ok("revenue", 5380630000, how, why),
     },
   };
   const shown = Object.fromEntries(cardFacts({ results_quality: { latest, releases: [latest] } }, "results_quality"));
-  assert.equal(shown["Profit"].text, "₹39.2 cr (half-year less June) against ₹10.0 cr");
-  assert.equal(shown["Revenue"].text, "₹538.1 cr (half-year less June)");
+  assert.equal(shown["Profit"].text, "₹39.2 cr (half-year less June; worked out, not reported)");
+  assert.equal(shown["Revenue"].text, "₹538.1 cr (half-year less June; worked out, not reported)");
 });
 
 test("History lists the check's runs newest first, each with the answers it wrote", async () => {

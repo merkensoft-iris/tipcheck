@@ -190,28 +190,49 @@ def test_a_filing_whose_period_nothing_settles_is_held_back(seeded):
 
 
 @pytest.mark.parametrize("symbol, subject, revenue, profit, label", [
-    ("HONASA", "release/2025-09-30/C", 5_380_630_000.0, 392_270_000.0, "half-year less June"),
-    ("SCHAEFFLER", "release/2026-06-30/C", 27_605_500_000.0, 3_257_800_000.0, "half-year less March"),
+    ("HONASA", "release/2025-09-30/C", 5_380_630_000.0, 392_270_000.0,
+     "half-year less June; worked out, not reported"),
+    ("SCHAEFFLER", "release/2026-06-30/C", 27_605_500_000.0, 3_257_800_000.0,
+     "half-year less March; worked out, not reported"),
 ])
 def test_the_switch_works_the_quarter_out(seeded, monkeypatch, symbol, subject, revenue, profit, label):
     conn, _ = seeded
     cid = company(conn, symbol)
-    assert quarter.quarter_figures(conn, cid)[subject]["profit"]["status"] == "not_in_filing"
-    monkeypatch.setattr(quarter, "SHOW_DERIVED_QUARTER", True)
-    figures = quarter.quarter_figures(conn, cid)[subject]
+    figures = _card_measures(conn, cid, subject)
     assert (figures["revenue"]["value"], figures["profit"]["value"]) == (revenue, profit)
     assert figures["revenue"]["text"] == figures["profit"]["text"] == label
-    assert figures["eps"]["status"] == "not_in_filing"
+    assert (figures["eps"]["value"], figures["eps"]["status"]) == (None, "not_in_filing")
+    monkeypatch.setattr(quarter, "SHOW_DERIVED_QUARTER", False)
+    off = _card_measures(conn, cid, subject)
+    assert {off[name]["status"] for name in ("revenue", "profit", "eps")} == {"not_in_filing"}
+
+
+def _card_measures(conn, company_id, subject):
+    releases = read.card_results_quality(conn, company_id)["releases"]
+    return next(a["measures"] for a in releases if a["result"]["subject"] == subject)
 
 
 @pytest.mark.parametrize("symbol", ["MOIL", "JSLL"])
 def test_a_half_year_with_no_quarter_before_it_on_the_same_basis_is_not_worked_out(
-    seeded, monkeypatch, symbol
+    seeded, symbol
 ):
     conn, _ = seeded
-    monkeypatch.setattr(quarter, "SHOW_DERIVED_QUARTER", True)
     (figures,) = quarter.quarter_figures(conn, company(conn, symbol)).values()
     assert {m["status"] for m in figures.values()} == {"not_in_filing"}
+
+
+@pytest.mark.parametrize("symbol, subject", [
+    ("PATELENG", "release/2019-03-31/C"),
+    ("SUNDARMFIN", "release/2018-03-31/S"),
+    ("TATAINVEST", "release/2018-03-31/S"),
+])
+def test_a_held_back_filing_reads_not_in_the_filing_with_its_own_reason(seeded, symbol, subject):
+    conn, _ = seeded
+    figures = quarter.quarter_figures(conn, company(conn, symbol))[subject]
+    assert set(figures) == {"revenue", "profit", "eps"}
+    assert {(m["value"], m["status"], m["reason"]) for m in figures.values()} == {
+        (None, "not_in_filing", "the period this filing's figures cover is not settled")
+    }
 
 
 def test_a_rename_and_a_reissued_isin_both_still_find_the_company(seeded):

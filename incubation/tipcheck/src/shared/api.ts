@@ -65,7 +65,10 @@ export interface Search {
   more: boolean;
 }
 
-/** One stored number: a value or text when `status` is ok, otherwise which kind of not-there. */
+/**
+ * One stored number: a value or text when `status` is ok, otherwise which kind of not-there. A figure
+ * worked out for showing is ok too: its text says how, its reason why the filing does not give it.
+ */
 export interface Measure {
   name: string;
   value: number | null;

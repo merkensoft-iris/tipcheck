@@ -20,7 +20,7 @@ import {
   type Kind,
   type Shown,
 } from "./format.js";
-import { BANK_FIGURE, cardGaps, coverage, isBank, noResults, noShareholding } from "./gaps.js";
+import { BANK_FIGURE, cardGaps, coverage, isBank, noResults, noShareholding, notReported } from "./gaps.js";
 import { mountPull } from "./pull.js";
 
 export const CARD_TITLES: Record<CardId, string> = {
@@ -370,7 +370,7 @@ const m = (a: Answered | null | undefined, name: string, kind: Kind = "text"): S
 const text = (s: string, missing = false): Shown => ({ text: s, missing });
 const joined = (...parts: Shown[]): Shown => ({ text: parts.map((p) => p.text).join(" "), missing: parts.some((p) => p.missing) });
 
-/** Money with how it was worked out, when it was: "₹39.2 cr (half-year less June)". */
+/** Money with how it was worked out, when it was: "₹39.2 cr (half-year less June; worked out, not reported)". */
 const figure = (a: Answered, name: string): Shown => {
   const how = a.measures[name]?.status === "ok" ? a.measures[name]?.text : null;
   return how ? joined(m(a, name, "crore"), text(`(${how})`)) : m(a, name, "crore");
@@ -385,17 +385,21 @@ export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fa
       const a = r.results_quality.latest;
       if (!a) return [["Latest quarter", text(noResults(held), true)]];
       const signs = a.measures.signs_against;
-      const underneath: Shown =
-        signs && signs.status === "ok" && signs.value !== null
+      // A quarter its filing does not give alone was judged by no check: nothing is set against it.
+      const why = notReported(a);
+      const underneath: Shown = why
+        ? text("no headline to read against: the quarter is not judged", true)
+        : signs && signs.status === "ok" && signs.value !== null
           ? signs.value > 0
             ? text(`${a.result.code === "down" ? "better" : "weaker"} underneath: ${a.measures.signs_list?.text ?? "signs recorded"}`)
             : text("no signs against the headline")
           : m(a, "signs_against");
       return [
-        ["Latest quarter", text(`${subject(a.result.subject)} · profit ${a.result.code ?? statusWords(a.result.status, a.result.reason)}`)],
-        ["Profit", a.measures.profit?.status === "not_in_filing" ? figure(a, "profit") : joined(figure(a, "profit"), text("against"), m(a, "profit_base", "crore"))],
+        ["Latest quarter", text(`${subject(a.result.subject)} · profit ${why ? "not judged" : a.result.code ?? statusWords(a.result.status, a.result.reason)}`)],
+        ["Profit", why ? figure(a, "profit") : joined(figure(a, "profit"), text("against"), m(a, "profit_base", "crore"))],
         ...(a.measures.revenue ? [["Revenue", figure(a, "revenue")] as Fact] : []),
-        ["Revenue, year on year", m(a, "revenue_yoy", "pct")],
+        ...(a.measures.eps ? [["EPS", m(a, "eps", "rupees")] as Fact] : []),
+        ["Revenue, year on year", why ? text(`not compared: ${why}`, true) : m(a, "revenue_yoy", "pct")],
         ["Operating margin", joined(m(a, "margin", "pct_unsigned"), text("·"), m(a, "margin_change", "pts"))],
         ["Underneath", underneath],
         ["Releases stored", text(String(r.results_quality.releases.length))],
@@ -505,8 +509,9 @@ function cardRule(r: Report, card: CardId): string | null {
   if (card === "price_reaction") return `Counted: ${r.price_reaction.tally.rule}. Next-day moves under 2% count as barely moved.`;
   if (card === "vs_market") return `Counted: ${r.vs_market.windows["21"]?.rule ?? "complete windows only"}.`;
   if (card === "results_quality") {
-    const q = r.results_quality.latest?.result.subject_date;
-    return q ? `Figures for ${quarter(q)} against the same quarter a year before, as filed.` : null;
+    const latest = r.results_quality.latest;
+    const q = latest?.result.subject_date;
+    return q && !notReported(latest) ? `Figures for ${quarter(q)} against the same quarter a year before, as filed.` : null;
   }
   return null;
 }
