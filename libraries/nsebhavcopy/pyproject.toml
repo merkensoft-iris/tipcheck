@@ -1,0 +1,23 @@
+[project]
+name = "nsebhavcopy"
+version = "0.1.0"
+description = "NSE's daily bhavcopy files for the whole cash market: one file per session, kept raw as served and parsed into the TipCheck store's day bars"
+requires-python = ">=3.12"
+dependencies = ["tipcheckstore"]    # standard library otherwise: urllib, zipfile, csv
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+tipcheck-bhavcopy = "nsebhavcopy.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../tipcheckstore/src"]

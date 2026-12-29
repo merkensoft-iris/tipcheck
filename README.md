@@ -13,14 +13,15 @@ The **results store** and its **seed**: the database every later slice reads and
 one-time load of what the studies have already found. And the **desktop app's shell**: an Electron
 app whose main process runs the store's read queries in a Python sidecar, with one screen — pick a
 company, read its latest stored report and each card's history — and **Upstox sign-in**, run by
-the app's main process with the token in the OS keychain. There is no check run and no data call
-yet; see `docs/store.md` for the store's rules and [Layout](#layout) for where
-everything lives.
+the app's main process with the token in the OS keychain. There is no check run yet, and the only
+network call beyond sign-in is `bin/tipcheck-bhavcopy`, run by hand; see `docs/store.md` for the
+store's rules and [Layout](#layout) for where everything lives.
 
 | Package | What it is |
 |---|---|
 | `libraries/tipcheckstore/` | The store: the schema and its migrations, the save routine and run log (the only writer of answers), the card read queries, and the first-start seed loader |
 | `libraries/tipcheckseed/` | The one-time seed builder: reads the studies' own output files from a path given on the command line, never fetches, and writes the committed `seed/<version>/` pack |
+| `libraries/nsebhavcopy/` | NSE's daily bhavcopy files: one per session, kept raw and parsed into the store's day bars |
 | `sidecar/` | The sidecar: the store's read queries over loopback HTTP, behind a per-launch token, for the app's main process only |
 | `incubation/tipcheck/` | The desktop app: Electron main, preload and renderer; the SidecarManager and its three launch modes; packaging |
 
@@ -55,7 +56,7 @@ cd incubation/tipcheck && npm install && npm run dev
 
 ```sh
 # Tests (no network beyond loopback)
-python -m pytest libraries/tipcheckstore libraries/tipcheckseed
+python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/nsebhavcopy
 python -m pytest sidecar
 (cd incubation/tipcheck && npm test)
 ```

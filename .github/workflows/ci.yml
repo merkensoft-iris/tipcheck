@@ -1,6 +1,6 @@
 name: ci
 
-# Every check this repository runs. Both libraries and the sidecar are standard-library Python 3.12,
+# Every check this repository runs. The libraries and the sidecar are standard-library Python 3.12,
 # so their suites need nothing but an interpreter and pytest, and they run with no network: the seed
 # builder reads files given on the command line and the store is one SQLite file. The desktop app's
 # suite (incubation/tipcheck) needs Node too, and runs the real sidecar on loopback; no Electron
@@ -43,6 +43,9 @@ jobs:
         run: python -m pytest libraries/tipcheckstore -q
       - name: tipcheckseed
         run: python -m pytest libraries/tipcheckseed -q
+      # Hand-made files and a fake NSE: the suite fails if a test reaches past loopback.
+      - name: nsebhavcopy
+        run: python -m pytest libraries/nsebhavcopy -q
       # The sidecar's contract against a real sidecar process, including a first-run store built
       # from the committed seed pack.
       - name: sidecar
