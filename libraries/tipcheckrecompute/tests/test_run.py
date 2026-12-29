@@ -3,11 +3,12 @@ cache-hit re-run rule, and the "listed, not guessed" diagnostics for what it cou
 
 from __future__ import annotations
 
+import csv
 import json
 
 import pytest
 from conftest import add_filing
-from recomputetest import AT
+from recomputetest import AT, ROOT
 
 from tipcheckrecompute.answers import CHECK_ID, ORIGIN, STUDY_ID, VERSION
 from tipcheckrecompute.run import recompute_results_direction
@@ -157,6 +158,14 @@ COMPANIES = {
         ("30-SEP-2025", "2025-09-30", 6, 507155000.0, 4283083000.0),
         ("31-DEC-2025", "2025-12-31", 3, 370040000.0, 2481990000.0),
     ],
+    "AXISBANK": [
+        ("30-SEP-2024", "2024-09-30", 3, 74089000000.0, 316010500000.0),
+        ("30-SEP-2025", "2025-09-30", 3, 55575100000.0, 323097700000.0),
+    ],
+    "63MOONS": [
+        ("30-JUN-2025", "2025-06-30", 3, -26015000.0, 304485000.0),
+        ("30-JUN-2026", "2026-06-30", 3, -475598000.0, 1371655000.0),
+    ],
     "DEEPAKFERT": [
         ("30-JUN-2025", "2025-06-30", 3, 2438600000.0, 26587500000.0),
         ("30-JUN-2026", "2026-06-30", 3, 4900400000.0, 32562600000.0),
@@ -256,6 +265,38 @@ def test_an_answer_no_recompute_wrote_stays_where_the_release_is_unanswerable(st
     assert [(u.period_end, u.status, u.reason) for u in report.unanswered if u.period_end == "2025-09-30"] == [
         ("2025-09-30", "not_a_quarter", HALF_YEAR)
     ]
+
+
+def test_the_lengths_used_here_are_the_committed_seeds():
+    with open(ROOT / "seed" / "2026-12-v2" / "filing.csv", newline="", encoding="utf-8") as f:
+        seed = {
+            (r["company_key"], r["period_end"]): r["period_months"]
+            for r in csv.DictReader(f)
+            if r["kind"] == "results" and r["basis"] == "C" and r["company_key"] in COMPANIES
+        }
+    for symbol, rows in COMPANIES.items():
+        assert {end: seed[symbol, end] for _, end, *_ in rows} == {end: str(m) for _, end, m, *_ in rows}
+
+
+@pytest.mark.parametrize(
+    "symbol, period_end, code, change",
+    [
+        # Its filing is dated April to September over the quarter's own figures: the store has settled
+        # it as a quarter, so it stays answered.
+        ("AXISBANK", "2025-09-30", "down", -24.99),
+        ("63MOONS", "2026-06-30", "down", -1728.17),  # a company with nothing to settle
+    ],
+)
+def test_a_release_whose_figures_are_the_quarters_stays_answered(store, tmp_path, symbol, period_end, code, change):
+    company_id, financials = _company(store, tmp_path, symbol)
+    recompute_results_direction(store, financials, LATER)
+    version, status, current, _, _ = _current(store, company_id, period_end)
+    assert (version, status, current) == (VERSION, "ok", code)
+    measured = store.execute(
+        "SELECT value FROM measure JOIN result USING (result_id) WHERE company_id = ? AND name = 'profit_change'",
+        (company_id,),
+    ).fetchall()
+    assert [m["value"] for m in measured] == [pytest.approx(change, abs=0.01)]
 
 
 def test_an_unanswerable_latest_release_does_not_take_the_card_from_the_quarter_before_it(store, tmp_path):

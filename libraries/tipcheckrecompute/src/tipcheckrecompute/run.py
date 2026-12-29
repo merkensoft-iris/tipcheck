@@ -5,9 +5,10 @@ A subject the method cannot answer is **not written**; it is only listed here, s
 rule ("the 12 two-period files and 407 file-less rows are listed, not guessed") holds without
 putting a guess into `result`. The one exception is a subject whose current answer an earlier
 recompute wrote: left alone, that answer would stay current, so it is replaced by one that says why
-there is none. A study's answer, or the app's, is never replaced that way. A company with some releases answered and some skipped gets a
-`partial` run with a reason naming how many releases and why; a company with nothing answerable
-gets no run at all and appears only in the report's unanswered list.
+there is none. A study's answer, or the app's, is never replaced that way. A company with some
+releases answered and some skipped gets a `partial` run with a reason naming how many releases and
+why; a company with nothing to write gets no run at all and appears only in the report's unanswered
+list.
 """
 
 from __future__ import annotations
