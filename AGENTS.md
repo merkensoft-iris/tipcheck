@@ -38,7 +38,7 @@ then the recompute of the 550's releases, then the checks themselves.
 ```sh
 bin/tipcheck-load-seed --db data/tipcheck.sqlite --seed seed/2026-12-v1
 bin/tipcheck-seed --staged <staged-tree> --recovered <recovered-tree> --out seed/2026-12-v1
-python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/nsebhavcopy
+python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy
 ```
 
 Rebuilding the seed needs the fleet's study output files, which are not in this repository. The
