@@ -211,6 +211,33 @@ def test_a_zero_write_partial_run_records_a_row_with_its_reason(store, source):
     assert latest["started_at"] == LATER
 
 
+@pytest.mark.parametrize("status, reason", [
+    ("cant_run", "no prices for the window"), ("failed", "parser error"),
+    ("cant_run", None), ("failed", None),
+])
+def test_a_zero_write_cant_run_or_failed_run_records_a_row(store, source, status, reason):
+    save_run(store, run_spec(), [answer([("source", source)])])
+    outcome = save_run(
+        store, run_spec(started_at=LATER, status=status, reason=reason),
+        [answer([("source", source)])],
+    )
+    assert outcome.run_id is not None and outcome.wrote == 0
+    latest = read.latest_run(store, 1, "vs_market")
+    assert (latest["run_id"], latest["status"], latest["reason"]) == (outcome.run_id, status, reason)
+
+
+def test_a_zero_write_done_run_with_a_reason_adds_no_row(store, source):
+    first = save_run(store, run_spec(), [answer([("source", source)])])
+    outcome = save_run(
+        store, run_spec(started_at=LATER, reason="every subject was a cache hit"),
+        [answer([("source", source)])],
+    )
+    assert outcome.run_id is None and outcome.wrote == 0
+    assert store.execute("SELECT count(*) FROM check_run").fetchone()[0] == 1
+    latest = read.latest_run(store, 1, "vs_market")
+    assert latest["run_id"] == first.run_id and latest["last_checked_at"] == LATER
+
+
 def test_a_zero_write_done_run_adds_no_row(store, source):
     save_run(store, run_spec(), [answer([("source", source)])])
     before = store.execute("SELECT count(*) FROM check_run").fetchone()[0]

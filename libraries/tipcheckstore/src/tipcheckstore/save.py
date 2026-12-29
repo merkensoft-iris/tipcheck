@@ -13,9 +13,9 @@ is where that rule lives (docs/store.md "How a re-run updates the store" states 
    it replaced was "not yet", not a different answer;
 5. the prior answer is **kept** in `result_superseded` first, and only for three reasons — a new
    check version, a restatement, or a corporate-action adjustment to the prices;
-6. a run that wrote something, or that is `partial` (or carries a non-empty `reason`), is **one
-   `check_run` row** with its counts; a run that is genuinely `done` and found nothing new writes
-   no row and only moves `last_checked_at` on the latest one.
+6. a run that wrote something, or that is not `done` (`partial`, `cant_run`, `failed`), is **one
+   `check_run` row** with its counts, status and reason; a `done` run that found nothing new writes
+   no row and only moves `last_checked_at` on the latest one, whatever its reason says.
 
 Nothing else in TipCheck may write `result`, `measure`, `result_input`, `result_superseded` or
 `check_run`.
@@ -197,7 +197,7 @@ def save_run(
 
     with conn:
         if added + overwritten + kept == 0:
-            if run.status != "partial" and not run.reason:
+            if run.status == "done":
                 _touch_last_checked(conn, run)
                 return RunOutcome(None, 0, 0, 0, skipped)
             run_id = _insert_run(conn, run, 0, 0, 0)

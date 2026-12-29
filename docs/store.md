@@ -99,10 +99,11 @@ check runs. Per subject:
    The kept row carries the answer as it stood: its measures, its inputs and its
    `import_correction` rows (the study's value, the corrected one, the rule, the reason and the
    evidence), so a corrected study answer keeps the record of what was corrected and why.
-6. **Each run that writes something, or that is `partial` (or carries a non-empty left-out
-   reason), is one `check_run` row** with its counts (added / overwritten / kept — all zero when
-   nothing was written). A run that is genuinely `done` and found nothing new writes **no row**; it
-   moves `last_checked_at` on the latest one, so a card can say "checked 25 Jan, nothing new". This
+6. **Each run that writes something, or that is not `done` (`partial`, `cant_run`, `failed`), is
+   one `check_run` row** with its counts (added / overwritten / kept — all zero when nothing was
+   written), its status and its reason. A `done` run that found nothing new writes **no row**, even
+   if it carries a reason; it moves `last_checked_at` on the latest one, so a card can say "checked
+   25 Jan, nothing new". This
    is how a run that answered nothing because it genuinely could not — a new quarter whose filing
    has no XBRL file, say, while every other subject is a cache hit — still shows up as the latest
    run with its reason, rather than leaving an older `done` row showing and the reason lost.
