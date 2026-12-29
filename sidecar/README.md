@@ -1,9 +1,10 @@
 # tipchecksidecar
 
-The TipCheck sidecar: the store's read queries served to the desktop app over loopback HTTP. A thin
-entry over `libraries/tipcheckstore` — it holds no query of its own, never writes an answer and
-never reaches the network. The Electron app's main process starts it, owns its lifecycle and is its
-only client (`incubation/tipcheck/README.md`).
+The TipCheck sidecar: the store's read queries served to the desktop app over loopback HTTP, and the
+refresh of day prices from Upstox. A thin entry over `libraries/tipcheckstore` and
+`libraries/upstoxday` — it holds no query of its own and never writes an answer. Only the two refresh
+routes reach the network or write to the store, and what they write is prices. The Electron app's
+main process starts it, owns its lifecycle and is its only client (`incubation/tipcheck/README.md`).
 
 ```sh
 TIPCHECK_SIDECAR_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32))') \
@@ -31,10 +32,31 @@ TIPCHECK_SIDECAR_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32)
 | `GET /companies/<id>/cards/<card>` | one of the eight cards |
 | `GET /companies/<id>/latest-runs` | `read.latest_runs`: every check's latest run |
 | `GET /companies/<id>/history/<check>` | `read.history`: the check's runs newest first, each with the answers it wrote and any prior answer kept |
+| `POST /companies/<id>/prices/refresh` | `upstoxday.refresh` for the company's current ISIN; needs `X-Upstox-Token` too |
+| `POST /benchmarks/<name>/prices/refresh` | the same for `niftybees` or `nifty-50` |
 
 Errors are JSON too, `{"error": <word>, "reason": <words or null>}`: 400 `bad_request`, 401
 `unauthorized`, 404 `not_found` / `no_such_company` / `no_such_card`, 405 `method_not_allowed`,
 503 `store_preparing` / `store_failed`, 500 `internal`.
+
+### Refreshing prices
+
+The answer says `what` happened — `first_pull`, `topped_up`, `repulled` (with the `reason` in words)
+or `nothing_new` — with the series' `first_date`, `last_date` and `bars`, what was added
+(`bars_added`, `added_from`, `added_to`), `checked_through`, `volume_differences` and `requests`. The
+rule behind it is in `libraries/upstoxday/README.md`.
+
+- **`X-Upstox-Token`** carries Upstox's access token, on these two routes only. It is used for that
+  one call and dropped: never logged, stored or put in an answer. An unexpected error here is
+  answered by its type alone, because its text could quote the token.
+- **It can take a while.** Requests to Upstox are at least 3 seconds apart across all refreshes, and
+  each may take 30 to time out. The other routes keep answering meanwhile.
+- **Its own errors:** 400 `upstox_token_required`; 404 `no_such_benchmark`; 409 `no_current_isin`, or
+  `refresh_running` when that instrument is already being refreshed; and 502 when no bars were
+  written, with the series left as it was: `prices_token_refused` (sign in again),
+  `prices_rate_limited`, `prices_unavailable`, `prices_absent`, `prices_refused`,
+  `prices_malformed`, `prices_short` (the new history was shorter than the stored one),
+  `prices_overtaken` (another process refreshed it first) or `prices_store`.
 
 ## The store it serves
 
@@ -47,11 +69,13 @@ behind. That load takes seconds to a minute, so it runs on its own thread: the r
 store that exists is opened (and migrated forward) as it is; one from a newer TipCheck is refused,
 which `/health` reports as `failed` with the reason.
 
-The routes read through `PRAGMA query_only` connections: `save.py` stays the only writer of answers.
+Every read goes through a `PRAGMA query_only` connection: `save.py` stays the only writer of answers.
+A price refresh opens a writing connection of its own, keeps raw answers in `raw/` beside the store
+file, and holds no transaction while it waits on Upstox.
 
 ## Why the standard library's `http.server`
 
-Seven read-only GET routes and one POST, for one local client, over a store that is itself standard
+Seven read-only GET routes and three POSTs, for one local client, over a store that is itself standard
 library only. FastAPI and uvicorn would bring a dependency tree to freeze and ship in both packaged
 launch modes, for routing and validation this file does in a page. The iris contract is kept as it
 was: the ready line, the pre-bound `127.0.0.1:0`, `X-Sidecar-Token` with `hmac.compare_digest`,
@@ -67,4 +91,5 @@ python -m pytest sidecar
 ```
 
 The suite starts real sidecar processes, one of them building a store from the committed seed pack
-(about ten seconds); it skips if the pack is not there, and makes no network call beyond loopback.
+(about ten seconds); those skip if the pack is not there. The refresh routes are tested with Upstox
+mocked. Nothing makes a network call beyond loopback.

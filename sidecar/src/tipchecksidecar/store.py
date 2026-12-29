@@ -1,4 +1,4 @@
-"""The store the sidecar serves: made ready once at start, then opened read-only per request.
+"""The store the sidecar serves: made ready once at start, then opened read-only for every read.
 
 The app's database lives under Electron's user-data directory, never inside the app bundle. On a
 first run the file is not there yet, so it is built from the committed seed pack with the store's
@@ -6,7 +6,8 @@ own loader — into a `.preparing` file beside it, renamed into place only once 
 so an interrupted first run leaves no half-loaded store that a later start would take as ready.
 
 The sidecar never writes an answer: `save.py` stays the only writer of those tables, and the
-connections the routes read through are `query_only`.
+connections the read routes use are `query_only`. The price refresh opens a writing connection of
+its own, inside `upstoxday`.
 """
 
 from __future__ import annotations
@@ -110,7 +111,7 @@ def _remove_with_sidecars(path: Path, *, keep_main: bool = False) -> None:
 
 
 def open_read(db: Path) -> sqlite3.Connection:
-    """A connection that can only read: the routes' one way into the store."""
+    """A connection that can only read: the read routes' one way into the store."""
     conn = connect(db, read_only=True)
     conn.execute("PRAGMA query_only = ON")
     return conn

@@ -14,15 +14,18 @@ one-time load of what the studies have already found. And the **desktop app's sh
 app whose main process runs the store's read queries in a Python sidecar, with one screen — pick a
 company, read its latest stored report and each card's history — and **Upstox sign-in**, run by
 the app's main process with the token in the OS keychain. There is no check run yet, and the app
-fetches no prices or filings; `bin/tipcheck-bhavcopy`, run by hand, fetches NSE's daily price files.
+fetches no prices or filings: the sidecar can bring a company's or a benchmark's Upstox day candles
+up to date, given an access token on the call, but nothing in the app calls it yet.
+`bin/tipcheck-bhavcopy`, run by hand, fetches NSE's daily price files.
 See `docs/store.md` for the store's rules and [Layout](#layout) for where everything lives.
 
 | Package | What it is |
 |---|---|
 | `libraries/tipcheckstore/` | The store: the schema and its migrations, the save routine and run log (the only writer of answers), the card read queries, and the first-start seed loader |
 | `libraries/tipcheckseed/` | The one-time seed builder: reads the studies' own output files from a path given on the command line, never fetches, and writes the committed `seed/<version>/` pack |
+| `libraries/upstoxday/` | Upstox day candles for a company or a benchmark: the top-up and re-pull rule, kept as `price_series` and `price_bar` rows |
 | `libraries/nsebhavcopy/` | NSE's daily bhavcopy files: one per session, kept raw and parsed into the store's day bars |
-| `sidecar/` | The sidecar: the store's read queries over loopback HTTP, behind a per-launch token, for the app's main process only |
+| `sidecar/` | The sidecar: the store's read queries and the Upstox price refresh, over loopback HTTP, behind a per-launch token, for the app's main process only |
 | `incubation/tipcheck/` | The desktop app: Electron main, preload and renderer; the SidecarManager and its three launch modes; packaging |
 
 ## Layout
@@ -55,8 +58,8 @@ cd incubation/tipcheck && npm install && npm run dev
 ```
 
 ```sh
-# Tests (no network beyond loopback)
-python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/nsebhavcopy
+# Tests (no network beyond loopback; Upstox is mocked completely)
+python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy
 python -m pytest sidecar
 (cd incubation/tipcheck && npm test)
 ```

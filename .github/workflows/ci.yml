@@ -43,6 +43,9 @@ jobs:
         run: python -m pytest libraries/tipcheckstore -q
       - name: tipcheckseed
         run: python -m pytest libraries/tipcheckseed -q
+      # Upstox is mocked completely: no request leaves the runner.
+      - name: upstoxday
+        run: python -m pytest libraries/upstoxday -q
       # Hand-made files and a fake NSE: the suite fails if a test reaches past loopback.
       - name: nsebhavcopy
         run: python -m pytest libraries/nsebhavcopy -q

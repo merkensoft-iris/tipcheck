@@ -1,10 +1,11 @@
 # TipCheck — the desktop app
 
 The Electron shell over the TipCheck store, with the Python sidecar pattern iris used: Electron's
-main process starts a small Python server (`sidecar/`, over `libraries/tipcheckstore`) and is its
-only client. This slice has one screen — pick a company from the seeded store, read its latest
-stored report with each card's history — and Upstox sign-in, which lives in main and the OS keychain
-only (see [Upstox sign-in](#upstox-sign-in)). No check runs and no data call yet.
+main process starts a small Python server (`sidecar/`, over `libraries/tipcheckstore` and
+`libraries/upstoxday`; see `sidecar/README.md`) and is its only client. This slice has one screen —
+pick a company from the seeded store, read its latest stored report with each card's history — and
+Upstox sign-in, which lives in main and the OS keychain only (see [Upstox sign-in](#upstox-sign-in)).
+No check runs yet, and nothing in the app calls the sidecar's Upstox price refresh.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
 toolchain: electron-vite 5 with a main / preload / renderer split, a plain TypeScript page with no
@@ -28,7 +29,7 @@ renderer (sandboxed, contextIsolation)   window.tipcheck: seven IPC calls, no HT
 main ─ bridge.ts      checks every argument, turns each call into one sidecar request
      ─ SidecarManager  holds the port and this spawn's token; spawn, handshake, health, restarts, stop
    │  http://127.0.0.1:<port>  X-Sidecar-Token
-sidecar (Python)      the store's read queries; the store file under user data
+sidecar (Python)      the store's read queries and the Upstox price refresh; the store file under user data
 ```
 
 | Where | What |
