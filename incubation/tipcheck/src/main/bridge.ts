@@ -2,7 +2,7 @@
 // request to the sidecar with the token main holds. The renderer gets data or an error in words,
 // never a port, a token or a thrown exception. No Electron import, so the tests drive it directly.
 
-import type { Answer, AppState, CardId, HistoryView, ReportView, Search } from "../shared/api.js";
+import type { Answer, AppState, CardId, Held, HistoryView, ReportView, Search } from "../shared/api.js";
 import { SidecarUnavailable } from "./sidecar/manager.js";
 
 export const CARD_IDS: readonly CardId[] = [
@@ -22,7 +22,7 @@ const MAX_QUERY = 64;
 export interface Sidecar {
   state(): AppState;
   start(): Promise<void>;
-  request(path: string): Promise<{ status: number; body: unknown }>;
+  request(path: string, refresh?: { method: "POST"; upstoxToken: string }): Promise<{ status: number; body: unknown }>;
 }
 
 export interface Handlers {
@@ -30,6 +30,7 @@ export interface Handlers {
   findCompanies(text: unknown): Promise<Answer<Search>>;
   report(companyId: unknown): Promise<Answer<ReportView>>;
   history(companyId: unknown, checkId: unknown): Promise<Answer<HistoryView>>;
+  held(companyId: unknown): Promise<Answer<Held>>;
   restart(): Promise<AppState>;
 }
 
@@ -52,6 +53,10 @@ export function makeHandlers(sidecar: Sidecar): Handlers {
       }
       return ask<HistoryView>(sidecar, `/companies/${companyId}/history/${checkId}`);
     },
+    async held(companyId) {
+      if (!isId(companyId)) return refused("not a company id");
+      return ask<Held>(sidecar, `/companies/${companyId}/held`);
+    },
     async restart() {
       await sidecar.start();
       return sidecar.state();
@@ -59,20 +64,25 @@ export function makeHandlers(sidecar: Sidecar): Handlers {
   };
 }
 
-function isId(v: unknown): v is number {
+export function isId(v: unknown): v is number {
   return typeof v === "number" && Number.isInteger(v) && v > 0 && v < 1e9;
 }
 
-function refused<T>(reason: string): Answer<T> {
+export function refused<T>(reason: string): Answer<T> {
   return { ok: false, error: "bad_request", reason };
+}
+
+/** What the sidecar said, as the renderer's answer. */
+export function answerOf<T>(status: number, body: unknown): Answer<T> {
+  if (status === 200) return { ok: true, data: body as T };
+  const err = (body ?? {}) as { error?: string; reason?: string | null };
+  return { ok: false, error: err.error ?? `http_${status}`, reason: err.reason ?? null };
 }
 
 async function ask<T>(sidecar: Sidecar, path: string): Promise<Answer<T>> {
   try {
     const { status, body } = await sidecar.request(path);
-    if (status === 200) return { ok: true, data: body as T };
-    const err = (body ?? {}) as { error?: string; reason?: string | null };
-    return { ok: false, error: err.error ?? `http_${status}`, reason: err.reason ?? null };
+    return answerOf<T>(status, body);
   } catch (err) {
     if (err instanceof SidecarUnavailable) {
       return { ok: false, error: "sidecar_unavailable", reason: err.message };

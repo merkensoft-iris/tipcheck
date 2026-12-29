@@ -1,12 +1,12 @@
-// The one screen of this slice: pick a company from the store, and read its latest stored report -
-// the eight cards in the Phase 1 order, each with its latest run in the header and a History control
+// The screen: pick a company from the store, see what is held for it and pull its prices (pull.ts),
+// and read its latest stored report - the eight cards in the Phase 1 order, each with its latest run in the header and a History control
 // inside it listing the earlier runs, newest first. Everything comes over the bridge (window.tipcheck);
 // this page makes no request of its own. Every node is built with textContent, never innerHTML.
 //
 // `mountApp` takes the document and the bridge, so the tests mount it in jsdom against a bridge that
 // reaches a real sidecar over the seeded store.
 
-import type { Answered, AppState, Bridge, CardId, Company, HistoryRun, Report, ReportView, Run } from "../shared/api.js";
+import type { Answered, AppState, Bridge, CardId, Company, Held, HistoryRun, Report, ReportView, Run } from "../shared/api.js";
 import {
   KEPT_WHY,
   ORIGIN_WORDS,
@@ -20,6 +20,8 @@ import {
   type Kind,
   type Shown,
 } from "./format.js";
+import { BANK_FIGURE, cardGaps, coverage, isBank, noResults, noShareholding } from "./gaps.js";
+import { mountPull } from "./pull.js";
 
 export const CARD_TITLES: Record<CardId, string> = {
   results_quality: "Results quality",
@@ -84,6 +86,14 @@ export function mountApp(doc: Document, bridge: Bridge): App {
   };
   const idle = () => (pending === 0 ? Promise.resolve() : new Promise<void>((resolve) => waiters.push(resolve)));
 
+  const pull = mountPull(doc, bridge, {
+    el,
+    track,
+    reload: (companyId) => {
+      if (companyId === chosen) void openReport(companyId, true);
+    },
+  });
+
   // --- the status line: the sidecar and the store ------------------------------------------
 
   let state: AppState | null = null;
@@ -136,7 +146,11 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     }
     input.disabled = !storeReady();
     input.placeholder = storeReady() ? "Company symbol, name or ISIN — e.g. NAZARA, PVR" : "Waiting for the store…";
-    if (!wasReady && storeReady() && input.value.trim()) scheduleSearch();
+    pull.setApp(next);
+    if (!wasReady && storeReady()) {
+      if (input.value.trim()) scheduleSearch();
+      if (chosen !== null) void openReport(chosen, true);
+    }
   }
 
   // --- pick a company ----------------------------------------------------------------------
@@ -201,21 +215,36 @@ export function mountApp(doc: Document, bridge: Bridge): App {
   // --- the report ----------------------------------------------------------------------------
 
   let reportSeq = 0;
+  let chosen: number | null = null;
 
-  async function openReport(companyId: number): Promise<void> {
+  /** Read the company's report and what is held for it. `again` keeps what is on screen until, and
+   * unless, there is something to replace it with. */
+  async function openReport(companyId: number, again = false): Promise<void> {
     const seq = ++reportSeq;
+    chosen = companyId;
     results.querySelectorAll("button.pick").forEach((b) => b.classList.toggle("on", b.getAttribute("data-company-id") === String(companyId)));
-    reportBox.replaceChildren(el("p", "muted", "Reading the stored report…"));
-    const answer = await track(bridge.report(companyId));
-    if (seq !== reportSeq) return;
+    if (!again) {
+      pull.show(null);
+      reportBox.replaceChildren(el("p", "muted", "Reading the stored report…"));
+    }
+    const [answer, held] = await track(Promise.all([bridge.report(companyId), bridge.held(companyId)]));
+    if (seq !== reportSeq || (again && !(answer.ok && held.ok))) return;
     if (!answer.ok) {
       reportBox.replaceChildren(el("p", "na", `Could not read the report: ${statusWords(answer.error, answer.reason)}`));
       return;
     }
-    reportBox.replaceChildren(...renderReport(answer.data));
+    const cards = () => [...reportBox.querySelectorAll<HTMLElement>("section.card")];
+    const history = (card: HTMLElement) => card.querySelector<HTMLDetailsElement>("details.history");
+    const open = new Set(again ? cards().filter((c) => history(c)?.open).map((c) => c.dataset.card) : []);
+    reportBox.replaceChildren(...renderReport(answer.data, held.ok ? held.data : null));
+    pull.show({ view: answer.data, held });
+    for (const card of cards()) {
+      const kept = history(card);
+      if (kept && open.has(card.dataset.card)) kept.open = true;
+    }
   }
 
-  function renderReport(view: ReportView): HTMLElement[] {
+  function renderReport(view: ReportView, held: Held | null): HTMLElement[] {
     const head = el("header", "company");
     head.dataset.companyId = String(view.company.company_id);
     head.append(el("h2", "", view.company.display_name));
@@ -236,22 +265,25 @@ export function mountApp(doc: Document, bridge: Bridge): App {
           ? "These are the stored answers: the studies' results, imported once into this store. No check has been run on this computer yet; the report has no overall score."
           : "These are the stored answers, each card with its latest run. The report has no overall score.";
     head.append(el("p", "note", note));
+    if (held && held.prices.count > 0) {
+      head.append(el("p", "note", `Prices are held to ${date(held.prices.last)}. No answer below was computed from them.`));
+    }
 
     const grid = el("div", "cards");
-    view.cards.forEach((card, i) => grid.append(renderCard(view, card, i + 1)));
+    view.cards.forEach((card, i) => grid.append(renderCard(view, held, card, i + 1)));
     return [head, grid];
   }
 
-  function renderCard(view: ReportView, card: CardId, n: number): HTMLElement {
+  function renderCard(view: ReportView, held: Held | null, card: CardId, n: number): HTMLElement {
     const run = (view.report[card] as { run: Run | null }).run;
-    const facts = cardFacts(view.report, card);
+    const facts = cardFacts(view.report, card, held);
     const box = el("section", "card");
     box.dataset.card = card;
     const top = el("div", "card-top");
     top.append(el("h3", "", `${n} · ${CARD_TITLES[card]}`), el("span", "badge", CARD_BADGE[card]));
     box.append(top);
     box.append(el("p", "run", run ? runLine(run) : "Not run for this company: no stored answer."));
-    if (!run && facts.every(([, shown]) => shown.missing)) box.classList.add("absent");
+    if ((!run && facts.every(([, shown]) => shown.missing)) || (card === "balance_sheet" && isBank(held))) box.classList.add("absent");
     const dl = el("dl", "facts");
     for (const [label, shown] of facts) {
       const row = el("div");
@@ -259,6 +291,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
       dl.append(row);
     }
     box.append(dl);
+    for (const gap of cardGaps(view, held, card)) box.append(el("p", "gap na", gap));
     const rule = cardRule(view.report, card);
     if (rule) box.append(el("p", "rule", rule));
     if (run) box.append(historyControl(view.company.company_id, card));
@@ -337,11 +370,14 @@ const m = (a: Answered | null | undefined, name: string, kind: Kind = "text"): S
 const text = (s: string, missing = false): Shown => ({ text: s, missing });
 const joined = (...parts: Shown[]): Shown => ({ text: parts.map((p) => p.text).join(" "), missing: parts.some((p) => p.missing) });
 
-export function cardFacts(r: Report, card: CardId): Fact[] {
+export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fact[] {
+  // A figure not recorded for a bank is one that is not worked out for banks, not one gone missing.
+  const unlessBank = (a: Answered, name: string, kind: Kind): Shown =>
+    isBank(held) && !a.measures[name] ? text(BANK_FIGURE, true) : m(a, name, kind);
   switch (card) {
     case "results_quality": {
       const a = r.results_quality.latest;
-      if (!a) return [["Latest quarter", text("no results stored", true)]];
+      if (!a) return [["Latest quarter", text(noResults(held), true)]];
       const signs = a.measures.signs_against;
       const underneath: Shown =
         signs && signs.status === "ok" && signs.value !== null
@@ -367,7 +403,7 @@ export function cardFacts(r: Report, card: CardId): Fact[] {
           gaps.set(words, (gaps.get(words) ?? 0) + 1);
         }
         const why = [...gaps].map(([words, n]) => `${n} ${words}`).join(", ");
-        return [["Releases judged", text(why ? `none: ${why}` : "no release stored", true)]];
+        return [["Releases judged", text(why ? `none: ${why}` : noResults(held), true)]];
       }
       const c = (k: string) => t.counts[k] ?? 0;
       const latest = [...r.price_reaction.releases].reverse().find((a) => a.result.status === "ok");
@@ -385,7 +421,7 @@ export function cardFacts(r: Report, card: CardId): Fact[] {
     }
     case "shareholding": {
       const s = r.shareholding;
-      if (!s.latest) return [["Latest quarter-end filing", text("no shareholding filing stored", true)]];
+      if (!s.latest) return [["Latest quarter-end filing", text(noShareholding(held), true)]];
       return [
         ["Promoters hold", joined(maybe(s.latest.promoter_pct, "pct2"), text(`at ${date(s.latest.period_end)}`))],
         ["Pledged, of promoters' shares", maybe(s.pledged_pct_of_promoter, "pct_unsigned")],
@@ -412,33 +448,34 @@ export function cardFacts(r: Report, card: CardId): Fact[] {
       return [
         ["Beat the Nifty, a month after results", beat("21")],
         ["Beat the Nifty, three months after", beat("63")],
+        ["Against the average stock", text("not computed: needs every NSE stock's daily prices", true)],
       ];
     }
     case "valuation": {
       const v = r.valuation;
       const a = v.latest;
-      if (!a) return [["Latest release", text("no valuation stored", true)]];
+      if (!a) return [["Latest release", text(noResults(held), true)]];
       return [
         ["Latest release", text(subject(a.result.subject))],
         ["Price", joined(m(a, "price", "rupees"), text("on"), m(a, "price_date", "date"))],
         ["P/E", m(a, "pe", "ratio1")],
         ["P/E against its own median", m(a, "pe_vs_own_median", "times")],
-        ["P/B", m(a, "pb", "ratio2")],
-        ["EV/EBITDA", m(a, "ev_ebitda", "ratio1")],
+        ["P/B", unlessBank(a, "pb", "ratio2")],
+        ["EV/EBITDA", unlessBank(a, "ev_ebitda", "ratio1")],
         ["Market value", m(a, "market_value", "crore")],
         ["Releases with a P/E", text(`${v.with_a_pe} of ${v.of}`)],
       ];
     }
     case "balance_sheet": {
       const a = r.balance_sheet.latest;
-      if (!a) return [["Latest release", text("no balance sheet stored", true)]];
+      if (!a) return [["Latest release", text(noResults(held), true)]];
       return [
         ["Latest release", text(subject(a.result.subject))],
-        ["Borrowings to equity", m(a, "de", "ratio2")],
-        ["Free cash flow, year to date", m(a, "fcf", "crore")],
-        ["Operating cash against profit", m(a, "ocf_vs_pat", "pct_unsigned")],
-        ["Receivables against sales", m(a, "receivables_gap", "pts")],
-        ["Goodwill, share of assets", m(a, "goodwill_share", "pct_unsigned")],
+        ["Borrowings to equity", unlessBank(a, "de", "ratio2")],
+        ["Free cash flow, year to date", unlessBank(a, "fcf", "crore")],
+        ["Operating cash against profit", unlessBank(a, "ocf_vs_pat", "pct_unsigned")],
+        ["Receivables against sales", unlessBank(a, "receivables_gap", "pts")],
+        ["Goodwill, share of assets", unlessBank(a, "goodwill_share", "pct_unsigned")],
       ];
     }
     case "risks_news": {
@@ -450,8 +487,8 @@ export function cardFacts(r: Report, card: CardId): Fact[] {
       });
       return [
         ["Latest window", flag ? joined(text(`${flag.result.code ?? statusWords(flag.result.status, flag.result.reason)} ·`), m(flag, "window_from", "date"), text("to"), m(flag, "window_to", "date")) : text("no window checked", true)],
-        ["News items stored", text(String(k.news.length))],
-        ["Corporate actions", actions.length ? text(actions.join("; ")) : text("none stored")],
+        ["News items stored", k.news.length ? text(String(k.news.length)) : text(held ? `none; ${coverage(held.news, held)}` : "none stored", true)],
+        ["Corporate actions", actions.length ? text(actions.join("; ")) : text(held ? `none held; ${coverage(held.corporate_actions, held)}` : "none stored", true)],
       ];
     }
   }

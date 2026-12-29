@@ -15,6 +15,27 @@ export const PYTHON = process.env.TIPCHECK_PYTHON || (existsSync(join(REPO, ".ve
 
 export const tempDir = (prefix) => mkdtempSync(join(tmpdir(), `tipcheck-${prefix}-`));
 
+/** safeStorage's stand-in: sealed bytes that do not contain the plain text. */
+export const fakeSeal = (over = {}) => ({
+  isEncryptionAvailable: () => true,
+  encryptString: (s) => Buffer.concat([Buffer.from("SEALED:"), Buffer.from(s, "utf8").map((b) => b ^ 0x5a)]),
+  decryptString: (b) => {
+    if (b.subarray(0, 7).toString() !== "SEALED:") throw new Error("not sealed by this keychain");
+    return Buffer.from(b.subarray(7).map((x) => x ^ 0x5a)).toString("utf8");
+  },
+  ...over,
+});
+
+/**
+ * The development launch, pointed at the test-only entry (fixtures/sidecar_fake_upstox.py): the real
+ * sidecar in a process that cannot reach past loopback, with a fake Upstox behind the refresh.
+ */
+export function withFakeUpstox(launch) {
+  const entry = launch.args.findIndex((a) => a.endsWith("tipcheck-sidecar"));
+  if (launch.mode !== "dev" || entry < 0) throw new Error("not the development launch");
+  return { ...launch, args: launch.args.with(entry, join(ROOT, "tests", "fixtures", "sidecar_fake_upstox.py")) };
+}
+
 /** Poll `pred` until it is truthy, or fail after `ms`. */
 export async function waitFor(pred, ms = 5000, what = "condition") {
   const deadline = Date.now() + ms;

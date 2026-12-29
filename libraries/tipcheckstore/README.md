@@ -19,7 +19,7 @@ read.history(conn, company_id, "price_reaction")               # the History con
 |---|---|
 | `schema.sql`, `migrate.py` | The five layers, and `PRAGMA user_version` migrations. A file from a newer TipCheck is refused, not opened |
 | `save.py` | The save routine and the run log: **the only writer** of `result`, `measure`, `result_input`, `result_superseded` and `check_run`. Its ten rules are in `docs/store.md` |
-| `read.py` | The eight cards, `latest_run`, History, lineage and corrections, as plain functions the screens will call |
+| `read.py` | The eight cards, `latest_run`, History, lineage, corrections and `held` (what is held, for "Pull the data"), as plain functions the screens will call |
 | `pack.py` | The seed pack format: one CSV per table, `MANIFEST.json`, `SHA256SUMS`. Deterministic to write, checked before it is read |
 | `loadseed.py` | The first-start load, which runs the pack through `save.py` as `study_import` runs |
 

@@ -1,6 +1,6 @@
 // The Upstox sign-in, as main runs it. Main alone holds the app's keys and the access token; what it
 // hands the renderer is `UpstoxState` - signed in or not, whose account, until when - and nothing
-// else. The sidecar is never told any of it.
+// else. The sidecar gets the token alone, in one header of each price refresh (main/pull.ts).
 //
 // A sign-in: listen on the redirect URL's loopback port, open Upstox's dialog in the system browser
 // with a fresh state, take the one redirect that carries that state, exchange its code, read the
@@ -90,6 +90,14 @@ export class UpstoxSession {
       endedAt: !signed && this.endedAt !== null ? istIso(this.endedAt) : null,
       error: this.error,
     };
+  }
+
+  /**
+   * The access token, for main's price refresh and nothing else (main/pull.ts); null when signed out
+   * or past the session's end. Read it at the moment of the call and do not keep it.
+   */
+  tokenForRefresh(): string | null {
+    return this.current()?.accessToken ?? null;
   }
 
   // --- the app's keys ------------------------------------------------------------------------------

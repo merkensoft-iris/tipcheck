@@ -11,15 +11,15 @@ than taken on trust.
 
 The **results store** and its **seed**: the database every later slice reads and writes, and the
 one-time load of what the studies have already found. And the **desktop app's shell**: an Electron
-app whose main process runs the store's read queries in a Python sidecar, with one screen — pick a
-company, read its latest stored report and each card's history — and **Upstox sign-in**, run by
-the app's main process with the token in the OS keychain. And the first steps of the **recompute**
-of the 550's releases: results direction from the studies' `financials.csv`, and the shareholding
-check's pledge measures, rebuilt from the filings already in the store, both written through the
-store's save routine. There is no check run yet, and the app fetches no prices or filings: the
-sidecar can bring a company's or a benchmark's Upstox day candles up to date, given an access token
-on the call, but nothing in the app calls it yet. `bin/tipcheck-bhavcopy`, run by hand, fetches
-NSE's daily price files.
+app whose main process runs the store's read queries in a Python sidecar: pick a company, see what
+is held for it and **pull its day prices** from Upstox, read its latest stored report and each card's
+history. **Upstox sign-in** is run by the app's main process with the token in the OS keychain. And
+the first steps of the **recompute** of the 550's releases: results direction from the studies'
+`financials.csv`, and the shareholding check's pledge measures, rebuilt from the filings already in
+the store, both written through the store's save routine. There is no check run yet, so new prices
+change no stored answer, and the app fetches no filings and no benchmark prices. No live pull has
+been made yet; the tests use a fake Upstox. `bin/tipcheck-bhavcopy`, run by hand, fetches NSE's
+daily price files.
 See `docs/store.md` for the store's rules and [Layout](#layout) for where everything lives.
 
 | Package | What it is |

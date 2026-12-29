@@ -2,13 +2,17 @@
 // <userData>/logs/sidecar.log and kept in a ring the UI can replay. A crash loop keeps its history:
 // the file is appended to, not rewritten per spawn, and rolled to sidecar.log.1 whenever it passes
 // ROLL_BYTES, whether at start or during a long session.
-// No line ever carries the token - it is redacted on the way in, whatever printed it.
+// No line ever carries a secret - the sidecar's token and the Upstox token are both redacted on the
+// way in, whatever printed them. A line reaches here whole: the splitter in handshake.ts joins one
+// that arrived in chunks, so a token split across two of them is still found.
 
 import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 
 export const RING_SIZE = 300;
 export const ROLL_BYTES = 1024 * 1024;
+/** Far more than one run has: a token per spawn, and one per Upstox sign-in. */
+const SECRETS_KEPT = 64;
 
 export class SidecarLog {
   private ring: string[] = [];
@@ -27,14 +31,22 @@ export class SidecarLog {
     }
   }
 
-  /** A value that must never be written: the current token. */
+  /**
+   * A value that must never be written, from now on. Earlier ones stay hidden too: a sidecar being
+   * replaced, or a pull begun before a new sign-in, can still print the token it was given.
+   */
   redact(secret: string): void {
-    if (secret) this.secrets = [secret];
+    if (secret) this.secrets = [...this.secrets.filter((s) => s !== secret), secret].slice(-SECRETS_KEPT);
+  }
+
+  /** `text` with every secret replaced, the longest first in case one contains another. */
+  clean(text: string): string {
+    const longestFirst = [...this.secrets].sort((a, b) => b.length - a.length);
+    return longestFirst.reduce((left, secret) => left.split(secret).join("<token>"), text);
   }
 
   write(line: string): void {
-    let text = line;
-    for (const secret of this.secrets) text = text.split(secret).join("<token>");
+    const text = this.clean(line);
     const stamped = `[${this.now().toISOString()}] ${text}`;
     this.ring.push(stamped);
     if (this.ring.length > RING_SIZE) this.ring.shift();

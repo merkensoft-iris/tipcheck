@@ -29,6 +29,7 @@ TIPCHECK_SIDECAR_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32)
 | `GET /companies?q=<text>` | `read.find_company`: symbol, ISIN or name prefix, old aliases included; at most 50, with `more` |
 | `GET /companies/<id>` | the company and its dated aliases |
 | `GET /companies/<id>/report` | `read.report` — the eight cards in order — plus `cards` (the order) and `latest_runs` |
+| `GET /companies/<id>/held` | `read.held`: for each kind of data, how many, from when to when and when last fetched; for prices also the last request to Upstox and how it ended |
 | `GET /companies/<id>/cards/<card>` | one of the eight cards |
 | `GET /companies/<id>/latest-runs` | `read.latest_runs`: every check's latest run |
 | `GET /companies/<id>/history/<check>` | `read.history`: the check's runs newest first, each with the answers it wrote and any prior answer kept |
@@ -50,7 +51,8 @@ rule behind it is in `libraries/upstoxday/README.md`.
   one call and dropped: never logged, stored or put in an answer. An unexpected error here is
   answered by its type alone, because its text could quote the token.
 - **It can take a while.** Requests to Upstox are at least 3 seconds apart across all refreshes, and
-  each may take 30 to time out. The other routes keep answering meanwhile.
+  each may take 30 to time out. The other routes keep answering meanwhile. The app waits 150 seconds
+  for this route alone; a refresh it stopped waiting for still finishes here.
 - **Its own errors:** 400 `upstox_token_required`; 404 `no_such_benchmark`; 409 `no_current_isin`, or
   `refresh_running` when that instrument is already being refreshed; and 502 when no bars were
   written, with the series left as it was: `prices_token_refused` (sign in again),
@@ -75,7 +77,7 @@ file, and holds no transaction while it waits on Upstox.
 
 ## Why the standard library's `http.server`
 
-Seven read-only GET routes and three POSTs, for one local client, over a store that is itself standard
+Eight read-only GET routes and three POSTs, for one local client, over a store that is itself standard
 library only. FastAPI and uvicorn would bring a dependency tree to freeze and ship in both packaged
 launch modes, for routing and validation this file does in a page. The iris contract is kept as it
 was: the ready line, the pre-bound `127.0.0.1:0`, `X-Sidecar-Token` with `hmac.compare_digest`,
