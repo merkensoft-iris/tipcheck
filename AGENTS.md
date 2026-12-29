@@ -36,8 +36,8 @@ then the recompute of the 550's releases, then the checks themselves.
 ## Running it
 
 ```sh
-bin/tipcheck-load-seed --db data/tipcheck.sqlite --seed seed/2026-12-v1
-bin/tipcheck-seed --staged <staged-tree> --recovered <recovered-tree> --out seed/2026-12-v1
+bin/tipcheck-load-seed --db data/tipcheck.sqlite --seed seed/2026-12-v2
+bin/tipcheck-seed --staged <staged-tree> --recovered <recovered-tree> --out seed/2026-12-v2
 python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy libraries/tipcheckrecompute
 ```
 

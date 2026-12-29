@@ -10,7 +10,7 @@ import collections
 
 import pytest
 
-from seedtest import RECOVERED, STAGED
+from seedtest import NO_PERIODS, RECOVERED, STAGED
 from tipcheckseed.build import Builder
 from tipcheckseed.inputs import Inputs
 from tipcheckstore import connect, pack as packmod, read
@@ -113,15 +113,15 @@ def test_a_hand_coded_action_for_a_company_the_data_does_not_hold_is_skipped(fix
 
 def test_the_manifest_says_what_the_pack_was_built_from(fixture_pack):
     names = {entry["name"]: entry for entry in fixture_pack.manifest["inputs"]}
-    assert len(names) == 14
+    assert len(names) == 15, "the 14 study inputs and the committed list of settled periods"
     assert all(entry.get("sha256") for entry in names.values())
     assert names["rows4_15"]["study_id"] == "results-reaction-18-v4-forward"
     assert fixture_pack.manifest["generator_sha256"]
 
 
 def test_building_twice_gives_byte_identical_sums(tmp_path):
-    first = packmod.write_pack(Builder(Inputs(STAGED, RECOVERED)).run(), tmp_path / "a")
-    second = packmod.write_pack(Builder(Inputs(STAGED, RECOVERED)).run(), tmp_path / "b")
+    first = packmod.write_pack(Builder(Inputs(STAGED, RECOVERED), period_lengths=NO_PERIODS).run(), tmp_path / "a")
+    second = packmod.write_pack(Builder(Inputs(STAGED, RECOVERED), period_lengths=NO_PERIODS).run(), tmp_path / "b")
     assert (first / "SHA256SUMS").read_text() == (second / "SHA256SUMS").read_text()
 
 
@@ -164,7 +164,7 @@ def _build_with_extra_financials_row(tmp_path, *, extra_first):
     later = ",".join(fields)
     body = ([earlier, later] if extra_first else [later, earlier]) + body
     path.write_text("\n".join([header, *body]) + "\n")
-    builder = Builder(Inputs(staged, recovered))
+    builder = Builder(Inputs(staged, recovered), period_lengths=NO_PERIODS)
     builder.run()
     return builder._notes["results_filings_held_back"]
 

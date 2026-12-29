@@ -17,6 +17,8 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any
 
+from .quarter import quarter_figures
+
 CARDS = (
     "results_quality",
     "price_reaction",
@@ -196,8 +198,15 @@ class Tally:
 
 
 def card_results_quality(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
-    """Card 1: the latest quarter's figures, and the signs underneath them."""
+    """Card 1: the latest quarter's figures, and the signs underneath them.
+
+    Where the filing reports only a longer period, the quarter's figures say so (`quarter.py`); a
+    figure the answer itself holds always stands.
+    """
     rows = answers(conn, company_id, "results_quality", subject_like="release/%")
+    quarters = quarter_figures(conn, company_id)
+    for row in rows:
+        row["measures"] = {**quarters.get(row["result"]["subject"], {}), **row["measures"]}
     return {
         "latest": rows[-1] if rows else None,
         "releases": rows,

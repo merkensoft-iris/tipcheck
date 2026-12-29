@@ -116,7 +116,7 @@ test("the newest seed pack is the one loaded", () => {
   assert.equal(latestSeedPack("/r/seed", list), "/r/seed/2027-03-v1");
   assert.equal(latestSeedPack("/r/seed", () => ["2026-12-v2", "2026-12-v10"]), "/r/seed/2026-12-v10");
   assert.equal(latestSeedPack("/r/seed", () => []), null);
-  assert.equal(latestSeedPack(join(ROOT, "..", "..", "seed"), readdirSync), join(ROOT, "..", "..", "seed", "2026-12-v1"));
+  assert.equal(latestSeedPack(join(ROOT, "..", "..", "seed"), readdirSync), join(ROOT, "..", "..", "seed", "2026-12-v2"));
 });
 
 test("the store and the log live under user data; the seed comes from the bundle or the checkout", () => {

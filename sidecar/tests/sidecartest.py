@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "libraries" / "upstoxday" / "src"))
 sys.path.insert(0, str(ROOT / "sidecar" / "src"))
 
 ENTRY = ROOT / "bin" / "tipcheck-sidecar"
-SEED_DIR = ROOT / "seed" / "2026-12-v1"
+SEED_DIR = ROOT / "seed" / "2026-12-v2"
 TOKEN_HEADER = "X-Sidecar-Token"
 
 

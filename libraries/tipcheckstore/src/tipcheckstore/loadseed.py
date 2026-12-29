@@ -185,6 +185,13 @@ def _load_filings(conn, pack, company_ids, source_ids, out) -> dict[str, int]:
                 out.filings += 1
             else:
                 filing_id = int(found["filing_id"])
+                # A newer pack may have settled how long a period the filing covers.
+                months = packmod.integer(row["period_months"])
+                conn.execute(
+                    "UPDATE filing SET period_months = ?"
+                    " WHERE filing_id = ? AND period_months IS NOT ?",
+                    (months, filing_id, months),
+                )
             ids[row["filing_key"]] = filing_id
     return ids
 

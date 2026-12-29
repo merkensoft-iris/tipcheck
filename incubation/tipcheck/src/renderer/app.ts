@@ -337,6 +337,12 @@ const m = (a: Answered | null | undefined, name: string, kind: Kind = "text"): S
 const text = (s: string, missing = false): Shown => ({ text: s, missing });
 const joined = (...parts: Shown[]): Shown => ({ text: parts.map((p) => p.text).join(" "), missing: parts.some((p) => p.missing) });
 
+/** Money with how it was worked out, when it was: "₹39.2 cr (half-year less June)". */
+const figure = (a: Answered, name: string): Shown => {
+  const how = a.measures[name]?.status === "ok" ? a.measures[name]?.text : null;
+  return how ? joined(m(a, name, "crore"), text(`(${how})`)) : m(a, name, "crore");
+};
+
 export function cardFacts(r: Report, card: CardId): Fact[] {
   switch (card) {
     case "results_quality": {
@@ -351,7 +357,8 @@ export function cardFacts(r: Report, card: CardId): Fact[] {
           : m(a, "signs_against");
       return [
         ["Latest quarter", text(`${subject(a.result.subject)} · profit ${a.result.code ?? statusWords(a.result.status, a.result.reason)}`)],
-        ["Profit", joined(m(a, "profit", "crore"), text("against"), m(a, "profit_base", "crore"))],
+        ["Profit", joined(figure(a, "profit"), text("against"), m(a, "profit_base", "crore"))],
+        ...(a.measures.revenue ? [["Revenue", figure(a, "revenue")] as Fact] : []),
         ["Revenue, year on year", m(a, "revenue_yoy", "pct")],
         ["Operating margin", joined(m(a, "margin", "pct_unsigned"), text("·"), m(a, "margin_change", "pts"))],
         ["Underneath", underneath],

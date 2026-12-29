@@ -15,7 +15,7 @@ const { SidecarLog } = await load("src/main/sidecar/log.js");
 const { resolveLaunch, sidecarEnv, latestSeedPack } = await load("src/main/sidecar/launch.js");
 const { makeHandlers } = await load("src/main/bridge.js");
 const { appPaths } = await load("src/main/paths.js");
-const { mountApp } = await load("src/renderer/app.js");
+const { mountApp, cardFacts } = await load("src/renderer/app.js");
 
 const userData = tempDir("userdata");
 const paths = appPaths({ userData, packaged: false, resourcesPath: "/nowhere", appPath: ROOT });
@@ -88,7 +88,7 @@ test("the first run built the store under user data, and the status line says it
   assert.ok(existsSync(paths.db), "the store is under the user-data directory");
   assert.ok(paths.db.startsWith(userData));
   assert.equal(manager.state().store.built_from_seed, true);
-  assert.match($("#status").textContent, /Store ready · seed 2026-12-v1/);
+  assert.match($("#status").textContent, /Store ready · seed 2026-12-v2/);
   assert.equal($("#search").disabled, false);
 });
 
@@ -134,6 +134,30 @@ test("NAZARA reads the Phase 1 figures", async () => {
   assert.equal(sh["Pledged, of all shares"].textContent, "29.8%");
   assert.equal(facts("results_quality")["Underneath"].textContent, "weaker underneath: tax rate lower");
   assert.equal(facts("results_quality")["Profit"].textContent, "₹35.4 cr against −₹33.9 cr");
+});
+
+test("a quarter whose filing reports only the half-year says so, with what the filing does report", async () => {
+  await pick("AARTIIND", "AARTIIND");
+  const card = facts("results_quality");
+  const missing = "not in the filing: it reports only the six months to 30 Sep 2026";
+  assert.match(card["Latest quarter"].textContent, /^Jul–Sep 2026, consolidated/);
+  assert.ok(card["Profit"].textContent.startsWith(missing));
+  assert.equal(card["Revenue"].textContent, missing);
+});
+
+test("a figure worked out from the half-year carries how it was worked out", () => {
+  const ok = (name, value, text = null) => ({ name, value, text, status: "ok", reason: null });
+  const latest = {
+    result: { subject: "release/2025-09-30/C", status: "ok", code: "up", reason: null },
+    measures: {
+      profit: ok("profit", 392270000, "half-year less June"),
+      profit_base: ok("profit_base", 100000000),
+      revenue: ok("revenue", 5380630000, "half-year less June"),
+    },
+  };
+  const shown = Object.fromEntries(cardFacts({ results_quality: { latest, releases: [latest] } }, "results_quality"));
+  assert.equal(shown["Profit"].text, "₹39.2 cr (half-year less June) against ₹10.0 cr");
+  assert.equal(shown["Revenue"].text, "₹538.1 cr (half-year less June)");
 });
 
 test("History lists the check's runs newest first, each with the answers it wrote", async () => {
