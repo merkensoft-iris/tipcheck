@@ -19,6 +19,16 @@ Every filing consulted is an input of the answer, read or not, and so is the `so
 file actually read (its sha256): fetching a file that was missing, or a restated one, changes the
 answer's inputs digest and so the answer.
 
+How long a period a filing covers is the store's to say (`docs/store.md`,
+`period_length_from_filing/1`), not the file's dates alone: `filing.period_months` is handed to the
+reader. A filing the store holds back is not read at all: it is a `held_back` gap wherever it is
+needed. One the store has no figures for has no length either, and there the file's dates decide.
+Where the settled length changed how a filing is read, the settled list's own `source` row is an
+input too, so settling a filing later changes the answers that read it.
+
+A release that cannot be answered because of a held-back filing is written only where a recompute's
+own answer is current, with the reason and no figures, as step 1 does (`tipcheckrecompute.run`).
+
 `results_quality` holds step 1's headline (direction, change, size ...) and step 5's signs in one
 answer, because the store keeps one current answer per subject. The signs depend on step 1's
 direction, so this run writes `results_quality` only when it is handed step 1 (`Step1`); without
@@ -37,6 +47,8 @@ from pathlib import Path
 from typing import Callable, Protocol, Sequence
 
 from tipcheckrecompute.answers import VERSION as STEP1_VERSION
+from tipcheckrecompute.direction import NOT_SETTLED
+from tipcheckrecompute.run import recompute_answered
 from tipcheckstore.save import Answer, Measure, RunOutcome, RunSpec, save_run
 
 from . import method
@@ -45,13 +57,15 @@ from .method import Doc, Gap, Release
 from .prices import NoPrices, Prices
 from .shares import NoCount, share_count
 
-VERSION = "recompute-v3v4/1"
+VERSION = "recompute-v3v4/2"
+"""Version 1 went by the file's dates alone for the period a filing covers."""
 STUDY_ID = "recompute:v3v4"
 ORIGIN = "recomputed"
 CHECKS = ("results_quality", "balance_sheet", "valuation")
 VERSIONS = {"results_quality": STEP1_VERSION, "balance_sheet": VERSION, "valuation": VERSION}
 """A `results_quality` answer holds step 1 and step 5 together, so it has one version: step 1's."""
 SOURCE_KIND = "nse_results_xbrl"
+SETTLED_LIST = "tipcheckseed/period_lengths.csv"  # its `source` row: the filings whose length was settled
 IST = timezone(timedelta(hours=5, minutes=30))
 
 TITLES = {
@@ -185,14 +199,18 @@ class Filing:
     locator: str
     outcome: str
     detail: str | None
+    months: int | None  # how long a period its figures cover, as the store settled it
+    held_back: bool  # its figures are on file and held back: what they cover is not settled
 
 
 @dataclass
 class Read:
-    """A filing as read: the instance or the gap, and the source row of the bytes read."""
+    """A filing as read: the instance or the gap, and the source rows that decided it: the bytes
+    read, and the settled list where the file's dates alone would have been read differently."""
 
     doc: Instance | Gap
     source_id: int | None = None
+    settled_by: int | None = None
 
 
 @dataclass
@@ -205,6 +223,8 @@ class Report:
     not_answered: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
     waiting: dict[str, str] = field(default_factory=dict)
     held_back_at_import: list[str] = field(default_factory=list)
+    disagreements: list[tuple[str, str]] = field(default_factory=list)
+    """Releases whose file contradicts the store's settled length: read by the file, and listed."""
 
 
 class Company:
@@ -214,7 +234,9 @@ class Company:
         self.conn, self.company_id, self.data_dir, self.now = conn, company_id, data_dir, now
         rows = conn.execute(
             "SELECT f.filing_id, f.period_end, f.basis, f.xbrl_format, f.broadcast_at,"
-            "       s.locator, s.outcome, s.detail"
+            "       s.locator, s.outcome, s.detail, f.period_months,"
+            "       f.period_months IS NULL AND EXISTS (SELECT 1 FROM filing_fact x"
+            "         WHERE x.filing_id = f.filing_id AND x.status = 'held_back') AS held_back"
             "  FROM filing f JOIN source s USING (source_id)"
             " WHERE f.company_id = ? AND f.kind = 'results' AND f.basis IS NOT NULL"
             " ORDER BY f.period_end, f.basis, f.filing_id",
@@ -226,7 +248,11 @@ class Company:
             self.filings[(r["period_end"], r["basis"])] = Filing(
                 r["filing_id"], r["period_end"], r["basis"], r["xbrl_format"] or "indas",
                 r["broadcast_at"], r["locator"], r["outcome"], r["detail"],
+                r["period_months"], bool(r["held_back"]),
             )
+        settled = conn.execute(
+            "SELECT max(source_id) AS source_id FROM source WHERE locator = ?", (SETTLED_LIST,)).fetchone()
+        self._settled_list: int | None = settled["source_id"]
         self._reads: dict[int, Read] = {}
 
     def releases(self) -> list[Filing]:
@@ -246,6 +272,8 @@ class Company:
         if filing.outcome != "content":
             why = filing.detail or "no file"
             return Read(Gap("not_in_filing" if filing.outcome == "absent" else "held_back", why))
+        if filing.held_back:
+            return Read(Gap("held_back", NOT_SETTLED), settled_by=self._settled_list)
         path = self.data_dir / filing.locator
         if not path.is_file():
             failed = self.conn.execute(
@@ -262,7 +290,9 @@ class Company:
         blob = path.read_bytes()
         source_id = self._source_for(filing, hashlib.sha256(blob).hexdigest())
         try:
-            return Read(read_instance(path, filing.period_end), source_id)
+            doc = read_instance(path, filing.period_end, filing.months)
+            decided = filing.months in (6, 12) or doc.quarter_context == "settled"
+            return Read(doc, source_id, self._settled_list if decided else None)
         except NotAnInstance as exc:
             return Read(Gap("unavailable", f"the file on disk is not an XBRL instance ({exc})"), source_id)
 
@@ -296,8 +326,9 @@ class Company:
                 continue
             out.add(("filing", filing.filing_id))
             read = self.read(filing)
-            if read is not None and read.source_id is not None:
-                out.add(("source", read.source_id))
+            for source_id in (read.source_id, read.settled_by) if read is not None else ():
+                if source_id is not None:
+                    out.add(("source", source_id))
         return sorted(out)
 
     def release(self, filing: Filing) -> tuple[Release, list[Filing | None], list[Filing | None], list[Filing | None]]:
@@ -354,7 +385,8 @@ def code_sha() -> str:
 
 
 def run_params(step1: Step1 | None = None) -> str:
-    params: dict = {"step": 5, **method.PARAMS, "share_count_rule": "share_count_from_shp/1"}
+    params: dict = {"step": 5, **method.PARAMS, "share_count_rule": "share_count_from_shp/1",
+                    "period_length_rule": "period_length_from_filing/1"}
     if step1 is not None:
         params["step1"] = step1.params
     return json.dumps(params, sort_keys=True, separators=(",", ":"))
@@ -378,8 +410,18 @@ def recompute_company(
     started = now()
     answers: dict[str, list[Answer]] = {c: [] for c in CHECKS}
     skipped: dict[str, list[tuple[str, str]]] = {c: [] for c in CHECKS}
+    withdrawn: dict[str, list[Answer]] = {c: [] for c in CHECKS}
     history: dict[str, list[float]] = {}
     history_inputs: dict[str, set[tuple[str, int]]] = {}
+
+    def withdraw(check: str, filing: Filing, gap: Doc, why: str, reads: Sequence[Filing | None]) -> None:
+        """Replace an earlier recompute's answer that rests on a held-back filing by the reason."""
+        subject = f"release/{filing.period_end}/{filing.basis}"
+        if isinstance(gap, Gap) and gap.status == "held_back" and recompute_answered(conn, company_id, subject, check):
+            withdrawn[check].append(Answer(
+                company_id, check, subject, filing.period_end,
+                status=gap.status, reason=why, inputs=company.inputs(reads),
+            ))
 
     for filing in company.releases():
         subject = f"release/{filing.period_end}/{filing.basis}"
@@ -388,7 +430,11 @@ def recompute_company(
             why = this.reason if isinstance(this, Gap) else "no file"
             for check in CHECKS:
                 skipped[check].append((subject, why))
+            for check in ("balance_sheet", "valuation"):  # results_quality is step 1's to withdraw
+                withdraw(check, filing, this, why, [filing])
             continue
+        if this.disagreement:
+            report.disagreements.append((subject, this.disagreement))
         release, quality_reads, balance_reads, value_reads = company.release(filing)
 
         if step1 is not None:
@@ -409,7 +455,9 @@ def recompute_company(
 
         if isinstance(release.balance_sheet, Gap) and release.fmt not in method.NOT_READ:
             gap = release.balance_sheet
-            skipped["balance_sheet"].append((subject, f"the balance-sheet filing is {gap.status}: {gap.reason}"))
+            why = f"the balance-sheet filing is {gap.status}: {gap.reason}"
+            skipped["balance_sheet"].append((subject, why))
+            withdraw("balance_sheet", filing, gap, why, balance_reads)
         else:
             part = method.balance_sheet(release)
             answers["balance_sheet"].append(Answer(
@@ -465,7 +513,7 @@ def recompute_company(
                 finished_at=now(),
                 params=run_params(step1) if check == "results_quality" else params,
             ),
-            answers[check],
+            answers[check] + withdrawn[check],
         )
     report.held_back_at_import = _held_back_at_import(conn, company_id)
     return report

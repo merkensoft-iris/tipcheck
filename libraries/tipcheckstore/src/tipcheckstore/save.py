@@ -1,7 +1,7 @@
 """The save routine and the run log: the only writer of answers in TipCheck.
 
 An answer is one check's reading of one *subject* of one company — a quarter's release, a
-breakout, a shareholding filing, or the company itself. The captain's rule is that the store
+breakout, a shareholding filing, or the company itself. The design's rule is that the store
 updates incrementally and every card shows its latest run with history inside it, so this module
 is where that rule lives (docs/store.md "How a re-run updates the store" states it in words):
 

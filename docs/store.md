@@ -229,9 +229,11 @@ rows on the release's `results_quality` answer, or, for the six filings no study
 
 No answer's figures changed. The studies had left these releases unjudged, and the four answers
 that gave a wrong reason for it now give the right one. Later releases that a study compared with
-the previous quarter, because the year-ago one was missing, are recomputed instead: the recompute
-(`tipcheckrecompute`) never uses one of these filings as a base or a previous quarter, so such a
-release falls back further or goes unanswered (`libraries/tipcheckrecompute/README.md`).
+the previous quarter, because the year-ago one was missing, keep the study's answers in a store as
+they are until someone runs the recompute (`tipcheckrecompute`). The recompute then never uses one of
+these filings as a base or a previous quarter, so such a release falls back further or goes
+unanswered (`libraries/tipcheckrecompute/README.md`). The answers read from the XBRL files take the
+settled length from the store too (`libraries/tipcheckxbrl/README.md`).
 
 **What a card shows for such a quarter is decided when it is read, by one switch**,
 `SHOW_DERIVED_QUARTER` in `libraries/tipcheckstore/src/tipcheckstore/quarter.py`. Off (the default),

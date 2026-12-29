@@ -1,10 +1,10 @@
 """What the step-5 tests share: the fixture data folder and a small store that lists its files.
 
 The fixture folder *is* a TipCheck data folder: `fixtures/raw/nse/results-xbrl/<SYMBOL>/<file>.xml`
-are seven results filings as NSE serves them (see `fixtures/README.md`). The store built here lists
-them the way the seed lists the 550's — one `filing` per release, its `source` row's locator the
-file's place under the data folder — plus the shareholding filings and corporate actions the
-valuation reads, copied from the committed seed pack's own rows.
+are results filings as NSE serves them (see `fixtures/README.md`). The store built here lists
+NAZARA's and AUBANK's the way the seed lists the 550's — one `filing` per release, its `source`
+row's locator the file's place under the data folder — plus the shareholding filings and corporate
+actions the valuation reads, copied from the committed seed pack's own rows.
 """
 
 from __future__ import annotations
@@ -77,6 +77,23 @@ def filing_id(conn, company_id: int, period_end: str, basis: str) -> int:
     ).fetchone()[0]
 
 
+def add_shareholding(conn, company_id: int, symbol: str, as_of: str, shares: float, broadcast: str) -> None:
+    source_id = conn.execute(
+        "INSERT INTO source (kind, locator, published_at, fetched_at, outcome)"
+        " VALUES ('nse_shp_xbrl', ?, ?, ?, 'content')",
+        (f"raw/nse/shp-xbrl/{symbol}/{as_of}.xml", broadcast, AT),
+    ).lastrowid
+    filing_id = conn.execute(
+        "INSERT INTO filing (company_id, kind, period_end, broadcast_at, source_id)"
+        " VALUES (?, 'shareholding', ?, ?, ?)",
+        (company_id, as_of, broadcast, source_id),
+    ).lastrowid
+    conn.execute(
+        "INSERT INTO shareholding (filing_id, as_of, total_shares, enc_status) VALUES (?, ?, ?, 'no_section')",
+        (filing_id, as_of, shares),
+    )
+
+
 def build_store(conn) -> None:
     """Fill a fresh store with the two companies, their filings and their share counts."""
     with conn:
@@ -112,21 +129,7 @@ def build_store(conn) -> None:
                     (cid, period_end, basis, fmt, broadcast, source_id),
                 )
             for as_of, shares, broadcast in SHAREHOLDING[cid]:
-                source_id = conn.execute(
-                    "INSERT INTO source (kind, locator, published_at, fetched_at, outcome)"
-                    " VALUES ('nse_shp_xbrl', ?, ?, ?, 'content')",
-                    (f"raw/nse/shp-xbrl/{SYMBOLS[cid]}/{as_of}.xml", broadcast, AT),
-                ).lastrowid
-                filing_id = conn.execute(
-                    "INSERT INTO filing (company_id, kind, period_end, broadcast_at, source_id)"
-                    " VALUES (?, 'shareholding', ?, ?, ?)",
-                    (cid, as_of, broadcast, source_id),
-                ).lastrowid
-                conn.execute(
-                    "INSERT INTO shareholding (filing_id, as_of, total_shares, enc_status)"
-                    " VALUES (?, ?, ?, 'no_section')",
-                    (filing_id, as_of, shares),
-                )
+                add_shareholding(conn, cid, SYMBOLS[cid], as_of, shares, broadcast)
         ca_source = conn.execute(
             "INSERT INTO source (kind, locator, fetched_at) VALUES ('study_file', 'factors.py', ?)", (AT,)
         ).lastrowid

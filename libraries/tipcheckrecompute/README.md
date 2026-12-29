@@ -3,7 +3,7 @@
 The recompute of the 550 companies' releases, `design-report.md` section 2.10: six steps, each
 reproducing one of the study's methods (v2-v5) with TipCheck's own code and inputs, labelled
 `origin = 'recomputed'`, `study_id = 'recompute:v3v4'`, `version = 'recompute-v3v4/1'` (results
-direction: `/2`), and written through `tipcheckstore.save.save_run` — the only writer of answers,
+direction: `/3`), and written through `tipcheckstore.save.save_run` — the only writer of answers,
 per `docs/store.md`.
 
 So far:
@@ -44,7 +44,8 @@ A release whose filing in the store has figures but does not cover one quarter
 direction, and is never a base or a previous quarter for another release, which then falls back as
 if that quarter were missing. The store decides which these are (`docs/store.md`,
 `period_length_from_filing/1`); there is no list here. Version 1 read their figures as the
-quarter's, so the version is 2.
+quarter's, so the version rose to 2. It is 3 since step 5, whose signs share this answer and its
+version, reads the settled length too; this step's own answers did not change with it.
 
 A release this step cannot answer is listed and not written, so a study's answer for it stays. Only
 where an earlier recompute's answer is the current one is it replaced, by an answer that has no
@@ -60,7 +61,7 @@ direction and no figures and says why; the old one goes to the trail (`docs/stor
   carrying the reason it was not.
 - `answers.py` — turns an answered `QuarterResult` into the `tipcheckstore.Answer` the save
   routine takes, plus the check's own registration (`results_quality`, version
-  `recompute-v3v4/2`, `origin=recomputed`, `study_id=recompute:v3v4`).
+  `recompute-v3v4/3`, `origin=recomputed`, `study_id=recompute:v3v4`).
 - `run.py` — resolves each symbol and filing already in the store, reads from it which filings are
   not one quarter's, writes through `tipcheckstore.save_run`, and collects a `RecomputeReport` of
   what it answered and what it did not, for the acceptance rule ("listed, not guessed").

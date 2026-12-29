@@ -125,13 +125,15 @@ def find_filing_id(conn: sqlite3.Connection, company_id: int, period_end, basis:
     return int(row["filing_id"]) if row is not None else None
 
 
-def recompute_answered(conn: sqlite3.Connection, company_id: int, subject: str) -> bool:
+def recompute_answered(
+    conn: sqlite3.Connection, company_id: int, subject: str, check_id: str = CHECK_ID
+) -> bool:
     """Whether the subject's current answer is one a recompute gave (step 1 alone or merged with
     step 5), not a study's, the app's or an already withdrawn one."""
     return conn.execute(
         "SELECT 1 FROM result r JOIN check_run c USING (run_id)"
         " WHERE r.company_id = ? AND r.check_id = ? AND r.subject = ? AND r.status = 'ok' AND c.origin = ?",
-        (company_id, CHECK_ID, subject, ORIGIN),
+        (company_id, check_id, subject, ORIGIN),
     ).fetchone() is not None
 
 

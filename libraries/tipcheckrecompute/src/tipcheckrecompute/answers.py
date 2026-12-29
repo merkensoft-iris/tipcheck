@@ -1,9 +1,11 @@
 """Turning one release's `QuarterResult` into an answer `tipcheckstore.save_run` can take.
 
 `results_quality` already exists in `check_def` (the seed's `study_import` version); this module
-adds the recompute's own version beside it, per the captain's rule: one `check_run` per check,
-`origin = recomputed`, `study_id = recompute:v3v4`, version `recompute-v3v4/2`. Version 1 read half-year
-figures as a quarter's; the version rose so that its answers are replaced, not kept as current.
+adds the recompute's own version beside it, per the design's rule: one `check_run` per check,
+`origin = recomputed`, `study_id = recompute:v3v4`, version `recompute-v3v4/3`. The version rises when
+answers change, so that the old ones are replaced, not kept as current: version 1 read half-year
+figures as a quarter's, and in version 2 step 5, whose signs share this answer and its version, went
+by the file's dates alone for the period a filing covers.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from tipcheckstore import Answer, Measure
 from .direction import QuarterResult
 
 CHECK_ID = "results_quality"
-VERSION = "recompute-v3v4/2"
+VERSION = "recompute-v3v4/3"
 ORIGIN = "recomputed"
 STUDY_ID = "recompute:v3v4"
 PARAMS = json.dumps(

@@ -26,6 +26,8 @@ PREVIOUS_QUARTER_MAX_DAYS = 100
 
 SIZE_LARGE = "large >100%"
 
+NOT_SETTLED = "what period this filing's figures cover is not settled"
+
 
 def _year_ago(d: date) -> date:
     try:
@@ -115,7 +117,7 @@ def _exact(by_period: dict[date, list[FinancialsRow]], period_end: date, *, basi
 def _not_a_quarter(row: FinancialsRow, months: int | None) -> QuarterResult:
     if months is None:
         return QuarterResult(
-            row, status="period_not_settled", reason="what period this filing's figures cover is not settled"
+            row, status="period_not_settled", reason=NOT_SETTLED
         )
     length = {6: "half-year", 12: "full-year"}.get(months, f"{months}-month")
     return QuarterResult(row, status="not_a_quarter", reason=f"this filing gives only {length} figures")
