@@ -8,8 +8,9 @@ held for it and pull its day prices from Upstox ([Pull the data](#pull-the-data)
 ([Run the checks](#run-the-checks)), and read its report: the tip against the record, then eight
 cards, each with its history. The Upstox sign-in lives in main and the OS keychain
 ([Upstox sign-in](#upstox-sign-in)). Four checks run in the app so far: results quality, which reads
-filings, and how price took past results, breakouts and base, and against the market, which read the prices held the next time the checks are run. **No live pull has ever been made:** every
-pull so far was a test's, against a fake Upstox.
+filings, and how price took past results, breakouts and base, and against the market, which read the
+prices held the next time the checks are run. **No live pull has ever been made:** every pull so far
+was a test's, against a fake Upstox.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
 toolchain: electron-vite 5 with a main / preload / renderer split, a plain TypeScript page with no
@@ -169,10 +170,10 @@ Not shown, because nothing can detect it yet:
 One row per card, in the report's order (`GET /companies/<id>/checks`). A check the app runs has a
 **Run the checks** button under the rows; the rest say the app does not run them yet and show the
 latest stored run, so their card is the studies' answer. Today four run
-(`libraries/tipcheckchecks/README.md`): how price took past results, breakouts and base, and against the market, which read
-the prices held and fetch nothing, and results quality. Results quality fetches the company's results filings since 2017 that the
-store lists and this computer lacks, from NSE's public archive through nsefilings, then reads step 1
-and step 5 for every quarter since 2018.
+(`libraries/tipcheckchecks/README.md`): how price took past results, breakouts and base, and against
+the market, which read the prices held and fetch nothing, and results quality. Results quality
+fetches the company's results filings since 2017 that the store lists and this computer lacks, from
+NSE's public archive through nsefilings, then reads step 1 and step 5 for every quarter since 2018.
 
 Results quality fetches only the results filings the store already lists — the seed's harvest, up to the Jul–Sep
 2026 quarter. A company with none listed since 2018 cannot be run, and later quarters are not

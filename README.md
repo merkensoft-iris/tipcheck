@@ -19,13 +19,15 @@ the first steps of the **recompute** of the 550's releases: results direction fr
 the store, both written through the store's save routine; and step 5, quality, balance sheet,
 shares and valuation read from the results XBRL files, fetched from NSE through `nsefilings` (built
 and tested on fixture files; the full fetch has not been run). And the first of the **checks**:
-the runner every check plugs into, and results quality, run from the app for the company picked,
-which fetches only the results filings the store already lists; and how price took past results,
-breakouts and base, and against the market, which read the day prices held and fetch nothing (see `libraries/tipcheckchecks/README.md`). One pull in
-the app brings the company's prices, then NIFTYBEES's (the Nifty 50 fund) and its sector index's. No live pull has been made yet; the tests use a fake
-Upstox. `bin/tipcheck-bhavcopy`, run by hand, fetches NSE's
-daily price files, and `bin/tipcheck-market` loads a folder of them already held, back to 2018, and works
-out the average and the median stock bought on any day, which cards 2 and 5 read when they are there.
+the runner every check plugs into, and results quality, run from
+the app for the company picked, which fetches only the results filings the store already lists;
+and how price took past results, breakouts and base, and against the market, which read the day
+prices held and fetch nothing (see `libraries/tipcheckchecks/README.md`). One pull in the app
+brings the company's prices, then NIFTYBEES's (the Nifty 50 fund) and its sector index's. No live
+pull has been made yet; the tests use a fake Upstox. `bin/tipcheck-bhavcopy`, run by hand,
+fetches NSE's daily price files, and `bin/tipcheck-market` loads a folder of them already held,
+back to 2018, and works out the average and the median stock bought on any day, which cards 2 and
+5 read when they are there.
 See `docs/store.md` for the store's rules and [Layout](#layout) for where everything lives.
 
 | Package | What it is |
