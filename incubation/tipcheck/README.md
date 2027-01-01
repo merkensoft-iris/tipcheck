@@ -166,6 +166,10 @@ latest stored run, so their card is the studies' answer. Today that is results q
 store lists and this computer lacks, from NSE's public archive through nsefilings, then reads step 1
 and step 5 for every quarter since 2018.
 
+It fetches only the results filings the store already lists — the seed's harvest, up to the Jul–Sep
+2026 quarter. A company with none listed since 2018 cannot be run, and later quarters are not
+fetched: finding a company's filings on NSE (its `/api/` listing) is a later piece, not built now.
+
 While it runs, its row says what it is doing, in words (which step, how many files fetched of how
 many); the page reads that once a second and reads the report again when the run ends. It then says
 how it ended — done, partial or could not run — with the reason, what it wrote (added, overwritten,
@@ -189,7 +193,8 @@ the card's History.
 **The tip is optional** (Phase 1 call 2): under the search, "What were you told?" takes any of six
 claims, who said it and their words. When anything is given, the report opens with "Your tip, against
 the record": each ticked claim answered with the finding of the card that checks it, marked where that
-card is a stored answer the app does not run yet. It is kept in this window only and sent nowhere:
+card is a stored answer: one the app has not run yet for this company, or one from a check the app
+does not run at all yet. It is kept in this window only and sent nowhere:
 saving a check is not built yet.
 
 **Every card has the same parts** (call 1): one plain finding, the facts behind it, **what this has
