@@ -500,6 +500,7 @@ function readPrices(r: Report): string {
     ...(r.price_reaction.app > 0 ? ["how price took past results (card 2)"] : []),
     ...(r.breakouts.state ? ["breakouts and base (card 4)"] : []),
     ...(r.vs_market.app > 0 ? ["against the market (card 5)"] : []),
+    ...(r.valuation.app > 0 ? ["the valuation (card 6)"] : []),
   ];
   return from.length ? `Of the answers below, only ${[from.slice(0, -1).join(", "), from.at(-1)].filter(Boolean).join(" and ")} ${from.length === 1 ? "was" : "were"} computed from them.` : "No answer below was computed from them.";
 }

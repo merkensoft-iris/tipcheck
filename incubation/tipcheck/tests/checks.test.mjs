@@ -137,7 +137,7 @@ test("the tip is optional, and once given is answered at the top of the report",
   assert.equal(tip.querySelector(".words").textContent, "“Profit is up 13 times. Buy for a quarter.”");
   const answered = Object.fromEntries([...tip.querySelectorAll("dl.facts > div")].map((r) => [r.dataset.claim, r.querySelector("dd").textContent]));
   assert.match(answered.results_strong, /^Results quality \(card 1\): Jul–Sep 2026: profit up 204\.2% on a year earlier, weaker underneath: tax rate lower\. — the stored answer, not run in the app yet$/);
-  assert.match(answered.cheap, /^Valuation \(card 6\): P\/E of 1,175\.6 at the latest release\. — the stored answer; the app does not run this check yet$/);
+  assert.match(answered.cheap, /^Valuation \(card 6\): P\/E of 1,175\.6 at the latest release\. — the stored answer, not run in the app yet$/);
   // It stays while another company is read, and leaves when every part of it is cleared.
   await pick("PVR", "PVRINOX");
   assert.ok($("section.tip"));
@@ -154,7 +154,7 @@ test("a claim whose card has nothing stored says so, rather than calling it the 
   $("#tip").dispatchEvent(new dom.window.Event("input"));
   const answered = Object.fromEntries([...$$("section.tip dl.facts > div")].map((r) => [r.dataset.claim, r.querySelector("dd").textContent]));
   assert.match(answered.results_strong, /^Results quality \(card 1\): .* — nothing stored; not run in the app yet$/);
-  assert.match(answered.cheap, /^Valuation \(card 6\): .* — nothing stored; the app does not run this check yet$/);
+  assert.match(answered.cheap, /^Valuation \(card 6\): .* — nothing stored; not run in the app yet$/);
   for (const box of $$("#tip input")) box.checked = false;
   $("#tip").dispatchEvent(new dom.window.Event("input"));
   assert.equal($("section.tip"), null);
@@ -169,7 +169,7 @@ test("Run the checks lists the eight in order, runs results quality, shareholdin
   assert.match(row("balance_sheet").textContent, /The app runs this check/);
   assert.match(row("price_reaction").textContent, /it reads the day prices held on this computer, and fetches nothing\./);
   assert.doesNotMatch(row("price_reaction").textContent, /fetches what is missing from NSE/);
-  assert.match(row("valuation").textContent, /The app does not run this check yet: its card shows the answers stored in this copy\./);
+  assert.match(row("valuation").textContent, /The app runs this check: it fetches what is missing from NSE's archive, reads the filings since 2018, and prices them on the day prices held on this computer; it fetches no prices\./);
   const button = [...$$("#checks button")].find((b) => /Run the checks/.test(b.textContent));
   assert.equal(button.disabled, false);
   button.click();
@@ -195,8 +195,10 @@ test("Run the checks lists the eight in order, runs results quality, shareholdin
   const shp = row("shareholding").textContent;
   assert.match(shp, /4 of 23 quarter ends since 2018 read\. 19 were not\./);
   assert.match(card("shareholding").querySelector("p.run").textContent, /^partial .* · run in the app, 1\.0\.0 · /);
-  // The rest were not run and still say what they show.
-  assert.match(card("valuation").querySelector("p.run").textContent, /imported from the study/);
+  // With no prices held the valuation cannot run, asks NSE for nothing, and the studies' answers stay.
+  assert.match(row("valuation").textContent, /No day prices are held for this company\. Sign in to Upstox, pull its prices, and run this again\./);
+  assert.match(card("valuation").querySelector("p.run").textContent, /^could not run .* · run in the app, 1\.0\.0 · .*no day prices are held for this company/);
+  assert.equal(card("valuation").querySelector("p.finding").textContent, "P/E of 1,175.6 at the latest release.");
   // Risks and news ran after it: the pledge from the store, the surveillance file and the feed from NSE's archive.
   assert.match(row("risks_news").textContent, /Pledged: 87\.7% of the promoters' shares \(30 Sep 2026 filing\)\. Surveillance: no stage in NSE's file of 29 Dec 2026\./);
   const risks = card("risks_news");
@@ -241,7 +243,8 @@ test("against the market reads the prices held, and shows the average and the me
   [...$$("#checks button")].find((b) => /Run the checks/.test(b.textContent)).click();
   await waitFor(async () => {
     await app.idle();
-    return /^done/.test(row("vs_market").querySelector(".s").textContent);
+    // The valuation (card 6) runs after this one; the run before could not, so partial is this run's.
+    return /^done/.test(row("vs_market").querySelector(".s").textContent) && /^partial/.test(row("valuation").querySelector(".s").textContent);
   }, 120_000, "the run to end");
   await app.idle();
   assert.match(row("vs_market").textContent, /\d+ of \d+ results since 2018 followed for a month and \d+ for three, in the prices held to 2026-12-29\./);
@@ -254,7 +257,11 @@ test("against the market reads the prices held, and shows the average and the me
   assert.match(five().querySelector("p.rule").textContent, /^Average of 2 stocks\. 1 left out: a price jump NSE's lists do not explain\. 1 left out: under ₹1 on the buying day\./);
   assert.match(five().querySelector("p.finding").textContent, /^Beat NIFTYBEES \(the Nifty 50 fund\) a month after its results (\d+) of \1 times, its sector \1 of \1 and the average stock \d+ of \d+\.$/);
   assert.match(five().querySelector("p.meant").textContent, /\(523 cases, 550 stocks, 2018-2026\)/);
-  assert.match($("header.company").textContent, /only how price took past results \(card 2\), breakouts and base \(card 4\) and against the market \(card 5\) were computed from them/);
+  // The valuation prices the releases whose filings are here on those prices, on the shareholding filing's count.
+  assert.match(row("valuation").textContent, /2 of 23 releases since 2018 valued\. 21 were not\./);
+  assert.match(card("valuation").querySelector("p.run").textContent, /^partial .* · run in the app, 1\.0\.0 · /);
+  assert.match(card("valuation").querySelector("p.meant").textContent, /^What this has meant before: Trailing P\/E did not separate: .* \(3,152 cases, 550 stocks, 2018-2026\)\./);
+  assert.match($("header.company").textContent, /only how price took past results \(card 2\), breakouts and base \(card 4\), against the market \(card 5\) and the valuation \(card 6\) were computed from them/);
 });
 
 test("how price took past results reads the same prices: the move beside all four, and the line that fits the finding", () => {
@@ -300,7 +307,7 @@ with conn:
   assert.match(chart.getAttribute("aria-label"), /top ₹99\.50 and bottom ₹95\.50; broke out on 25 Dec 2026\.$/);
   assert.match(four().querySelector("p.meant").textContent, /Only 26% of breakouts held: .* \(10,750 cases, NSE, 2014-2025\)/);
   assert.match(four().querySelector("p.edge").textContent, /^No edge found in buying one: .*-0\.06% before costs.*\(10,750 cases, NSE, 2014-2025\)\.$/);
-  assert.match($("header.company").textContent, /breakouts and base \(card 4\) .*computed from them/);
+  assert.match($("header.company").textContent, /breakouts and base \(card 4\).*computed from them/);
   assert.doesNotMatch(four().textContent, /\b(buy now|signal|target|bullish|strong)\b/i);
 });
 

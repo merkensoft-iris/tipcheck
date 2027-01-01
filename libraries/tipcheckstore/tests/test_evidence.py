@@ -244,3 +244,29 @@ def test_an_older_releases_news_window_is_not_read_as_the_newest_ones(tmp_path):
     assert card["newest_release"] == {"subject": "release/2026-12-31/C", "period_end": "2026-12-31"}
     assert card["flags"][-1]["result"]["subject"] == "release/2026-09-30/C"
     assert card["meant_before"]["line"]["evidence_id"] == "news-coverage"
+
+
+def _valued(pe=None, status="ok", reason=None, result_status="ok", result_reason=None):
+    measures = {} if status is None else {"pe": {"value": pe, "status": status, "reason": reason}}
+    return {"result": {"code": None, "status": result_status, "reason": result_reason}, "measures": measures}
+
+
+def test_the_valuation_shows_the_line_for_its_finding(empty):
+    evidence.load_pack(empty, evidence.read_pack(SEED_DIR))
+    shown = read.valuation_meant_before(empty, _valued(134.4))
+    assert (shown["line"]["evidence_id"], shown["line"]["n"]) == ("val-pe", 3152)
+    assert shown["against"] is None and shown["none_because"] is None
+
+
+@pytest.mark.parametrize("latest, words", [
+    (_valued(status="not_applicable", reason="a loss over the trailing twelve months"),
+     "the latest release has no P/E: a loss over the trailing twelve months"),
+    (_valued(status=None, result_status="held_back", result_reason="the share count cannot be checked"),
+     "the latest release has no P/E: the share count cannot be checked"),
+    (_valued(status=None), "it was not measured"),
+    (None, "there is no release to value"),
+])
+def test_the_valuation_says_why_no_line_applies(empty, latest, words):
+    evidence.load_pack(empty, evidence.read_pack(SEED_DIR))
+    shown = read.valuation_meant_before(empty, latest)
+    assert shown["line"] is None and words in shown["none_because"]

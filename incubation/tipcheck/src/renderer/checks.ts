@@ -56,6 +56,17 @@ const STATE_MARK: Record<CheckStep["state"], Mark> = {
 
 /** Checks that only read prices already held on this computer and fetch nothing. */
 const READS_HELD_PRICES: ReadonlySet<CardId> = new Set(["price_reaction", "breakouts", "vs_market"]);
+/** Checks that fetch the filings and price them on the day prices already held on this computer. */
+const READS_FILINGS_AND_PRICES: ReadonlySet<CardId> = new Set(["valuation"]);
+
+/** What the app's run of a check reads, in words, and what "the same" input is when nothing is new. */
+function reads(card: CardId): { does: string; same: string } {
+  if (READS_HELD_PRICES.has(card)) return { does: "it reads the day prices held on this computer, and fetches nothing.", same: "prices" };
+  if (READS_FILINGS_AND_PRICES.has(card)) {
+    return { does: "it fetches what is missing from NSE's archive, reads the filings since 2018, and prices them on the day prices held on this computer; it fetches no prices.", same: "filings and prices" };
+  }
+  return { does: "it fetches what is missing from NSE's archive and reads the filings since 2018.", same: "filings" };
+}
 
 export function mountChecks(doc: Document, bridge: Bridge, { el, track, reload, titles, runLine, registered }: ChecksHooks): Checks {
   const box = doc.getElementById("checks") as HTMLElement;
@@ -155,7 +166,7 @@ export function mountChecks(doc: Document, bridge: Bridge, { el, track, reload, 
 
   function ranRow(card: CardId, n: number, step: CheckStep | undefined, latest: Run | undefined): HTMLElement {
     if (!step) {
-      const said = [el("div", "d", READS_HELD_PRICES.has(card) ? "The app runs this check: it reads the day prices held on this computer, and fetches nothing." : "The app runs this check: it fetches what is missing from NSE's archive and reads the filings since 2018.")];
+      const said = [el("div", "d", `The app runs this check: ${reads(card).does}`)];
       said.push(el("div", "d", latest ? `Latest run: ${runLine(latest)}` : "Not run for this company yet."));
       return row(card, n, "q", latest?.origin === "app" ? "ready to run again" : "not run in the app yet", said);
     }
@@ -172,7 +183,7 @@ export function mountChecks(doc: Document, bridge: Bridge, { el, track, reload, 
       said.push(outcome);
       if (step.reason && step.state !== "done") said.push(el("div", "d na", `Why: ${step.reason}`));
       said.push(el("div", "d", step.run_id === null
-        ? `Nothing new to write: the stored answers are already this version's, for the same ${READS_HELD_PRICES.has(card) ? "prices" : "filings"}.`
+        ? `Nothing new to write: the stored answers are already this version's, for the same ${reads(card).same}.`
         : `Wrote run ${step.run_id}: added ${step.added}, overwrote ${step.overwritten}, kept ${step.kept} earlier answer${step.kept === 1 ? "" : "s"} in the history.`));
     }
     return row(card, n, STATE_MARK[step.state], `${STATE_WORDS[step.state]} · version ${step.version}`, said);

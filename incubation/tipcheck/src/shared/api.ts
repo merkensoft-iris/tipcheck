@@ -231,7 +231,8 @@ export interface Report {
   };
   breakouts: BreakoutsCard;
   vs_market: MarketCard;
-  valuation: { latest: Answered | null; releases: Answered[]; with_a_pe: number; of: number; run: Run | null; meant_before: MeantBefore };
+  /** Card 6. `app` and `studies`: how many releases the app valued, and how many still have the studies' answer. */
+  valuation: { latest: Answered | null; releases: Answered[]; with_a_pe: number; of: number; app: number; studies: number; run: Run | null; meant_before: MeantBefore };
   balance_sheet: { latest: Answered | null; releases: Answered[]; run: Run | null; meant_before: MeantBefore };
   risks_news: {
     news: { published_at: string; title: string | null; subject: string | null }[];
