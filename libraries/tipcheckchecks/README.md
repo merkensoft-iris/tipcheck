@@ -48,9 +48,9 @@ Labelled `origin = app`, version `1.0.0`, no study. For the company:
 1. **Fetch** the results XBRL files the store lists and the data folder lacks, from 2017 on, with
    `tipcheckxbrl.fetch`: **NSE's public archive only, never its `/api/`**, through nsefilings' client,
    so GET only, one request every 1.5 s or more host-wide, only the archive's XBRL directory, not
-   during 08:00-16:30 IST on a weekday, and **stopped at NSE's first refusal**. 2017 is fetched because a 2018 quarter is read against the same quarter a
-   year earlier and the quarter six months earlier. Without nsefilings nothing is asked, and what is
-   already in the data folder is read.
+   during 08:00-16:30 IST on a weekday, and **stopped at NSE's first refusal**. 2017 is fetched
+   because a 2018 quarter is read against the same quarter a year earlier and the quarter six months
+   earlier. Without nsefilings nothing is asked, and what is already in the data folder is read.
 2. **Step 1**, results direction, with `tipcheckrecompute.direction.compute_company` over the profit,
    revenue and EPS the store holds for each of the company's filings (the seed loaded them from the
    harvest's `financials.csv`, so this is step 1's own input), and the length the store settled for
