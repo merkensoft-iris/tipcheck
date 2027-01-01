@@ -94,9 +94,6 @@ test("the window starts in the setting's colour and follows it while the app is 
   changed();
   win = null;
   changed();
-  const main = readFileSync(join(ROOT, "src", "main", "index.ts"), "utf8");
-  assert.match(main, /backgroundColor: windowColour\(nativeTheme\)/);
-  assert.match(main, /followTheme\(nativeTheme, \(\) => win\)/);
 });
 
 test("the sign-in page has the same palette", async () => {

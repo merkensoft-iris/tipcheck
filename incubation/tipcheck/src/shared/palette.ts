@@ -2,10 +2,11 @@
 // (renderer/index.html, filled in by the build), the window's own background (main/theme.ts), the
 // sign-in page (main/upstox/callback.ts) and an exported check (renderer/export.ts) all read it.
 //
-// The base is Zook's: its light pages, and its Day review in dark. The dark notice's
-// fill (`na-bg`), which Zook has none of, is a sister app's. Two dark values are TipCheck's own, because text in them fell
-// under 4.5 to 1: `loss` (Zook's red, a shade lighter) and `on-acc` (words on an accent button, where
-// white was 2.8). tests/palette.test.mjs works out the contrast of every pair the styles use.
+// The base is Zook's: its light pages, and its Day review in dark. The fill of a notice in dark
+// (`na-bg`), which Zook has none of, is a sister app's. Two dark values are TipCheck's own, because
+// text in them fell under 4.5 to 1: `loss` (Zook's red, a shade lighter) and `on-acc` (words on an
+// accent button, where white was 2.8). tests/palette.test.mjs works out the contrast of every pair
+// the styles use.
 
 export type Mode = "light" | "dark";
 
