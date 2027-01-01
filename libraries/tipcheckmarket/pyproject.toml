@@ -1,0 +1,23 @@
+[project]
+name = "tipcheckmarket"
+version = "0.1.0"
+description = "The average and the median stock bought on any day since 2018, from NSE's whole-market daily files, with splits and bonuses taken from NSE's own list"
+requires-python = ">=3.12"
+dependencies = ["nsebhavcopy"]    # for the daily file's two layouts; standard library otherwise
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+tipcheck-market = "tipcheckmarket.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../nsebhavcopy/src", "../tipcheckstore/src"]
