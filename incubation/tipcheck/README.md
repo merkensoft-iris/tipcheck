@@ -174,8 +174,8 @@ Not shown, because nothing can detect it yet:
 ## Run the checks
 
 One row per card, in the report's order (`GET /companies/<id>/checks`). A check the app runs has a
-**Run the checks** button under the rows; the rest say the app does not run them yet and show the
-latest stored run, so their card is the studies' answer. Today all eight run
+**Run the checks** button under the rows; one it did not run would say the app does not run it yet and
+show the latest stored run, so its card would be the studies' answer. Today all eight run
 (`libraries/tipcheckchecks/README.md`): how price took past results, breakouts and base, and against
 the market, which read the prices held and fetch nothing, and results quality, shareholding, the
 valuation, the balance sheet and risks and news. Results quality fetches the company's results filings since 2017 that the store lists
