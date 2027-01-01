@@ -8,8 +8,8 @@ Built in this order, checks last: **the store and its seed**, then the screens (
 Electron shell, its Python sidecar, the first screen, Upstox sign-in and "Pull the data"), then day
 data (here now: Upstox's in `libraries/upstoxday` and the sidecar's refresh routes, NSE's in
 `libraries/nsebhavcopy`), then the recompute of the 550's releases (its first, price-free steps are
-here now, with step 5 in `libraries/tipcheckxbrl`), then the checks themselves (here now: the runner
-and results quality, in `libraries/tipcheckchecks`).
+here now, with step 5 in `libraries/tipcheckxbrl`), then the checks themselves (here now: the runner,
+results quality and breakouts, in `libraries/tipcheckchecks`).
 
 ## Layout
 

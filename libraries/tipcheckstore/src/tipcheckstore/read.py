@@ -347,16 +347,79 @@ def card_shareholding(conn: sqlite3.Connection, company_id: int) -> dict[str, An
     }
 
 
+CHART_SESSIONS = 120
+CHART_BEFORE_BASE = 20
+
+
 def card_breakouts(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
-    """Card 4: the breakouts out of a base, and how many held."""
+    """Card 4: where the stock stands against its last base, the chart of it, and how many breakouts held.
+
+    Once the app has run the check, `state` is its answer for the company and the counts are over the
+    breakouts it found; the studies' answers it did not write over are counted apart, in `earlier`.
+    Until then `state` is None and the counts are over the studies' answers. A breakout is counted as
+    held or not only when its 20 sessions are in: an `open` one is neither.
+    """
     rows = answers(conn, company_id, "breakouts", subject_like="breakout/%")
-    held = sum(1 for row in rows if row["result"]["code"] == "held")
+    state = next(iter(answers(conn, company_id, "breakouts", subject_like="company")), None)
+    earlier: list[dict[str, Any]] = []
+    if state is not None:
+        imported = {r["run_id"] for r in conn.execute(
+            "SELECT run_id FROM check_run WHERE company_id = ? AND check_id = 'breakouts'"
+            " AND origin = 'study_import'", (company_id,))}
+        earlier = [row for row in rows if row["result"]["run_id"] in imported]
+        rows = [row for row in rows if row["result"]["run_id"] not in imported and row["result"]["status"] == "ok"]
+    codes = [row["result"]["code"] for row in rows]
+    thin = state is not None and state["result"]["status"] == "not_applicable"
+    not_covered = (
+        "the study covered only stocks trading Rs 10 crore or more a session, and this one trades less" if thin else None
+    )
     return {
         "breakouts": rows,
         "count": len(rows),
-        "held": held,
+        "held": codes.count("held"),
+        "finished": len(rows) if state is None else codes.count("held") + codes.count("not_held"),
+        "open": codes.count("open"),
+        "earlier": {"count": len(earlier), "held": sum(1 for row in earlier if row["result"]["code"] == "held")},
+        "state": state,
+        "chart": None if state is None else _breakout_chart(conn, state, rows),
         "run": latest_run(conn, company_id, "breakouts"),
-        "meant_before": meant_before(conn, CARD_LINES["breakouts"]),
+        "meant_before": meant_before(conn, None if thin else CARD_LINES["breakouts"], none_because=not_covered),
+        "no_edge": None if thin else evidence_line(conn, "bo-vs-average-stock"),
+    }
+
+
+def _breakout_chart(
+    conn: sqlite3.Connection, state: dict[str, Any], rows: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """The closes behind the state, from the very price series it read and no later than it read, with
+    the base's top and bottom and the breakout to mark on them."""
+    result, measures = state["result"], state["measures"]
+    series = conn.execute(
+        "SELECT ref FROM result_input WHERE result_id = ? AND kind = 'series'", (result["result_id"],)
+    ).fetchone()
+    if series is None:
+        return None
+    base = None
+    if "range_start" in measures:
+        base = {
+            "start": measures["range_start"]["text"], "end": measures["range_end"]["text"],
+            "top": measures["range_top"]["value"], "bottom": measures["range_bottom"]["value"],
+        }
+    closes = conn.execute(
+        "SELECT session_date AS day, close FROM price_bar WHERE series_id = ? AND session_date <= ?"
+        " AND close > 0 ORDER BY session_date", (series["ref"], result["subject_date"]),
+    ).fetchall()
+    first = max(0, len(closes) - CHART_SESSIONS)
+    if base is not None:
+        began = next((i for i, row in enumerate(closes) if row["day"] >= base["start"]), first)
+        first = max(0, min(first, began - CHART_BEFORE_BASE))
+    latest = rows[-1] if rows and result["code"] in ("holding", "fell_back") else None
+    fail = latest["measures"].get("fail_date") if latest else None
+    return {
+        "closes": [dict(row) for row in closes[first:]],
+        "base": base,
+        "breakout": latest["result"]["subject_date"] if latest else None,
+        "fell_back": fail["text"] if fail is not None else None,
     }
 
 

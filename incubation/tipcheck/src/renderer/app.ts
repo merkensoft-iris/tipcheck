@@ -25,6 +25,7 @@ import {
   type Kind,
   type Shown,
 } from "./format.js";
+import { BREAKOUT_RULE, breakoutChart, breakoutCount, breakoutFacts, breakoutFinding, noEdge } from "./breakouts.js";
 import { mountChecks } from "./checks.js";
 import { BANK_FIGURE, cardGaps, coverage, isBank, n as count, noResults, noShareholding, notReported, plural } from "./gaps.js";
 import { mountPull } from "./pull.js";
@@ -363,7 +364,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
           : "These are the stored answers, each card with its latest run. The report has no overall score.";
     head.append(el("p", "note", note));
     if (held && held.prices.count > 0) {
-      head.append(el("p", "note", `Prices are held to ${date(held.prices.last)}. No answer below was computed from them.`));
+      head.append(el("p", "note", `Prices are held to ${date(held.prices.last)}. ${view.report.breakouts.state ? "Of the answers below, only breakouts and base (card 4) was computed from them." : "No answer below was computed from them."}`));
     }
 
     const grid = el("div", "cards");
@@ -384,6 +385,8 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     box.append(el("p", `finding${finding.missing ? " na" : ""}`, finding.text));
     box.append(el("p", "run", run ? runLine(run) : "Not run for this company: no stored answer."));
     if ((!run && facts.every(([, shown]) => shown.missing)) || (card === "balance_sheet" && isBank(held))) box.classList.add("absent");
+    const chart = card === "breakouts" ? breakoutChart(doc, view.report.breakouts.chart) : null;
+    if (chart) box.append(chart);
     const dl = el("dl", "facts");
     for (const [label, shown] of facts) {
       const row = el("div");
@@ -398,6 +401,12 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     const said = el("p", `meant${meant.missing ? " na" : ""}`);
     said.append(el("b", "", "What this has meant before: "), doc.createTextNode(meant.text));
     box.append(said);
+    const edge = card === "breakouts" ? noEdge(view.report.breakouts) : null;
+    if (edge) {
+      const p = el("p", "meant edge");
+      p.append(el("b", "", "No edge found in buying one: "), doc.createTextNode(edge));
+      box.append(p);
+    }
     const foot = el("div", "card-foot");
     foot.append(el("span", "count", cardCount(view.report, card)));
     box.append(foot);
@@ -520,10 +529,8 @@ export function cardFinding(r: Report, card: CardId, held: Held | null = null): 
         ? text("Promoters' holding not recorded in the latest filing.", true)
         : text(`Promoters hold ${pct(s.latest.promoter_pct, { signed: false, digits: 2 })}${pledged}.`);
     }
-    case "breakouts": {
-      const b = r.breakouts;
-      return b.count ? text(`${plural(b.count, "breakout")} out of a base, ${b.held} held.`) : text("No breakout stored for this company.", true);
-    }
+    case "breakouts":
+      return breakoutFinding(r.breakouts);
     case "vs_market": {
       const t = r.vs_market.windows["21"];
       return t && t.total ? text(`Beat the Nifty a month after its results ${t.counts.beat ?? 0} of ${t.total} times.`) : text("No complete month after results stored.", true);
@@ -558,7 +565,7 @@ export function cardCount(r: Report, card: CardId): string {
     case "shareholding":
       return plural(r.shareholding.filings.length, "filing");
     case "breakouts":
-      return plural(r.breakouts.count, "breakout");
+      return breakoutCount(r.breakouts);
     case "vs_market":
       return `${plural(r.vs_market.windows["21"]?.total ?? 0, "complete window")}`;
     case "valuation":
@@ -645,15 +652,8 @@ export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fa
         ["Filed", s.latest.broadcast_at ? text(date(s.latest.broadcast_at)) : text("not recorded", true)],
       ];
     }
-    case "breakouts": {
-      const b = r.breakouts;
-      const latest = b.breakouts.at(-1);
-      return [
-        ["Breakouts out of a base", text(b.count ? `${b.count}, ${b.held} held` : "none stored", !b.count)],
-        ["Latest", latest ? text(`${date(latest.result.subject_date ?? latest.result.subject.split("/")[1])}: ${latest.result.code ?? statusWords(latest.result.status, latest.result.reason)}`) : text("none stored", true)],
-        ["A month after the latest", latest ? m(latest, "from_breakout_21_ret", "pct") : text("none stored", true)],
-      ];
-    }
+    case "breakouts":
+      return breakoutFacts(r.breakouts);
     case "vs_market": {
       const w = r.vs_market.windows;
       const beat = (n: string): Shown => {
@@ -711,6 +711,7 @@ export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fa
 
 function cardRule(r: Report, card: CardId): string | null {
   if (card === "price_reaction") return `Counted: ${r.price_reaction.tally.rule}. Next-day moves under 2% count as barely moved.`;
+  if (card === "breakouts") return BREAKOUT_RULE;
   if (card === "vs_market") return `Counted: ${r.vs_market.windows["21"]?.rule ?? "complete windows only"}.`;
   if (card === "results_quality") {
     const latest = r.results_quality.latest;

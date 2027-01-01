@@ -7,8 +7,8 @@ client. Pick a company from the seeded store (and, if you like, say what you wer
 held for it and pull its day prices from Upstox ([Pull the data](#pull-the-data)), run the checks
 ([Run the checks](#run-the-checks)), and read its report: the tip against the record, then eight
 cards, each with its history. The Upstox sign-in lives in main and the OS keychain
-([Upstox sign-in](#upstox-sign-in)). One check runs in the app so far, results quality, and it reads
-filings, not prices, so a pull still changes no answer. **No live pull has ever been made:** every
+([Upstox sign-in](#upstox-sign-in)). Two checks run in the app so far: results quality, which reads
+filings, and breakouts and base, which reads the prices pulled the next time the checks are run. **No live pull has ever been made:** every
 pull so far was a test's, against a fake Upstox.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
@@ -47,7 +47,7 @@ sidecar (Python)      the store's read queries and the Upstox price refresh; the
 | `src/main/pull.ts` | The price pull: the one place the sign-in meets the sidecar |
 | `src/main/bridge.ts`, `paths.ts` | What main answers the renderer; where the store, the log and the seed are |
 | `src/preload/index.ts` | `window.tipcheck` |
-| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search, the tip and the report), `checks.ts` ("Run the checks"), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `signin.ts` (the Upstox indicator and keys panel), `format.ts` (how a value or a status reads) |
+| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search, the tip and the report), `checks.ts` ("Run the checks"), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `breakouts.ts` (card 4's words and chart), `signin.ts` (the Upstox indicator and keys panel), `format.ts` (how a value or a status reads) |
 | `src/shared/api.ts` | The channels and the shapes that cross the bridge |
 | `scripts/build-sidecar.sh`, `electron-builder.yml` | Packaging |
 
@@ -122,7 +122,7 @@ moment (`UpstoxSession.tokenForRefresh`, null when signed out or past 03:30 IST)
 sidecar, which asks Upstox. The answer says in words what happened (a first pull, a top-up, the whole
 history again and why, or nothing new) or what went wrong and what to do next; each error has its own
 words in `pull.ts`. The row and the report are then read again. The report's answers are still the
-stored ones, and the page says so.
+stored ones until the checks are run, and the page says so.
 
 | While it runs | |
 |---|---|
@@ -161,8 +161,9 @@ Not shown, because nothing can detect it yet:
 
 One row per card, in the report's order (`GET /companies/<id>/checks`). A check the app runs has a
 **Run the checks** button under the rows; the rest say the app does not run them yet and show the
-latest stored run, so their card is the studies' answer. Today that is results quality alone
-(`libraries/tipcheckchecks/README.md`): it fetches the company's results filings since 2017 that the
+latest stored run, so their card is the studies' answer. Today two run
+(`libraries/tipcheckchecks/README.md`): breakouts and base, which reads the day prices already pulled
+and fetches nothing, and results quality. Results quality fetches the company's results filings since 2017 that the
 store lists and this computer lacks, from NSE's public archive through nsefilings, then reads step 1
 and step 5 for every quarter since 2018.
 
@@ -184,6 +185,8 @@ checks passed.
 | Files that did not come | the row and card 1's run line: how many quarters were not read, and each reason with its count |
 | Nothing to read | the row, could not run: no results filing since 2018 is listed for the company in this store |
 | A quarter with no quarterly figure | card 1: written with why, and not judged |
+| No prices, or a split since they were pulled | card 4 and its row, could not run: what to pull, and the day it stood at before |
+| Too few prices, or too little traded | card 4: where it stands is not read, and why; a thinly traded stock gets no line from the studies |
 
 The app's answers are `origin = app`, version `1.0.0`; the study's answer each one replaced is kept in
 the card's History.
@@ -203,6 +206,11 @@ pack's version and the date it was measured (call 7; `docs/store.md`, "The evide
 count of what the card rests on. Results quality picks its line by what it found and says why none
 applies where the studies measured nothing like it. No card, and nothing above them, adds up to a
 verdict.
+
+**Breakouts and base** (`src/renderer/breakouts.ts`) says where the stock stood at its last stored
+close and draws it: the closes, the base's top dashed and its bottom dotted, the breakout a ring and
+the close that fell back a cross, each labelled, so nothing rests on colour. Beside it stands the
+studies' finding that buying breakouts had no edge. It is a state, not a signal.
 
 
 ## Launch modes
@@ -265,6 +273,8 @@ embeddable zip on Windows. Build on the platform you are packaging for.
   size, the tip given and cleared, "Run the checks" started, followed and ended partial with its
   reasons, every URL it asked under NSE's public archive (never its `/api/`), the card then showing
   the app's run, and a second start turned away.
+- `breakouts.test.mjs` — card 4's sentence, facts and gaps for every state, and its chart's marks and
+  labels, on made-up cards; `checks.test.mjs` runs the check itself over made-up prices.
 - `screen.test.mjs` — the screen in jsdom, with the page's own `fetch` made to throw, its bridge
   answered by main's handlers through the real manager and the real Python sidecar on a fresh
   user-data directory: the first run builds the store
