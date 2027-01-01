@@ -31,7 +31,7 @@ from typing import Sequence
 
 from tipcheckmarket import WINDOWS, Average, Missing
 from tipcheckstore.save import Answer, Measure, RunSpec, save_run
-from upstoxday import company_instrument, last_finished_session
+from upstoxday import NIFTYBEES_NAME, company_instrument, last_finished_session
 
 from ..benchmarks import Benchmarks, Gap, split_since
 from ..runner import ORIGIN, Context, Finished
@@ -166,8 +166,9 @@ class VsMarket:
                 "the old share count. Pull the prices again, then run this.",
                 f"a {split['kind']} went ex on {split['ex_date']}, after the last price pull")
         if marks.nifty is None:
-            return Finished("cant_run", "No day prices are held for the Nifty (NIFTYBEES), so there is no market to read this company against.",
-                            "no day prices are held for the Nifty (NIFTYBEES)")
+            return Finished("cant_run", f"No day prices are held for {NIFTYBEES_NAME}, so there is no market to read this company against. "
+                            "Sign in to Upstox, pull the prices, and run this again.",
+                            f"no day prices are held for {NIFTYBEES_NAME}")
         return None
 
     def _run(self, ctx: Context, marks: Benchmarks, releases: Sequence[sqlite3.Row], started: str) -> Finished:

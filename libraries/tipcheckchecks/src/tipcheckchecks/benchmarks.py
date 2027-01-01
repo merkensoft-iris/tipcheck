@@ -27,7 +27,9 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from tipcheckmarket import FILE_NAME, Average, MarketFile, Missing
-from upstoxday import NIFTYBEES, company_instrument, company_sector, last_finished_session
+from upstoxday import (
+    NIFTYBEES, NIFTYBEES_NAME, company_instrument, company_sector, last_finished_session, no_sector_index,
+)
 
 from .runner import IST
 
@@ -122,15 +124,13 @@ class Benchmarks:
         """What is held for the company, up to `through`. Close it when done: the market file is open."""
         key = company_instrument(conn, company_id)
         stock = closes_of(conn, key, "this company", through) if key else None
-        nifty = closes_of(conn, NIFTYBEES, "the Nifty (NIFTYBEES)", through)
+        nifty = closes_of(conn, NIFTYBEES, NIFTYBEES_NAME, through)
         in_store, index = company_sector(conn, company_id)
         if index is not None:
             sector = closes_of(conn, index.key, index.name, through) or Gap(
                 "not_computed", f"no prices are held for its sector's index, {index.name}")
-        elif in_store is not None:
-            sector = Gap("not_applicable", f"no NSE index of its whole sector, {in_store}, is followed here")
         else:
-            sector = Gap("unavailable", "the store holds no sector for this company")
+            sector = Gap("unavailable" if in_store is None else "not_applicable", no_sector_index(in_store))
         market = MarketFile.read(data_dir)
         source, held = None, []
         if isinstance(market, MarketFile):

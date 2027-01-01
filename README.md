@@ -21,8 +21,8 @@ shares and valuation read from the results XBRL files, fetched from NSE through 
 and tested on fixture files; the full fetch has not been run). And the first of the **checks**:
 the runner every check plugs into, and results quality, run from the app for the company picked,
 which fetches only the results filings the store already lists; and against the market, which reads
-the day prices held and fetches nothing (see `libraries/tipcheckchecks/README.md`). The app does not
-pull the Nifty's or a sector index's prices yet, so until something else does that check cannot run. No live pull has been made yet; the tests use a fake
+the day prices held and fetches nothing (see `libraries/tipcheckchecks/README.md`). One pull in
+the app brings the company's prices, then NIFTYBEES's (the Nifty 50 fund) and its sector index's. No live pull has been made yet; the tests use a fake
 Upstox. `bin/tipcheck-bhavcopy`, run by hand, fetches NSE's
 daily price files, and `bin/tipcheck-market` loads a folder of them already held, back to 2018, and works
 out the average and the median stock bought on any day, which against the market reads when they are there.

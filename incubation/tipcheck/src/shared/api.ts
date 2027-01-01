@@ -285,6 +285,15 @@ export interface Held {
     others: (HeldSpan & { instrument_key: string; vendor: string })[];
   };
   benchmarks: Record<string, HeldSpan>;
+  /** What a pull brings after the company's own prices, in order, by its key in `benchmarks`. */
+  pulls: PulledWith[];
+  /** Why there is no sector index among them; null when there is one. */
+  no_sector_index: string | null;
+}
+
+export interface PulledWith {
+  route: string;
+  name: string;
 }
 
 /** One check's line on "Run the checks", as the sidecar's runner reports it. */
@@ -349,6 +358,15 @@ export interface PriceRefresh {
   requests: number;
 }
 
+/** How one of the prices pulled after the company's own ended. */
+export type BenchmarkPull = PulledWith &
+  ({ state: "came"; result: PriceRefresh } | { state: "failed"; error: string; reason: string | null } | { state: "not_asked" });
+
+/** What one press of "Pull prices" did: the company's own prices, then what came after them. */
+export interface Pulled extends PriceRefresh {
+  benchmarks: BenchmarkPull[];
+}
+
 /**
  * Upstox sign-in, as main tells the renderer about it. Main holds the app's keys and the access token
  * (in the OS keychain) and never sends either here: this is the whole of what the renderer learns.
@@ -398,8 +416,8 @@ export interface Bridge {
   history(companyId: number, checkId: string): Promise<Answer<HistoryView>>;
   /** What the store holds for the company. Reads only. */
   held(companyId: number): Promise<Answer<Held>>;
-  /** Bring the company's day prices up to date from Upstox: over a minute at worst. */
-  pullPrices(companyId: number): Promise<Answer<PriceRefresh>>;
+  /** Bring up to date from Upstox the company's day prices, then the Nifty fund's and its sector index's: minutes at worst. */
+  pullPrices(companyId: number): Promise<Answer<Pulled>>;
   /** The checks the app runs for the company, and how far its latest run got. Reads only. */
   checks(companyId: number): Promise<Answer<ChecksView>>;
   /** Start the checks for the company; answered at once, then followed with `checks`. */

@@ -134,8 +134,8 @@ test("an old symbol finds the company, and its report shows the eight cards in o
 test("NAZARA reads the Phase 1 figures", async () => {
   await pick("NAZ", "NAZARA");
   const vs = facts("vs_market");
-  assert.equal(vs["Beat the Nifty, a month after results"].textContent, "3 of 6");
-  assert.equal(vs["Beat the Nifty, three months after"].textContent, "4 of 6");
+  assert.equal(vs["Beat NIFTYBEES (the Nifty 50 fund), a month after results"].textContent, "3 of 6");
+  assert.equal(vs["Beat NIFTYBEES (the Nifty 50 fund), three months after"].textContent, "4 of 6");
   const val = facts("valuation");
   assert.equal(val["P/E"].textContent, "1,175.6");
   assert.equal(val["P/E against its own median"].textContent, "10.8×");
@@ -263,7 +263,7 @@ test("the pull screen counts what the seed really holds, a kind at a time in the
   assert.match(row.corporate_actions.textContent, /split 4:1, 26 Sep 2025/);
   assert.match(row.news.textContent, /3 items held, 12 Oct 2026 to 13 Oct 2026.*News checked only from 9 Oct 2026 to 26 Oct 2026\. Results before that have no news check\./);
   assert.match(row.prices.textContent, /No price history for this company yet\. Sign in to Upstox to pull it\./);
-  assert.match(row.comparison.textContent, /Nifty 50: no prices held\..*The app cannot pull these yet\./);
+  assert.match(row.comparison.textContent, /NIFTYBEES \(the Nifty 50 fund\): no prices held\..*These come with the company's own, in the same pull\./);
   assert.match(row.data_checks.textContent, /No data check runs in the app yet/);
   assert.deepEqual($$("#pull .stp button").map((b) => b.closest(".stp").dataset.kind), ["prices"], "only prices have a button");
   assert.match($("#pull .banner").textContent, /A refreshed price is not a refreshed report/);

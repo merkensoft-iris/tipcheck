@@ -286,6 +286,16 @@ def _benchmarks(conn: sqlite3.Connection, company_id: int) -> dict[str, str]:
     return {route: upstoxday.BENCHMARKS[route] for route in routes}
 
 
+def _pulled_with_it(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
+    """What a pull of this company's prices brings after them, in order, each by its refresh route's
+    name; and why there is no sector index among them, when there is none."""
+    sector, index = upstoxday.company_sector(conn, company_id)
+    pulls = [{"route": "niftybees", "name": upstoxday.NIFTYBEES_NAME}]
+    if index is not None:
+        pulls.append({"route": index.route, "name": index.name})
+    return {"pulls": pulls, "no_sector_index": None if index else upstoxday.no_sector_index(sector)}
+
+
 def _company_route(conn: sqlite3.Connection, company_id: int, rest: str) -> Any:
     company = _company(conn, company_id)
     if rest in ("", "/"):
@@ -300,10 +310,13 @@ def _company_route(conn: sqlite3.Connection, company_id: int, rest: str) -> Any:
         }
     if rest == "/held":
         key = upstoxday.company_instrument(conn, company_id)
-        return read.held(
-            conn, company_id, instrument_key=key,
-            price_locators=upstoxday.source_locators(key) if key else (),
-            benchmarks=_benchmarks(conn, company_id))
+        return {
+            **read.held(
+                conn, company_id, instrument_key=key,
+                price_locators=upstoxday.source_locators(key) if key else (),
+                benchmarks=_benchmarks(conn, company_id)),
+            **_pulled_with_it(conn, company_id),
+        }
     if rest == "/latest-runs":
         return {"latest_runs": read.latest_runs(conn, company_id)}
     parts = rest.strip("/").split("/")

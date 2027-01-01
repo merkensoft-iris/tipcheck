@@ -25,16 +25,16 @@ const facts = (c) => Object.fromEntries(marketFacts(c));
 
 test("the stock is shown beside the Nifty, its sector, the average and the median, over the same days", () => {
   const c = card({ followed: answer({ ...MONTH, ...QUARTER }) });
-  assert.equal(marketFinding(c).text, "Beat the Nifty a month after its results 12 of 30 times, its sector 10 of 30 and the average stock 14 of 30.");
+  assert.equal(marketFinding(c).text, "Beat NIFTYBEES (the Nifty 50 fund) a month after its results 12 of 30 times, its sector 10 of 30 and the average stock 14 of 30.");
   assert.deepEqual(marketFacts(c).map(([label, shown]) => `${label}: ${shown.text}`), [
     "Latest result followed: Apr–Jun 2026, consolidated, bought at the close of 30 Jul 2026",
     "The stock: +3.2% in a month, −1.0% in three",
-    "The Nifty: +1.0% in a month (the stock +2.2 pts), +2.0% in three (the stock −3.0 pts)",
+    "NIFTYBEES (the Nifty 50 fund): +1.0% in a month (the stock +2.2 pts), +2.0% in three (the stock −3.0 pts)",
     "Its sector, Nifty IT: +4.0% in a month (the stock −0.8 pts), +1.5% in three (the stock −2.5 pts)",
     "The average stock: +1.3% in a month (the stock +1.9 pts), +4.3% in three (the stock −5.3 pts)",
     "The median stock: −0.6% in a month (the stock +3.8 pts), +0.2% in three (the stock −1.2 pts)",
-    "Beat the Nifty, a month after results: 12 of 30",
-    "Beat the Nifty, three months after: 11 of 29",
+    "Beat NIFTYBEES (the Nifty 50 fund), a month after results: 12 of 30",
+    "Beat NIFTYBEES (the Nifty 50 fund), three months after: 11 of 29",
     "Beat its sector: 10 of 30 a month after, 9 of 29 three months after",
     "Beat the average stock: 14 of 30 a month after, 12 of 29 three months after",
     "Beat the median stock: 16 of 30 a month after, 15 of 29 three months after",
@@ -50,10 +50,10 @@ test("without the market file the average says why, and the Nifty and the sector
   const c = card({ followed: answer(measures), against: { 21: four(tally(12, 30), tally(10, 30), none, none), 63: four(tally(11, 29), tally(9, 29), none, none) } });
   const shown = facts(c);
   for (const name of ["The average stock", "The median stock"]) assert.deepEqual(shown[name], { text: "unavailable: NSE's daily files for the whole market are not loaded on this computer", missing: true });
-  assert.equal(shown["The Nifty"].missing, false);
+  assert.equal(shown["NIFTYBEES (the Nifty 50 fund)"].missing, false);
   assert.match(shown["Its sector, Nifty IT"].text, /^\+4\.0% in a month/);
   assert.deepEqual(shown["Beat the average stock"], { text: "no complete window stored", missing: true });
-  assert.equal(marketFinding(c).text, "Beat the Nifty a month after its results 12 of 30 times, its sector 10 of 30.");
+  assert.equal(marketFinding(c).text, "Beat NIFTYBEES (the Nifty 50 fund) a month after its results 12 of 30 times, its sector 10 of 30.");
   assert.equal(marketRule(c), "Counted: complete windows only.");
 });
 
@@ -61,11 +61,11 @@ test("three months not over yet is said once, and a gap of one row's own stays i
   const recent = gap("too_recent", "needs 63 sessions after 2026-07-30, and 40 are in");
   const early = card({ followed: answer({ ...MONTH, fwd63_ret: recent, ...without(63, ["nb", "sec", "avg", "med"], recent) }) });
   assert.equal(facts(early)["The stock"].text, "+3.2% in a month; three months: too recent: needs 63 sessions after 2026-07-30, and 40 are in");
-  assert.equal(facts(early)["The Nifty"].text, "+1.0% in a month (the stock +2.2 pts)");
+  assert.equal(facts(early)["NIFTYBEES (the Nifty 50 fund)"].text, "+1.0% in a month (the stock +2.2 pts)");
   const ends = gap("unavailable", "NSE's daily files held here end on 2026-09-15, before 63 sessions had passed");
   const short = card({ followed: answer({ ...MONTH, ...QUARTER, ...without(63, ["avg", "med"], ends) }) });
   assert.match(facts(short)["The average stock"].text, /^\+1\.3% in a month \(the stock \+1\.9 pts\); three months: unavailable: NSE's daily files held here end on 2026-09-15/);
-  assert.match(facts(short)["The Nifty"].text, /in three/);
+  assert.match(facts(short)["NIFTYBEES (the Nifty 50 fund)"].text, /in three/);
 });
 
 test("a company with no sector index says so, and a study's answer does not pretend to an average", () => {
