@@ -139,8 +139,12 @@ def test_before_a_run_the_checks_are_listed_with_no_progress(served):
     assert body["cards"][0] == "results_quality" and len(body["cards"]) == 8
     assert body["registered"] == [{"check_id": "results_quality", "title": "How good the latest quarter really is",
                                    "card_order": 1, "version": "1.0.0"},
+                                  {"check_id": "price_reaction", "title": "How price took past results",
+                                   "card_order": 2, "version": "1.0.0"},
                                   {"check_id": "breakouts", "title": "Breakouts out of a base, and whether they held",
-                                   "card_order": 4, "version": "1.0.0"}]
+                                   "card_order": 4, "version": "1.0.0"},
+                                  {"check_id": "vs_market", "title": "How it has done against the market",
+                                   "card_order": 5, "version": "1.0.0"}]
     assert body["progress"] is None
     assert body["latest_runs"]["results_quality"]["origin"] == "study_import"
 
@@ -148,10 +152,11 @@ def test_before_a_run_the_checks_are_listed_with_no_progress(served):
 def test_a_run_is_started_followed_and_lands_in_the_report(served):
     status, body = served.call(f"/companies/{served.nazara}/checks/run", "POST")
     assert status == 200
-    assert [s["check_id"] for s in body["progress"]["steps"]] == ["results_quality", "breakouts"]
+    assert [s["check_id"] for s in body["progress"]["steps"]] == ["results_quality", "price_reaction", "breakouts", "vs_market"]
     done = served.wait(served.nazara)
-    step, breakouts = done["progress"]["steps"]
-    assert breakouts["state"] == "cant_run" and breakouts["reason"] == "no day prices are held for this company"
+    step, *priced = done["progress"]["steps"]
+    for check in priced:
+        assert check["state"] == "cant_run" and check["reason"] == "no day prices are held for this company"
     assert step["state"] == "partial" and step["said"].startswith("1 of 23 quarters since 2018 read.")
     assert done["latest_runs"]["results_quality"]["origin"] == "app"
     assert len(served.nse.asked) == 23
@@ -163,7 +168,7 @@ def test_a_run_is_started_followed_and_lands_in_the_report(served):
     assert card["run"]["version"] == "1.0.0"
     answered = next(a for a in card["releases"] if a["result"]["subject"] == "release/2025-09-30/C")
     assert answered["result"]["version"] == "1.0.0"
-    assert served.log and "results_quality partial, breakouts cant_run" in served.log[-1]
+    assert served.log and "results_quality partial, price_reaction cant_run, breakouts cant_run, vs_market cant_run" in served.log[-1]
 
 
 def test_a_second_run_while_one_goes_is_turned_away(served):

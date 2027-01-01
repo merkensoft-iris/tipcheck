@@ -136,6 +136,7 @@ change, restatement or split.
 | Corporate actions | `corporate_action` | every pull — a new split invalidates the price series |
 | Upstox day bars and benchmarks | `data/raw/upstox/`; `price_series`, `price_bar` | topped up from the last day; a mismatch or a split since the last pull forces a **full re-pull as a new series**, because Upstox re-adjusts its history on a split |
 | NSE bhavcopy day bars, whole market (`vendor = nse_bhavcopy`, `adjustment = raw`) | `data/raw/nse/bhavcopy/`; `price_series`, `price_bar` | one file per session, loaded by `bin/tipcheck-bhavcopy`; a date already held is not re-asked for, `--refetch` picks up a correction and its bars replace the date's — see `libraries/nsebhavcopy/README.md` |
+| The whole market's closes since 2018, and the average and median stock | `market.sqlite`, **not the store** | a folder of NSE's files is loaded by `bin/tipcheck-market`, which works every average out again — see `libraries/tipcheckmarket/README.md`. An answer that read them names one `source` row (`nse_market_average`), whose sha256 is of the averages themselves |
 | News | `news_item` | topped up |
 | Check answers | `result`, `measure` | per subject, when its digest or the check version changes |
 | The evidence pack | `evidence` | a new `pack_version` |
@@ -155,9 +156,11 @@ new measurement is a new header with its own version, date and lines; a pack is 
 
 Each card shows one line, with its `n` and the pack's version and date (`read.meant_before`). Results
 quality picks its line by what it found, and says why none applies where the studies measured
-nothing like it. Breakouts shows two, how many held and how they did against the average stock, and
-says why neither applies to a stock that trades too thinly for the study; the other cards show the
-studies' plain answer for the card until their own check picks one.
+nothing like it. How price took past results picks the line for a sector that moved with the results, or
+against them, on the latest judged release's reaction session, read beside the studies' base rate; the base rate
+alone where the sector did neither. Breakouts shows two, how many held and how they did against the
+average stock, and says why neither applies to a stock that trades too thinly for the study. The other
+cards show the studies' plain answer for the card until their own check picks one.
 
 **Computed at read time, never stored:** the tallies ("with 1, barely 5, against 2 of 8", "beat the
 Nifty 3 of 6"), the latest-quarter pick, rupee-crore display, pledged share from shares held, the
@@ -172,6 +175,7 @@ visible query over stored labels rather than a stored number.
 <TipCheck data folder>/                 gitignored as a whole (repo: /data/); packaged app:
                                         Electron's userData
   tipcheck.sqlite                       the store, WAL mode
+  market.sqlite                         the market's closes and averages; made again from NSE's files
   raw/
     upstox/day/<instrument>/<fetched_at>.json.gz   each API answer as served
     nse/results-xbrl/<SYMBOL>/<file>.xml

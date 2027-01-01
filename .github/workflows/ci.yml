@@ -51,6 +51,9 @@ jobs:
       # Hand-made files and a fake NSE: the suite fails if a test reaches past loopback.
       - name: nsebhavcopy
         run: python -m pytest libraries/nsebhavcopy -q
+      # A made-up market written as NSE's files in both layouts; nothing here can ask anyone.
+      - name: tipcheckmarket
+        run: python -m pytest libraries/tipcheckmarket -q
       - name: tipcheckrecompute
         run: python -m pytest libraries/tipcheckrecompute -q
       # Committed fixture filings through a stand-in for NSE: no request leaves the runner.

@@ -1,6 +1,7 @@
 """The sidecar's entry in a packaged app: the embedded interpreter runs this file, and PyInstaller
 freezes it. `scripts/build-sidecar.sh` copies `tipchecksidecar/`, `tipcheckstore/`, `upstoxday/`,
-`tipcheckrecompute/`, `tipcheckxbrl/` and `tipcheckchecks/` beside it."""
+`tipcheckrecompute/`, `tipcheckxbrl/`, `nsebhavcopy/`, `tipcheckmarket/` and `tipcheckchecks/` beside
+it."""
 import os
 import sys
 

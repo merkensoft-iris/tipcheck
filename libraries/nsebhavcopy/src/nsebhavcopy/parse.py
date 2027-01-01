@@ -1,7 +1,8 @@
-"""Reading one bhavcopy CSV (NSE's UDiFF layout) into day bars.
+"""Reading one bhavcopy CSV into day bars, in either of the two layouts NSE has used: UDiFF, from
+8 July 2024, and the older `cm<DDMONYYYY>bhav.csv` before it.
 
-Columns are found by name, so a column NSE adds or moves does not matter and one it drops is a
-`BadFile`. Every row that gives no bar is counted under a reason; a row that should have given one
+The header says which layout a file is in. Columns are found by name, so a column NSE adds or moves
+does not matter and one it drops is a `BadFile`. Every row that gives no bar is counted under a reason; a row that should have given one
 and could not be read is also listed with its line number.
 """
 
@@ -16,15 +17,27 @@ from dataclasses import dataclass, field
 from datetime import date
 
 FIRST_DATE = date(2024, 7, 8)
-"""The day NSE retired the old `cm<date>bhav.csv` layout. Earlier dates are refused, not guessed."""
+"""The day NSE retired the older `cm<date>bhav.csv` layout. The fetch asks for no earlier date."""
 
 KEPT_SERIES = ("EQ", "BE", "BZ")
 """The main board's share series, in the order preferred when one ISIN has two rows on a day."""
 
-COLUMNS = (
-    "TradDt", "ISIN", "TckrSymb", "SctySrs",
-    "OpnPric", "HghPric", "LwPric", "ClsPric", "TtlTradgVol",
-)  # fmt: skip
+UDIFF = {
+    "date": "TradDt", "isin": "ISIN", "symbol": "TckrSymb", "series": "SctySrs",
+    "open": "OpnPric", "high": "HghPric", "low": "LwPric", "close": "ClsPric",
+    "volume": "TtlTradgVol",
+}  # fmt: skip
+OLDER = {
+    "date": "TIMESTAMP", "isin": "ISIN", "symbol": "SYMBOL", "series": "SERIES",
+    "open": "OPEN", "high": "HIGH", "low": "LOW", "close": "CLOSE",
+    "volume": "TOTTRDQTY",
+}  # fmt: skip
+"""What each layout calls the columns read here."""
+
+PREVIOUS = ("PrvsClsgPric", "PREVCLOSE")
+"""The close of the security's last session, as NSE wrote it: not adjusted for a split or a bonus."""
+
+_MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
 OTHER_SERIES = "another series"
 RIGHTS = "rights entitlement"
@@ -49,6 +62,7 @@ class Bar:
     low: float
     close: float
     volume: float
+    previous_close: float | None = None  # None when the file gives none
 
 
 @dataclass
@@ -70,12 +84,16 @@ def parse_csv(data: bytes, day: date) -> ParsedFile:
 
 def _parse(reader, day: date) -> ParsedFile:
     header = [name.strip() for name in next(reader, [])]
-    missing = [name for name in COLUMNS if name not in header]
+    layout = OLDER if "TIMESTAMP" in header else UDIFF
+    missing = [name for name in layout.values() if name not in header]
     if missing:
-        raise BadFile(f"not the UDiFF layout: no column {', '.join(missing)}")
-    at = {name: header.index(name) for name in COLUMNS}
+        kind = "older" if layout is OLDER else "UDiFF"
+        raise BadFile(f"not the {kind} layout: no column {', '.join(missing)}")
+    at = {ours: header.index(name) for ours, name in layout.items()}
+    previous = next((header.index(name) for name in PREVIOUS if name in header), None)
 
     out = ParsedFile()
+    dated: dict[str, date | None] = {}  # a file repeats one date on every row
     for cells in reader:
         if not cells:
             continue
@@ -84,19 +102,22 @@ def _parse(reader, day: date) -> ParsedFile:
         if len(cells) != len(header):
             _unreadable(out, line, f"{len(cells)} cells under {len(header)} columns")
             continue
-        row = {name: cells[i].strip() for name, i in at.items()}
-        if not row["TradDt"]:
+        when = cells[at["date"]].strip()
+        if not when:
             _unreadable(out, line, "no trade date")
             continue
-        if row["TradDt"] != day.isoformat():
-            raise BadFile(f"asked for {day}, but line {line} is dated {row['TradDt']}")
-        if row["SctySrs"] not in KEPT_SERIES:
+        if when not in dated:
+            dated[when] = _date(when)
+        if dated[when] != day:
+            raise BadFile(f"asked for {day}, but line {line} is dated {when}")
+        if cells[at["series"]].strip() not in KEPT_SERIES:
             out.skipped[OTHER_SERIES] += 1
             continue
+        row = {ours: cells[i].strip() for ours, i in at.items()}
         try:
-            bar = _bar(row)
+            bar = _bar(row, layout, None if previous is None else cells[previous])
         except ValueError as error:
-            _unreadable(out, line, f"{row['TckrSymb']} {row['SctySrs']}: {error}")
+            _unreadable(out, line, f"{row['symbol']} {row['series']}: {error}")
             continue
         if bar.isin[7:9] == "20":  # NSE trades these in BE for a few days; they are not shares
             out.skipped[RIGHTS] += 1
@@ -116,25 +137,48 @@ def _preference(bar: Bar):
     return KEPT_SERIES.index(bar.series), -bar.volume, bar.symbol
 
 
-def _bar(row: dict[str, str]) -> Bar:
-    if not _ISIN.fullmatch(row["ISIN"]):
-        raise ValueError(f"ISIN {row['ISIN']!r}")
-    volume = _number(row, "TtlTradgVol")
-    prices = [_number(row, name) for name in ("OpnPric", "HghPric", "LwPric", "ClsPric")]
-    open_, high, low, close = prices
+def _bar(row: dict[str, str], layout: dict[str, str], previous: str | None) -> Bar:
+    if not _ISIN.fullmatch(row["isin"]):
+        raise ValueError(f"ISIN {row['isin']!r}")
+    open_, high, low, close, volume = (
+        _number(row[name], layout[name]) for name in ("open", "high", "low", "close", "volume")
+    )
     if volume and not (0 < low <= min(open_, close) and max(open_, close) <= high):
         raise ValueError(f"open {open_}, high {high}, low {low}, close {close} do not fit together")
-    return Bar(row["ISIN"], row["TckrSymb"], row["SctySrs"], open_, high, low, close, volume)
+    return Bar(
+        row["isin"], row["symbol"], row["series"], open_, high, low, close, volume, _previous(previous)
+    )
 
 
-def _number(row: dict[str, str], name: str) -> float:
+def _number(text: str, column: str) -> float:
     try:
-        value = float(row[name])
+        value = float(text)
     except ValueError:
         value = math.nan
     if not math.isfinite(value) or value < 0:
-        raise ValueError(f"{name} is {row[name]!r}")
+        raise ValueError(f"{column} is {text!r}")
     return value
+
+
+def _previous(text: str | None) -> float | None:
+    """The previous close, or None: no bar is lost for want of it."""
+    try:
+        value = float(text or "")
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def _date(text: str) -> date | None:
+    """`2024-07-08`; in the older layout `01-JAN-2018`, and `13-Jul-20` in one file. None otherwise."""
+    try:
+        if text[:4].isdigit():
+            return date.fromisoformat(text)
+        day, month, year = text.split("-")
+        full = int(year) + (2000 if len(year) == 2 else 0)
+        return date(full, _MONTHS.index(month.upper()) + 1, int(day))
+    except ValueError:
+        return None
 
 
 def _unreadable(out: ParsedFile, line: int, why: str) -> None:
