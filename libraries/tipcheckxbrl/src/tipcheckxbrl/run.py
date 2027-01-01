@@ -40,6 +40,7 @@ from __future__ import annotations
 import calendar
 import hashlib
 import json
+import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
@@ -424,7 +425,8 @@ def recompute_company(
 
     `checks` are the ones written (each still one `check_run`), `label` says whose answers they are,
     and `since` leaves the releases that ended before it unanswered and unlisted: the earlier
-    filings are still read where a later release compares itself with them."""
+    filings are still read where a later release compares itself with them. (A valuation's P/E
+    against its own history would start at `since` too; the app passes it for results quality.)"""
     prices = prices or NoPrices()
     company = Company(conn, company_id, Path(data_dir), now)
     params = run_params()
@@ -572,13 +574,23 @@ def _merge(first: Sequence[Measure], second: Sequence[Measure]) -> tuple[Measure
     return (*first, *(m for m in second if m.name not in names))
 
 
+_URL_AT_END = re.compile(r": https?://\S+$")
+
+
+def why_counts(skipped: Sequence[tuple[str, str]]) -> str:
+    """Each reason with how many releases it kept out, most first. A failed fetch's reason ends with
+    the file's URL, which its `source` row keeps; it is left out here so one cause is counted once."""
+    counts: dict[str, int] = {}
+    for _, why in skipped:
+        why = _URL_AT_END.sub("", why)
+        counts[why] = counts.get(why, 0) + 1
+    return "; ".join(f"{n} {why}" for why, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
 def _status(answered: int, skipped: list[tuple[str, str]]) -> tuple[str, str | None]:
     if not skipped:
         return "done", None
-    counts: dict[str, int] = {}
-    for _, why in skipped:
-        counts[why] = counts.get(why, 0) + 1
-    words = "; ".join(f"{n} {why}" for why, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+    words = why_counts(skipped)
     return ("partial" if answered else "cant_run"), f"{len(skipped)} of {answered + len(skipped)} releases not answered: {words}"
 
 

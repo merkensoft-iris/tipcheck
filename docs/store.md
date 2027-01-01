@@ -140,6 +140,24 @@ change, restatement or split.
 | Check answers | `result`, `measure` | per subject, when its digest or the check version changes |
 | The evidence pack | `evidence` | a new `pack_version` |
 
+### The evidence pack
+
+The "what this has meant before" lines are a fixed, dated measurement (Phase 1 call 7 (a)), not a
+truth. A pack is its lines, one `evidence` row each — the card and finding it is shown for, the
+statement, the rate, **`n`, the cases behind it**, the universe, and the study with the file and line
+it was read off — and a header, `libraries/tipcheckstore/src/tipcheckstore/evidence-<version>.json`,
+that fixes them: its version, the date it was measured, what it was measured from, and the sha256 and
+count of the lines file. `dec-2026`, measured 14 Dec 2026, is the seed pack's own `evidence.csv`,
+named by its sha256 rather than copied. `evidence.read_pack` refuses lines that are not the header's,
+or a card's line with no `n`, before anything is written; `evidence.load_pack` writes them and records
+`evidence_pack` and `evidence_pack_dated` in `schema_meta`, and loading it again changes nothing. A
+new measurement is a new header with its own version, date and lines; a pack is never edited.
+
+Each card shows one line, with its `n` and the pack's version and date (`read.meant_before`). Results
+quality picks its line by what it found, and says why none applies where the studies measured
+nothing like it; the other cards show the studies' plain answer for the card until their own check
+picks one.
+
 **Computed at read time, never stored:** the tallies ("with 1, barely 5, against 2 of 8", "beat the
 Nifty 3 of 6"), the latest-quarter pick, rupee-crore display, pledged share from shares held, the
 change since the previous filing, how much of each kind of data is held (`read.held`), and the

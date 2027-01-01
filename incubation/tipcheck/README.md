@@ -1,12 +1,14 @@
 # TipCheck — the desktop app
 
 The Electron shell over the TipCheck store, with the Python sidecar pattern iris used: Electron's
-main process starts a small Python server (`sidecar/`, over `libraries/tipcheckstore` and
-`libraries/upstoxday`; see `sidecar/README.md`) and is its only client. Pick a company from the
-seeded store, see what is held for it and pull its day prices from Upstox
-([Pull the data](#pull-the-data)), and read its latest stored report with each card's history. The
-Upstox sign-in lives in main and the OS keychain ([Upstox sign-in](#upstox-sign-in)). No check runs
-yet, so a pull brings prices in and changes no answer. **No live pull has ever been made:** every
+main process starts a small Python server (`sidecar/`, over `libraries/tipcheckstore`,
+`libraries/upstoxday` and `libraries/tipcheckchecks`; see `sidecar/README.md`) and is its only
+client. Pick a company from the seeded store (and, if you like, say what you were told), see what is
+held for it and pull its day prices from Upstox ([Pull the data](#pull-the-data)), run the checks
+([Run the checks](#run-the-checks)), and read its report: the tip against the record, then eight
+cards, each with its history. The Upstox sign-in lives in main and the OS keychain
+([Upstox sign-in](#upstox-sign-in)). One check runs in the app so far, results quality, and it reads
+filings, not prices, so a pull still changes no answer. **No live pull has ever been made:** every
 pull so far was a test's, against a fake Upstox.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
@@ -25,7 +27,7 @@ directory; `TIPCHECK_PYTHON=/path/to/python3.12` picks the interpreter.
 ## How it fits together
 
 ```
-renderer (sandboxed, contextIsolation)   window.tipcheck: nine IPC calls, no HTTP, no port, no token;
+renderer (sandboxed, contextIsolation)   window.tipcheck: eleven IPC calls, no HTTP, no port, no token;
    │                                     window.tipcheck.upstox: sign-in state and its actions
    │  ipcRenderer.invoke
 main ─ bridge.ts      checks every argument, turns each call into one sidecar request
@@ -45,7 +47,7 @@ sidecar (Python)      the store's read queries and the Upstox price refresh; the
 | `src/main/pull.ts` | The price pull: the one place the sign-in meets the sidecar |
 | `src/main/bridge.ts`, `paths.ts` | What main answers the renderer; where the store, the log and the seed are |
 | `src/preload/index.ts` | `window.tipcheck` |
-| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search and the report), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `signin.ts` (the Upstox indicator and keys panel), `format.ts` (how a value or a status reads) |
+| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search, the tip and the report), `checks.ts` ("Run the checks"), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `signin.ts` (the Upstox indicator and keys panel), `format.ts` (how a value or a status reads) |
 | `src/shared/api.ts` | The channels and the shapes that cross the bridge |
 | `scripts/build-sidecar.sh`, `electron-builder.yml` | Packaging |
 
@@ -152,7 +154,50 @@ A gap is named where it appears, from a fact in the store or in the app. Shown t
 
 Not shown, because nothing can detect it yet:
 
-- **NSE not answering.** The app asks NSE for nothing, so it cannot know.
+- **NSE not answering, outside a run of the checks.** The pull screen's filings rows still say only
+  what the store holds; a run's own row says what NSE answered (below).
+
+## Run the checks
+
+One row per card, in the report's order (`GET /companies/<id>/checks`). A check the app runs has a
+**Run the checks** button under the rows; the rest say the app does not run them yet and show the
+latest stored run, so their card is the studies' answer. Today that is results quality alone
+(`libraries/tipcheckchecks/README.md`): it fetches the company's results filings since 2017 that the
+store lists and this computer lacks, from NSE's public archive through nsefilings, then reads step 1
+and step 5 for every quarter since 2018.
+
+While it runs, its row says what it is doing, in words (which step, how many files fetched of how
+many); the page reads that once a second and reads the report again when the run ends. It then says
+how it ended — done, partial or could not run — with the reason, what it wrote (added, overwritten,
+kept in the history) or that there was nothing new. There is no overall result and no count of
+checks passed.
+
+| Missing state | Where, and the fact behind it |
+|---|---|
+| NSE refused | the row, in amber: the fetch stopped at the first refusal, and how many were fetched before it |
+| NSE not asked now | the row: 08:00-16:30 IST on a weekday, nsefilings' and this host's quiet hours |
+| No fetcher here | the row: nsefilings is not set up (`TIPCHECK_NSEFILINGS`), so only files already here are read |
+| Files that did not come | the row and card 1's run line: how many quarters were not read, and each reason with its count |
+| Nothing to read | the row, could not run: no results filing since 2018 is listed for the company in this store |
+| A quarter with no quarterly figure | card 1: written with why, and not judged |
+
+The app's answers are `origin = app`, version `1.0.0`; the study's answer each one replaced is kept in
+the card's History.
+
+## The report: the tip, and the card anatomy
+
+**The tip is optional** (Phase 1 call 2): under the search, "What were you told?" takes any of six
+claims, who said it and their words. When anything is given, the report opens with "Your tip, against
+the record": each ticked claim answered with the finding of the card that checks it, marked where that
+card is a stored answer the app does not run yet. It is kept in this window only and sent nowhere:
+saving a check is not built yet.
+
+**Every card has the same parts** (call 1): one plain finding, the facts behind it, **what this has
+meant before** — the evidence pack's line for that finding, with the number of cases behind it, the
+pack's version and the date it was measured (call 7; `docs/store.md`, "The evidence pack") — and a
+count of what the card rests on. Results quality picks its line by what it found and says why none
+applies where the studies measured nothing like it. No card, and nothing above them, adds up to a
+verdict.
 
 
 ## Launch modes
@@ -210,6 +255,10 @@ embeddable zip on Windows. Build on the platform you are packaging for.
   cancel, a busy port, a restart, the session's end, sign-out, environment keys kept out of the
   sidecar and ignored by a packaged app, every IPC answer and push checked for the keys, the code
   and the token, and the indicator and keys panel in jsdom.
+- `checks.test.mjs` — over the same real sidecar, whose checks ask a stand-in for nsefilings that
+  serves the step-5 fixture filings: every card's anatomy and its meant-before line with its sample
+  size, the tip given and cleared, "Run the checks" started, followed and ended partial with its
+  reasons, the card then showing the app's run, and a second start turned away.
 - `screen.test.mjs` — the screen in jsdom, with the page's own `fetch` made to throw, its bridge
   answered by main's handlers through the real manager and the real Python sidecar on a fresh
   user-data directory: the first run builds the store

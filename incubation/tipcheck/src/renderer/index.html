@@ -65,6 +65,24 @@
       .hrun ul { margin: 4px 0; padding-left: 18px; max-height: 220px; overflow: auto; }
       .kept { color: var(--na); }
       .gap { margin: 0; font-size: 12px; }
+      /* The card's anatomy: the finding, the facts, what it has meant before, the count. */
+      .finding { margin: 0; font-weight: 600; }
+      .finding.na { font-weight: 400; }
+      .meant { margin: 0; font-size: 12px; color: var(--mute); border-left: 3px solid var(--line); padding-left: 8px; }
+      .meant b { color: var(--ink); font-weight: 600; }
+      .meant.na b { color: var(--na); }
+      .card-foot { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+      .count { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+      .card-foot details.history[open] { flex-basis: 100%; }
+      /* The tip: optional on the pick screen, answered at the top of the report. */
+      details.tip-form summary { cursor: pointer; font-size: 12px; color: var(--acc); }
+      .tip-form .fields { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; max-width: 720px; }
+      .tip-form .claims, .tip-form .who { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 13px; }
+      .tip-form textarea { font: inherit; width: 100%; min-height: 48px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+      section.tip { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--acc); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+      section.tip h3 { margin: 0; font-size: 14px; }
+      section.tip p { margin: 0; }
+      section.tip .words { font-style: italic; }
       /* Pull the data: one row per kind of data, the ones with a gap in amber. */
       #data-to { font-size: 12px; color: var(--mute); }
       .pull { display: flex; flex-direction: column; gap: 10px; max-width: 900px; }
@@ -126,6 +144,24 @@
       <label class="label" for="search">Pick a company</label>
       <input id="search" type="search" autocomplete="off" spellcheck="false" disabled placeholder="Waiting for the store…" />
       <div id="results"></div>
+      <details id="tip" class="tip-form">
+        <summary>What were you told? — optional</summary>
+        <div class="fields">
+          <span class="label">Tick any</span>
+          <div class="claims"></div>
+          <span class="label">Who told you?</span>
+          <div class="who">
+            <label><input type="radio" name="said-by" value="Broker" /> Broker</label>
+            <label><input type="radio" name="said-by" value="TV or news" /> TV or news</label>
+            <label><input type="radio" name="said-by" value="Social media" /> Social media</label>
+            <label><input type="radio" name="said-by" value="Friend" /> Friend</label>
+          </div>
+          <label class="label" for="tip-words">In their words</label>
+          <textarea id="tip-words" spellcheck="false" maxlength="600"></textarea>
+          <span class="muted">The report answers each claim you tick at its top. Nothing here is needed to check a company, and none of it leaves this window; it is not kept once the window closes, as saving a check is not built yet.</span>
+        </div>
+      </details>
+      <section id="checks" class="pull" hidden></section>
       <section id="pull" class="pull" hidden></section>
       <div id="report"></div>
     </main>

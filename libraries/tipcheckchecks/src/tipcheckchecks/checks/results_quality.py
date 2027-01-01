@@ -166,8 +166,8 @@ class ResultsQuality:
         said = [f"{answered} of {answered + len(skipped)} quarters since 2018 read."]
         if outcome is not None and outcome.run_id is None:
             said.append("Nothing new since the last run.")
-        if skipped:
-            said.append(f"{len(skipped)} not: {_why(skipped)}.")
+        if skipped:  # which, and why, is the run's reason: said once, not twice
+            said.append(f"{len(skipped)} were not.")
         if fetched:
             said.append(fetched)
         return Finished(status, " ".join(said), reason, outcome)
@@ -201,13 +201,6 @@ class ResultsQuality:
         if fetch.failed:
             words.append(f"{len(fetch.failed)} could not be fetched this time; the next run asks again.")
         return " ".join(words)
-
-
-def _why(skipped: list[tuple[str, str]]) -> str:
-    counts: dict[str, int] = {}
-    for _, why in skipped:
-        counts[why] = counts.get(why, 0) + 1
-    return "; ".join(f"{n} {why}" for why, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
 
 
 CHECK = ResultsQuality()

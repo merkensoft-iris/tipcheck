@@ -49,6 +49,10 @@ before(async () => {
     report: (id) => handlers.report(id),
     history: (id, check) => handlers.history(id, check),
     held: (id) => handlers.held(id),
+    checks: (id) => handlers.checks(id),
+    runChecks: async () => {
+      throw new Error("nothing is run here: checks.test.mjs does that");
+    },
     pullPrices: async () => {
       throw new Error("nothing is pulled here: pull.test.mjs does that");
     },
@@ -124,7 +128,7 @@ test("an old symbol finds the company, and its report shows the eight cards in o
   assert.equal(facts("results_quality")["Profit"].textContent, "₹263.1 cr against ₹105.5 cr");
   assert.equal(facts("results_quality")["Underneath"].textContent, "no signs against the headline");
   assert.match($(`section.card[data-card="price_reaction"] p.run`).textContent, /imported from the study results-reaction-18-v4-forward · data to 30 Sep 2026/);
-  assert.match($("p.note").textContent, /no overall score/);
+  assert.match($("header.company p.note").textContent, /no overall score/);
 });
 
 test("NAZARA reads the Phase 1 figures", async () => {

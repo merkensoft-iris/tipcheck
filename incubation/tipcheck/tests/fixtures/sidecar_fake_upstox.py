@@ -1,4 +1,5 @@
-"""The real sidecar over a fake Upstox: a test-only entry, started in place of bin/tipcheck-sidecar.
+"""The real sidecar over a fake Upstox and a stand-in for NSE: a test-only entry, started in place of
+bin/tipcheck-sidecar.
 
 It is a file of the tests and of nothing else: the shipped sidecar has no switch, variable or address
 that leads here. A live call is impossible in this process, not merely avoided: before anything else
@@ -17,6 +18,11 @@ FAKE_UPSTOX_DIR holds what the tests steer it with, read again for every request
 
 With FAKE_UPSTOX_MADE_UP set, a store that is not there is made up, small, instead of built from the
 seed: four companies nobody has heard of.
+
+The checks' fetch asks a stand-in for nsefilings that serves the step-5 fixture filings
+(libraries/tipcheckxbrl/tests/fixtures) and fails every other file, on a clock set to a weekday
+evening so the host's quiet hours never stop it. FAKE_UPSTOX_DIR/nse-asked.txt lists what it was
+asked for.
 """
 
 from __future__ import annotations
@@ -28,8 +34,9 @@ import os
 import re
 import sys
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 LOOPBACK = {"127.0.0.1", None, ""}
 
@@ -47,7 +54,8 @@ def _loopback_only(event: str, args: tuple) -> None:
 sys.addaudithook(_loopback_only)
 
 ROOT = Path(__file__).resolve().parents[4]
-for source in ("libraries/tipcheckstore/src", "libraries/upstoxday/src", "sidecar/src"):
+for source in ("libraries/tipcheckstore/src", "libraries/upstoxday/src", "libraries/tipcheckrecompute/src",
+               "libraries/tipcheckxbrl/src", "libraries/tipcheckchecks/src", "sidecar/src"):
     sys.path.insert(0, str(ROOT / source))
 
 import upstoxday  # noqa: E402
@@ -170,6 +178,41 @@ def make_up_store(db: Path) -> None:
     conn.close()
 
 
+XBRL = ROOT / "libraries" / "tipcheckxbrl" / "tests" / "fixtures" / "raw"
+ARCHIVE = "https://nsearchives.nseindia.in/corporate/xbrl/"
+
+
+class _Got:
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+
+class _Failed:
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+
+
+def _download(cli, url, path):
+    name = url.rsplit("/", 1)[-1]
+    with open(FAKE / "nse-asked.txt", "a") as asked:
+        asked.write(name + "\n")
+    found = list(XBRL.rglob(name))
+    if not found:
+        return _Failed("not among the fixtures")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(found[0].read_bytes())
+    return _Got(found[0].read_bytes())
+
+
+def fake_nse() -> SimpleNamespace:
+    """nsefilings' shape, answering from the fixture filings; it never opens a connection."""
+    client = SimpleNamespace(
+        Got=_Got, NotFound=type("NotFound", (), {}), Failed=_Failed, Refused=type("Refused", (Exception,), {}),
+        MarketHours=type("MarketHours", (Exception,), {}), ARCHIVE_PREFIX=ARCHIVE,
+        archive_url_ok=lambda url: url.startswith(ARCHIVE), state_dir=lambda: FAKE / "nsefilings-state")
+    return SimpleNamespace(client=client, harvest=SimpleNamespace(download=_download))
+
+
 def main() -> int:
     if os.environ.get("FAKE_UPSTOX_MADE_UP"):
         db = Path(sys.argv[sys.argv.index("--db") + 1])
@@ -178,6 +221,8 @@ def main() -> int:
     refresh = functools.partial(upstoxday.refresh, fetch=fetch, pacer=upstoxday.Pacer(0.0),
                                 now=lambda: datetime.fromisoformat(plan()["at"]))
     entry.Sidecar = functools.partial(entry.Sidecar, refresh=refresh)
+    evening = datetime(2026, 12, 29, 21, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    entry.CheckRuns = functools.partial(entry.CheckRuns, nse=fake_nse(), nse_cli=object(), clock=lambda: evening)
     return entry.main()
 
 

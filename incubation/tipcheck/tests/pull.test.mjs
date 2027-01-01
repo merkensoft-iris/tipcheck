@@ -108,6 +108,8 @@ before(async () => {
     report: (id) => tell(handlers.report(id)),
     history: (id, check) => tell(handlers.history(id, check)),
     held: (id) => tell(handlers.held(id)),
+    checks: (id) => tell(handlers.checks(id)),
+    runChecks: (id) => tell(handlers.runChecks(id)),
     pullPrices: (id) => tell(pullPrices(id)),
     restartSidecar: () => handlers.restart(),
     logs: async () => manager.opts.log.lines(),
@@ -255,6 +257,7 @@ test("a failed try is remembered by the store: a new window still says it", asyn
     findCompanies: (text) => handlers.findCompanies(text),
     report: (id) => handlers.report(id),
     held: (id) => handlers.held(id),
+    checks: (id) => handlers.checks(id),
     upstox: { state: async () => session.state(), onState: () => {} },
   });
   const input = again.window.document.querySelector("#search");

@@ -103,6 +103,11 @@ an object with `params` and `part(conn, company_id, period_end, basis) -> Step1P
 writes one answer holding both: step 1's measures and code, step 5's signs, and both steps' inputs.
 Without it, `results_quality` is reported as waiting on step 1 and nothing is written for it.
 
+The app runs the same method for the company the user picks (`libraries/tipcheckchecks`):
+`recompute_company(..., checks=("results_quality",), label=Label(origin="app", ...), since="2018-01-01")`
+writes that check alone, labelled as the app's, for the releases from 2018, still reading the earlier
+filings a 2018 release is compared with.
+
 `run.StoredStep1` (`bin/tipcheck-xbrl run --step1 stored`) is that object when step 1 has already
 saved its own answers: it reads each release's current `results_quality` answer of step 1's version,
 less step 5's measures, and this run overwrites it in place with both. Step 1 runs first; a

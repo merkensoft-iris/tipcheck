@@ -81,6 +81,8 @@ ipcMain.handle(CHANNELS.history, (e, id: unknown, check: unknown) =>
   fromOurWindow(e) ? handlers.history(id, check) : refusedSender,
 );
 ipcMain.handle(CHANNELS.held, (e, id: unknown) => (fromOurWindow(e) ? handlers.held(id) : refusedSender));
+ipcMain.handle(CHANNELS.checks, (e, id: unknown) => (fromOurWindow(e) ? handlers.checks(id) : refusedSender));
+ipcMain.handle(CHANNELS.runChecks, (e, id: unknown) => (fromOurWindow(e) ? handlers.runChecks(id) : refusedSender));
 ipcMain.handle(CHANNELS.restart, (e) => (fromOurWindow(e) ? handlers.restart() : null));
 ipcMain.handle(CHANNELS.logs, (e) => (fromOurWindow(e) ? log.lines() : []));
 

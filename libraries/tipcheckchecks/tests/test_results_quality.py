@@ -71,9 +71,12 @@ def test_a_release_it_cannot_read_yet_keeps_its_answer_and_is_counted(store, dat
     nazara = company(store, "NAZARA")
     latest = _answer(store, nazara, "release/2026-09-30/C")["result"]
     assert latest["version"].startswith("study:")  # its file was not fetched: the study's stays
-    said = progress.snapshot()["steps"][0]["said"]
-    assert said.startswith("1 of 23 quarters since 2018 read. 22 not:")
-    assert "could not be fetched this time; the next run asks again" in said
+    step = progress.snapshot()["steps"][0]
+    assert step["said"] == ("1 of 23 quarters since 2018 read. 22 were not. 5 of 23 filings fetched from NSE. "
+                            "18 could not be fetched this time; the next run asks again.")
+    # Which and why is the run's reason, one count per cause; each file's URL stays in its source row.
+    assert step["reason"] == ("22 of 23 releases not answered: 18 the fetch failed: not among the fixtures; "
+                              "4 an earlier filing is unavailable: the fetch failed: not among the fixtures")
 
 
 def test_in_the_hosts_quiet_hours_nothing_is_asked_and_what_is_here_is_read(store, data_dir, nse):

@@ -2,7 +2,7 @@
 // request to the sidecar with the token main holds. The renderer gets data or an error in words,
 // never a port, a token or a thrown exception. No Electron import, so the tests drive it directly.
 
-import type { Answer, AppState, CardId, Held, HistoryView, ReportView, Search } from "../shared/api.js";
+import type { Answer, AppState, CardId, ChecksView, CheckProgress, Held, HistoryView, ReportView, Search } from "../shared/api.js";
 import { SidecarUnavailable } from "./sidecar/manager.js";
 
 export const CARD_IDS: readonly CardId[] = [
@@ -23,6 +23,7 @@ export interface Sidecar {
   state(): AppState;
   start(): Promise<void>;
   request(path: string, refresh?: { method: "POST"; upstoxToken: string }): Promise<{ status: number; body: unknown }>;
+  post(path: string): Promise<{ status: number; body: unknown }>;
 }
 
 export interface Handlers {
@@ -31,6 +32,8 @@ export interface Handlers {
   report(companyId: unknown): Promise<Answer<ReportView>>;
   history(companyId: unknown, checkId: unknown): Promise<Answer<HistoryView>>;
   held(companyId: unknown): Promise<Answer<Held>>;
+  checks(companyId: unknown): Promise<Answer<ChecksView>>;
+  runChecks(companyId: unknown): Promise<Answer<{ progress: CheckProgress }>>;
   restart(): Promise<AppState>;
 }
 
@@ -57,6 +60,14 @@ export function makeHandlers(sidecar: Sidecar): Handlers {
       if (!isId(companyId)) return refused("not a company id");
       return ask<Held>(sidecar, `/companies/${companyId}/held`);
     },
+    async checks(companyId) {
+      if (!isId(companyId)) return refused("not a company id");
+      return ask<ChecksView>(sidecar, `/companies/${companyId}/checks`);
+    },
+    async runChecks(companyId) {
+      if (!isId(companyId)) return refused("not a company id");
+      return ask<{ progress: CheckProgress }>(sidecar, `/companies/${companyId}/checks/run`, "POST");
+    },
     async restart() {
       await sidecar.start();
       return sidecar.state();
@@ -79,9 +90,9 @@ export function answerOf<T>(status: number, body: unknown): Answer<T> {
   return { ok: false, error: err.error ?? `http_${status}`, reason: err.reason ?? null };
 }
 
-async function ask<T>(sidecar: Sidecar, path: string): Promise<Answer<T>> {
+async function ask<T>(sidecar: Sidecar, path: string, method: "GET" | "POST" = "GET"): Promise<Answer<T>> {
   try {
-    const { status, body } = await sidecar.request(path);
+    const { status, body } = method === "POST" ? await sidecar.post(path) : await sidecar.request(path);
     return answerOf<T>(status, body);
   } catch (err) {
     if (err instanceof SidecarUnavailable) {
