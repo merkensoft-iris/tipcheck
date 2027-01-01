@@ -1,7 +1,8 @@
 # tipcheckchecks
 
 TipCheck's checks as the app runs them for the company the user picks: the runner every check plugs
-into, and the checks themselves. So far: **results quality** (card 1) and **against the market** (card 5).
+into, and the checks themselves. So far: **results quality** (card 1), **how price took past results**
+(card 2) and **against the market** (card 5).
 The app's sidecar starts a run and relays its progress (`sidecar/README.md`); this package writes
 every answer and run through `tipcheckstore.save_run`, the only writer (`docs/store.md`).
 
@@ -17,7 +18,9 @@ progress.snapshot()   # {"running": False, "steps": [{"check_id": "results_quali
 |---|---|
 | `runner.py` | Finds the checks, runs them in card order, and keeps the one-`check_run`-per-check rule and the progress the screen reads |
 | `benchmarks.py` | What a stock is measured against over the same days, for any check to import: the Nifty, its sector's index, the average and the median stock |
+| `releases.py` | What the checks that follow the price after a release share: which releases, what stops them, and the studies' answers they must not write over with a gap |
 | `checks/results_quality.py` | Card 1, live: fetch, step 1, step 5, one answer per release since 2018 |
+| `checks/price_reaction.py` | Card 2, live from the prices held: one answer per release since 2018 |
 | `checks/vs_market.py` | Card 5, live from the prices held: one answer per release since 2018 |
 
 ## The runner
@@ -117,8 +120,67 @@ written over with a gap. Two things differ from theirs: their sector was the pla
 stocks, not an index, and they also stored whether the price got back to where it was (`fwd<w>_back`) and
 the ten sessions before, which this check does not.
 
-`benchmarks.py` computes no answer and knows nothing of releases beyond the day one is bought, so the
-reaction check can use it as it is.
+`benchmarks.py` computes no answer and knows nothing of releases beyond the day one is bought, which is
+why the reaction check below reads the same one.
+
+## How price took past results
+
+Labelled `origin = app`, version `1.0.0`. It reads prices already on this computer and fetches nothing.
+The rule and its thresholds are the studies' own.
+
+**Each results release since 2018 is one answer.** Its move is the close of the **reaction session** against
+the last close before the release:
+
+| Released, IST | Reaction session |
+|---|---|
+| before 15:30 on a session's day, before the open included | that day's |
+| at 15:30 or after, on a weekend or on a holiday | the next |
+| and that one is a short special session | the one after it, the two read as one |
+
+The short ones are listed by date in `SHORT_SESSIONS`: the nine Muhurat sessions of 2018 to 2026, and NSE's two
+disaster-recovery drills of 2024. The studies met two Muhurat sessions and folded both; the rest are the
+same kind of day, each under a quarter of a usual day's turnover. A full session on a weekend counts as any other.
+**The next Muhurat date has to be added there** once NSE announces it.
+
+| Move | The result went up | The result went down |
+|---|---|---|
+| up 2% or more | `followed` | `opposed` |
+| under 2% either way | `ignored` | `ignored` |
+| down 2% or more | `opposed` | `followed` |
+
+Up, flat or down is the store's **results-quality answer** for the release, so that check runs first, and its
+answer is one of this one's inputs. A flat result, one that check could not judge, or one it has no answer
+for, gets no such word: the move is kept, with why it is not judged.
+
+| Measure | What it is |
+|---|---|
+| `reaction_return`, `last_close_before`, `first_session`, `reaction_session` | the move, and the days it is over |
+| `market_move`, `excess_vs_market` | the Nifty, as NIFTYBEES, over the same days; and the stock less it |
+| `sector_index_move`, `excess_vs_sector_index` | NSE's index of the company's sector; `reaction_sector_index` names it |
+| `average_move`, `median_move`, `excess_vs_average`, `excess_vs_median` | the average and the median NSE stock over the same session |
+| `average_stocks`, `average_unexplained`, `average_under_1` | how many were averaged, and left out |
+| `market_vs_results`, `sector_vs_results` | whether each moved with the results, by 0.5% and 1% or more |
+| `gap` | the first session's open against the last close before |
+| `reaction_2session`, `reaction_5session` | from the last close before the release's day; and five sessions from the reaction session on |
+| `runup10`, `runup20`, `runup60` | into the last close before the release |
+
+**What is not there says so**, in the same words as against the market, and:
+
+| | |
+|---|---|
+| The reaction runs over a folded session, or the stock's last close is older than one session | the average and the median are `not_computed`: they are worked out for one session. The Nifty and the sector stand |
+| A `market.sqlite` made before the one-session average | the average and the median are `unavailable` until the folder is loaded again, and the run is `partial` |
+| The five sessions are not all in, or the one after a short session is not | `too_recent` |
+
+**The studies' answers** are superseded by version and kept in the history. One stays where these prices cannot
+follow the release, or where the store no longer has a direction for a release the study judged. What the
+studies also stored stays with them: India VIX, the market's breadth and its gate, which these prices
+cannot give, and a few this check does not work out again (the distance from the year's high, the market's
+month and the sector's week before). Their `sector_move` is the plain average of the sector's stocks; the index
+has names of its own so the two are never taken for each other.
+
+**A demerger is not a split.** NSE lists no ratio for one. If the vendor's prices leave it in, a demerger that
+goes ex on a reaction session reads as a fall.
 
 ```sh
 python -m pytest libraries/tipcheckchecks

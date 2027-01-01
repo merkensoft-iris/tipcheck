@@ -9,7 +9,7 @@ import { n, plural, sentence, TOO_FEW } from "./gaps.js";
 
 const text = (s: string, missing = false): Shown => ({ text: s, missing });
 /** What stands for the Nifty, as the check and the pull name it: a fund that follows it, not the index. */
-const NIFTY = "NIFTYBEES (the Nifty 50 fund)";
+export const NIFTY = "NIFTYBEES (the Nifty 50 fund)";
 const MONTH = "21";
 const QUARTER = "63";
 
@@ -87,15 +87,17 @@ export function marketFacts(c: MarketCard): [string, Shown][] {
 }
 
 /** "Average of 1,791 stocks. 3 left out: a price jump NSE's lists do not explain." */
-export function averageCounts(a: Answered | null): string | null {
-  const stocks = a && value(a, `fwd${MONTH}_avg_stocks`);
-  if (!a || stocks === null) return null;
+export function averageOf(stocks: number | null, jumped: number | null, tiny: number | null, priced: string): string | null {
+  if (stocks === null) return null;
   const said = [`Average of ${plural(stocks, "stock")}.`];
-  const jumped = value(a, `fwd${MONTH}_avg_unexplained`);
-  const tiny = value(a, `fwd${MONTH}_avg_under_1`);
   if (jumped) said.push(`${n(jumped)} left out: a price jump NSE's lists do not explain.`);
-  if (tiny) said.push(`${n(tiny)} left out: under ₹1 on the buying day.`);
+  if (tiny) said.push(`${n(tiny)} left out: under ₹1 ${priced}.`);
   return said.join(" ");
+}
+
+function averageCounts(a: Answered | null): string | null {
+  const count = (what: string) => a && value(a, `fwd${MONTH}_avg_${what}`);
+  return averageOf(count("stocks"), count("unexplained"), count("under_1"), "on the buying day");
 }
 
 export function marketRule(c: MarketCard): string {
@@ -110,15 +112,19 @@ export function marketGaps(c: MarketCard): string[] {
   if (c.app > 0 && c.studies > 0) {
     said.push(`${plural(c.studies, "result")} of ${n(c.app + c.studies)} still ${c.studies === 1 ? "has" : "have"} the studies' answer: no average stock, and a sector made of its stocks' average, not NSE's index.`);
   }
-  // Results missing for the same reason are one sentence, not one each.
-  const groups = new Map<string, string[]>();
-  for (const gap of c.gaps) {
-    const why = `${sentence(statusWords(gap.status, null))}|${gap.reason ?? "no reason recorded"}`;
-    groups.set(why, [...(groups.get(why) ?? []), subject(gap.subject)]);
+  return [...said, ...grouped(c.gaps.map((gap) => ({ ...gap, kind: statusWords(gap.status, null) })))];
+}
+
+/** Results missing something for the same reason are one sentence, not one each. */
+export function grouped(gaps: { kind: string; subject: string; reason: string | null }[]): string[] {
+  const groups = new Map<string, { kind: string; reason: string; which: string[] }>();
+  for (const gap of gaps) {
+    const reason = gap.reason ?? "no reason recorded";
+    const key = `${gap.kind}|${reason}`;
+    const group = groups.get(key) ?? { kind: gap.kind, reason, which: [] };
+    group.which.push(subject(gap.subject));
+    groups.set(key, group);
   }
-  for (const [why, which] of groups) {
-    const [kind, reason] = why.split("|");
-    said.push(`${kind} — ${which.length === 1 ? which[0] : `${plural(which.length, "result")}, ${which[0]} to ${which.at(-1)}`}: ${reason}.`);
-  }
-  return said;
+  return [...groups.values()].map(({ kind, reason, which }) =>
+    `${sentence(kind)} — ${which.length === 1 ? which[0] : `${plural(which.length, "result")}, ${which[0]} to ${which.at(-1)}`}: ${reason}.`);
 }

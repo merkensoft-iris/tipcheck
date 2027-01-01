@@ -189,7 +189,6 @@ def measure_values(
 # --- "what this has meant before": the evidence pack ---------------------
 
 CARD_LINES = {
-    "price_reaction": "pr-base-rate",
     "shareholding": "shp-promoter-no-signal",
     "breakouts": "bo-held",
     "vs_market": "vm-good-opposed-21",
@@ -260,6 +259,16 @@ def results_quality_meant_before(conn: sqlite3.Connection, latest: dict[str, Any
     return meant_before(conn, "rq-one-sign" if count == 1 else "rq-two-signs", against="rq-no-signs")
 
 
+def price_reaction_meant_before(conn: sqlite3.Connection, judged: dict[str, Any] | None) -> dict[str, Any]:
+    """The line for the latest judged release: what the studies found when the sector moved with the
+    results that day, or against them, beside how price took results as a whole. That base rate alone
+    where the sector stood about still, is not known, or nothing is judged."""
+    sector = judged["measures"].get("sector_vs_results") if judged else None
+    line = {"with the results": "pr-sector-with", "against the results": "pr-sector-against"}.get(
+        sector["text"] if sector is not None and sector["status"] == "ok" else None)
+    return meant_before(conn, line, against="pr-base-rate") if line else meant_before(conn, "pr-base-rate")
+
+
 # --- the eight cards ------------------------------------------------------
 
 
@@ -296,8 +305,13 @@ def card_price_reaction(conn: sqlite3.Connection, company_id: int) -> dict[str, 
 
     Counted here, not stored: Phase 1 found that whether the breakout's own release counts flips
     PVRINOX's verdict, so the counting rule is one visible query rather than a stored number.
+
+    `latest` is the latest release with a move, whose figures the card shows, and `app` and `studies`
+    count the releases whose answer is the app's own and those that are still the studies'.
     """
     rows = answers(conn, company_id, "price_reaction", subject_like="release/%")
+    priced = [row for row in rows if row["result"]["status"] == "ok"]
+    studies = _still_the_studies(conn, company_id, "price_reaction", rows)
     counts: dict[str, int] = {}
     judged = 0
     for row in rows:
@@ -309,9 +323,21 @@ def card_price_reaction(conn: sqlite3.Connection, company_id: int) -> dict[str, 
     return {
         "releases": rows,
         "tally": Tally(counts, judged, "every priced release with a read, the breakout's own included"),
+        "latest": priced[-1] if priced else None,
+        "app": len(rows) - studies,
+        "studies": studies,
         "run": latest_run(conn, company_id, "price_reaction"),
-        "meant_before": meant_before(conn, CARD_LINES["price_reaction"]),
+        "meant_before": price_reaction_meant_before(
+            conn, next((row for row in reversed(priced) if row["result"]["code"]), None)),
     }
+
+
+def _still_the_studies(conn: sqlite3.Connection, company_id: int, check_id: str, rows: Sequence[dict[str, Any]]) -> int:
+    """How many of these current answers an import wrote and no run of the app's has replaced."""
+    imported = {row["run_id"] for row in conn.execute(
+        "SELECT run_id FROM check_run WHERE company_id = ? AND check_id = ? AND origin = 'study_import'",
+        (company_id, check_id))}
+    return sum(1 for row in rows if row["result"]["run_id"] in imported)
 
 
 def card_shareholding(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
@@ -385,10 +411,7 @@ def card_vs_market(conn: sqlite3.Connection, company_id: int, windows=(21, 63)) 
         stock = row["measures"].get(f"fwd{windows[0]}_ret")
         return stock is not None and stock["status"] == "ok"
 
-    imported = {row["run_id"] for row in conn.execute(
-        "SELECT run_id FROM check_run WHERE company_id = ? AND check_id = 'vs_market' AND origin = 'study_import'",
-        (company_id,))}
-    studies = sum(1 for row in rows if row["result"]["run_id"] in imported)
+    studies = _still_the_studies(conn, company_id, "vs_market", rows)
     return {
         "windows": {window: tally(window, "nb") for window in windows},
         "against": {window: {market: tally(window, market) for market in MARKETS} for window in windows},

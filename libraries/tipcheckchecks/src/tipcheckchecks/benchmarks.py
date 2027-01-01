@@ -25,6 +25,7 @@ from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from pathlib import Path
+from typing import Sequence
 
 from tipcheckmarket import FILE_NAME, Average, MarketFile, Missing
 from upstoxday import (
@@ -50,13 +51,14 @@ class Gap:
 
 @dataclass(frozen=True)
 class Closes:
-    """One instrument's closes by day, oldest first, up to the last finished session."""
+    """One instrument's closes and opens by day, oldest first, up to the last finished session."""
 
     name: str
     series_id: int
     fetched_at: str
     days: list[str]
     closes: dict[str, float]
+    opens: dict[str, float]
 
     def last_close(self, day: str) -> float | None:
         """The close on the day, or the last one before it."""
@@ -82,13 +84,13 @@ def closes_of(conn: sqlite3.Connection, key: str, name: str, through: str) -> Cl
     ).fetchone()
     if series is None:
         return None
-    closes = {
-        row["session_date"]: row["close"]
-        for row in conn.execute(
-            "SELECT session_date, close FROM price_bar WHERE series_id = ? AND session_date <= ? AND close > 0"
-            " ORDER BY session_date", (series["series_id"], through))
-    }
-    return Closes(name, series["series_id"], series["fetched_at"], list(closes), closes) if closes else None
+    bars = conn.execute(
+        "SELECT session_date, open, close FROM price_bar WHERE series_id = ? AND session_date <= ? AND close > 0"
+        " ORDER BY session_date", (series["series_id"], through)).fetchall()
+    if not bars:
+        return None
+    return Closes(name, series["series_id"], series["fetched_at"], [bar["session_date"] for bar in bars],
+                  {bar["session_date"]: bar["close"] for bar in bars}, {bar["session_date"]: bar["open"] for bar in bars})
 
 
 def first_day(released_at: str) -> str:
@@ -120,8 +122,10 @@ class Benchmarks:
     sessions: list[str]
 
     @classmethod
-    def read(cls, conn: sqlite3.Connection, company_id: int, data_dir: str | Path, *, through: str, now: str) -> Benchmarks:
-        """What is held for the company, up to `through`. Close it when done: the market file is open."""
+    def read(cls, conn: sqlite3.Connection, company_id: int, data_dir: str | Path, *, through: str, now: str,
+             windows: Sequence[int]) -> Benchmarks:
+        """What is held for the company, up to `through`. Close it when done: the market file is open.
+        `windows` are those whose averages the check will ask for: its answers stand until one of these changes."""
         key = company_instrument(conn, company_id)
         stock = closes_of(conn, key, "this company", through) if key else None
         nifty = closes_of(conn, NIFTYBEES, NIFTYBEES_NAME, through)
@@ -135,7 +139,7 @@ class Benchmarks:
         source, held = None, []
         if isinstance(market, MarketFile):
             held = [day for day in market.held() if day <= through]
-            source = _market_source(conn, market, now)
+            source = _market_source(conn, market, now, windows)
         known = (c.days for c in (stock, nifty, sector) if isinstance(c, Closes))
         return cls(stock, nifty, sector, index.name if index else None, market, source,
                    sorted({*held, *(day for days in known for day in days)}))
@@ -163,7 +167,7 @@ class Benchmarks:
             if day in self.stock.closes:
                 return day
         if self.sessions[at] > self.stock.days[-1]:
-            return Gap("unavailable", self._stopped())
+            return self.stopped()
         return Gap("unavailable", f"this company did not trade in the {NO_TRADE_SESSIONS} sessions after this release")
 
     def last_day(self, bought: str, window: int) -> str | Gap:
@@ -179,15 +183,24 @@ class Benchmarks:
         the last price held there is none, because a stopped stock and an old pull look the same."""
         assert self.stock is not None
         if sold > self.stock.days[-1]:
-            return Gap("unavailable", self._stopped())
+            return self.stopped()
         return 100 * (self.stock.last_close(sold) / self.stock.closes[bought] - 1)
 
-    def _stopped(self) -> str:
-        return (f"the prices held for this company end on {self.stock.days[-1]} while the market's go on: it "
-                "stopped trading, or its prices need pulling again")
+    def stopped(self) -> Gap:
+        assert self.stock is not None
+        return Gap("unavailable", f"the prices held for this company end on {self.stock.days[-1]} while the market's "
+                                  "go on: it stopped trading, or its prices need pulling again")
 
     def sector_over(self, bought: str, sold: str) -> float | Gap:
         return self.sector if isinstance(self.sector, Gap) else self.sector.over(bought, sold)
+
+    def market_gap(self, windows: Sequence[int]) -> Gap | None:
+        """Why there is no average at all for one of these windows; None when the market file has them."""
+        if isinstance(self.market, MarketFile):
+            found = next(filter(None, map(self.market.without, windows)), None)
+        else:
+            found = self.market
+        return found and Gap(found.status, found.reason)
 
     def market_over(self, bought: str, sold: str, window: int) -> Average | Gap:
         """The average and the median stock over the same days, with how many were averaged and left out."""
@@ -199,11 +212,12 @@ class Benchmarks:
         return found
 
 
-def _market_source(conn: sqlite3.Connection, market: MarketFile, now: str) -> int:
-    """The `source` row for the averages in the file, so that an answer that read them is worked out
+def _market_source(conn: sqlite3.Connection, market: MarketFile, now: str, windows: Sequence[int]) -> int:
+    """The `source` row for the file's averages over these windows, so that an answer that read them is worked out
     again when they change and not when the file is only loaded again."""
     digest = hashlib.sha256(repr(market.span()).encode())
-    for row in market.conn.execute("SELECT * FROM average ORDER BY bought, window"):
+    for row in market.conn.execute(
+            f"SELECT * FROM average WHERE window IN ({', '.join('?' * len(windows))}) ORDER BY bought, window", tuple(windows)):
         digest.update(repr(tuple(row)).encode())
     sha256 = digest.hexdigest()
     row = conn.execute("SELECT source_id FROM source WHERE kind = ? AND sha256 = ?", (MARKET_SOURCE, sha256)).fetchone()

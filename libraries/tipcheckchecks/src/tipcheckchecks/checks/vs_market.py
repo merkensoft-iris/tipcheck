@@ -29,16 +29,19 @@ import json
 import sqlite3
 from typing import Sequence
 
-from tipcheckmarket import WINDOWS, Average, Missing
+from tipcheckmarket import Average
 from tipcheckstore.save import Answer, Measure, RunSpec, save_run
-from upstoxday import NIFTYBEES_NAME, company_instrument, last_finished_session
+from upstoxday import last_finished_session
 
-from ..benchmarks import Benchmarks, Gap, split_since
+from ..benchmarks import Benchmarks, Gap
+from ..releases import (
+    SINCE, define, less, measure, parts_missing, prices_missing, releases_since_2018, without_gaps_over_studies,
+)
 from ..runner import ORIGIN, Context, Finished
 
 CHECK_ID = "vs_market"
 VERSION = "1.0.0"
-SINCE = "2018-01-01"
+WINDOWS = (5, 10, 21, 42, 63)
 MONTH, QUARTER = 21, 63
 AGAINST = ("nb", "sec", "avg", "med")
 
@@ -64,15 +67,6 @@ NEW_MEASURES = [
     ("fwd_bought", "Bought at the close of", "text", "The first session the stock traded on once the release was out"),
     ("sector_index", "The sector's index", "text", "NSE's index of the sector the store holds for the company"),
 ]
-
-
-def measure(name: str, value: float | Gap) -> Measure:
-    return Measure(name, status=value.status, reason=value.reason) if isinstance(value, Gap) else Measure(name, value)
-
-
-def less(stock: float | Gap, other: float | Gap) -> float | Gap:
-    """The stock less what it is read against, in points; either one's gap is the difference's."""
-    return stock if isinstance(stock, Gap) else other if isinstance(other, Gap) else stock - other
 
 
 def window_measures(marks: Benchmarks, bought: str | Gap, window: int) -> list[Measure]:
@@ -124,72 +118,27 @@ class VsMarket:
     params = PARAMS
 
     def run(self, ctx: Context) -> Finished:
-        conn, started = ctx.conn, ctx.now()
-        if company_instrument(conn, ctx.company_id) is None:
-            return Finished("cant_run", "The store has no current ISIN for this company, so it can hold no prices to read.",
-                            "the store has no current ISIN for this company")
-        releases = self._releases(ctx)
-        if not releases:
-            return Finished("cant_run", "No results filing since 2018 is listed for this company in this store, so there is "
-                            "no release to follow.", "no results filing since 2018 is listed for this company")
+        started = ctx.now()
+        releases = releases_since_2018(ctx)
+        if isinstance(releases, Finished):
+            return releases
         through = last_finished_session(ctx.clock()).isoformat()
         ctx.say("Reading the prices held for the company, the Nifty, its sector and the market")
-        marks = Benchmarks.read(conn, ctx.company_id, ctx.data_dir, through=through, now=started)
+        marks = Benchmarks.read(ctx.conn, ctx.company_id, ctx.data_dir, through=through, now=started, windows=WINDOWS)
         try:
-            return self._cannot(ctx, marks, through) or self._run(ctx, marks, releases, started)
+            return prices_missing(ctx, marks, through) or self._run(ctx, marks, releases, started)
         finally:
             marks.close()
-
-    @staticmethod
-    def _releases(ctx: Context) -> list[sqlite3.Row]:
-        """The company's releases since 2018, oldest first. Where a revision was filed later, the first
-        filing is the release: the price answered that one."""
-        rows = ctx.conn.execute(
-            "SELECT filing_id, period_end, basis, broadcast_at FROM filing WHERE company_id = ? AND kind = 'results'"
-            " AND basis IS NOT NULL AND period_end >= ?"
-            " ORDER BY period_end, basis, broadcast_at IS NULL, broadcast_at, filing_id", (ctx.company_id, SINCE)).fetchall()
-        first: dict[tuple[str, str], sqlite3.Row] = {}
-        for row in rows:
-            first.setdefault((row["period_end"], row["basis"]), row)
-        return list(first.values())
-
-    @staticmethod
-    def _cannot(ctx: Context, marks: Benchmarks, through: str) -> Finished | None:
-        if marks.stock is None:
-            return Finished("cant_run", "No day prices are held for this company. Sign in to Upstox, pull its prices, and run this again.",
-                            "no day prices are held for this company")
-        split = split_since(ctx.conn, ctx.company_id, marks.stock.fetched_at, through)
-        if split:
-            return Finished(
-                "cant_run",
-                f"A {split['kind']} went ex on {split['ex_date']}, after these prices were pulled, so they are on "
-                "the old share count. Pull the prices again, then run this.",
-                f"a {split['kind']} went ex on {split['ex_date']}, after the last price pull")
-        if marks.nifty is None:
-            return Finished("cant_run", f"No day prices are held for {NIFTYBEES_NAME}, so there is no market to read this company against. "
-                            "Sign in to Upstox, pull the prices, and run this again.",
-                            f"no day prices are held for {NIFTYBEES_NAME}")
-        return None
 
     def _run(self, ctx: Context, marks: Benchmarks, releases: Sequence[sqlite3.Row], started: str) -> Finished:
         conn = ctx.conn
         ctx.say(f"Following the price after {len(releases)} results")
-        answers = [release_answer(ctx.company_id, filing, marks) for filing in releases]
-        measured = self._measured_by_a_study(ctx)
-        left = [a for a in answers if a.status != "ok" and a.subject in measured]
-        answers = [a for a in answers if a not in left]
-
-        missing = []
-        if left:
-            kept = f"{len(left)} release{'' if len(left) == 1 else 's'} keep{'s' if len(left) == 1 else ''} the studies' answer"
-            missing.append(f"{kept}, because {left[0].reason}")
-        if isinstance(marks.market, Missing):
-            missing.append(f"the average and the median stock are not available: {marks.market.reason}")
-        if isinstance(marks.sector, Gap) and marks.sector_name:
-            missing.append(marks.sector.reason)
+        answers, kept = without_gaps_over_studies(
+            ctx, CHECK_ID, [release_answer(ctx.company_id, filing, marks) for filing in releases])
+        missing = [*([kept] if kept else []), *parts_missing(marks, WINDOWS)]
         status, reason = ("partial", "; ".join(missing)) if missing else ("done", None)
 
-        self._define(conn)
+        define(conn, CHECK_ID, NEW_MEASURES)
         assert marks.stock is not None
         outcome = save_run(conn, RunSpec(
             company_id=ctx.company_id, check_id=CHECK_ID, version=VERSION, origin=ORIGIN, started_at=started,
@@ -204,21 +153,6 @@ class VsMarket:
         if outcome.wrote == 0:
             said.append("Nothing new since the last run.")
         return Finished(status, " ".join(said), reason, outcome)
-
-    @staticmethod
-    def _measured_by_a_study(ctx: Context) -> set[str]:
-        return {row["subject"] for row in ctx.conn.execute(
-            "SELECT r.subject FROM result r JOIN check_run c USING (run_id)"
-            " WHERE r.company_id = ? AND r.check_id = ? AND r.status = 'ok' AND c.origin = 'study_import'",
-            (ctx.company_id, CHECK_ID))}
-
-    @staticmethod
-    def _define(conn: sqlite3.Connection) -> None:
-        """The measures this check adds to the studies' (names, not answers)."""
-        with conn:
-            conn.executemany(
-                "INSERT OR IGNORE INTO measure_def (name, label, unit, check_id, description) VALUES (?,?,?,?,?)",
-                [(name, label, unit, CHECK_ID, words) for name, label, unit, words in NEW_MEASURES])
 
 
 CHECK = VsMarket()
