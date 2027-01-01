@@ -236,7 +236,8 @@ Labelled `origin = app`, version `1.0.0`, no study. For the company:
 
 1. **Fetch** the same files as results quality, through `xbrlfetch`. The first check in a run that
    asks fetches them; a later ask fetches nothing and says how many are still missing and why
-   ("this run asked NSE for them once already, and does not ask twice"), so after results quality this
+   ("this run asked NSE for them once already, and does not ask twice", or that the earlier fetch
+   stopped with an error, naming it), so after results quality this
    check asks NSE for nothing. 2017 is fetched because a 2018 balance sheet is read against the one a
    year before. On its own, it fetches them the same way, under the same terms.
 2. **Step 5**, the balance sheet, with `tipcheckxbrl.run.recompute_company(..., checks=("balance_sheet",),
