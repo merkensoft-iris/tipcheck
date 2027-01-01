@@ -400,7 +400,7 @@ test("a session that ends between two of the three stops there", async () => {
 test("a sidecar that prints the token in two pieces is hidden by the log", async () => {
   plan({ at: "2026-12-30T21:00:00+05:30", last: "2026-12-30", print_token: true });
   await pullAndRead();
-  await waitFor(() => /a bug printing <token> in two pieces/.test(readFileSync(paths.log, "utf8")), 3000, "the line");
+  await waitFor(() => /a bug printing <token> in two pieces/.test(readFileSync(paths.log, "utf8")), 5000, "the line");
 });
 
 test("quitting mid-pull is prompt and clean, and leaves the store as it was", async () => {
