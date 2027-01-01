@@ -24,6 +24,7 @@ read.history(conn, company_id, "price_reaction")               # the History con
 | `quarter.py` | What a card shows for a quarter whose filing reports only a longer period, and the one switch that decides it |
 | `pack.py` | The seed pack format: one CSV per table, `MANIFEST.json`, `SHA256SUMS`. Deterministic to write, checked before it is read |
 | `loadseed.py` | The seed load, first or newer, which runs the pack through `save.py` as `study_import` runs |
+| `evidence.py`, `evidence-dec-2026.json` | The evidence pack: the dated "what this has meant before" lines, checked against their header and loaded with their version and date |
 
 The rules this package keeps — what a re-run does to an old answer, what a card shows, and what is
 computed at read time rather than stored — are written out in `docs/store.md`. Read that before

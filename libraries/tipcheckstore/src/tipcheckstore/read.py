@@ -17,6 +17,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
+from .migrate import schema_meta
 from .quarter import quarter_figures
 
 CARDS = (
@@ -185,6 +186,80 @@ def measure_values(
     ).fetchall()
 
 
+# --- "what this has meant before": the evidence pack ---------------------
+
+CARD_LINES = {
+    "price_reaction": "pr-base-rate",
+    "shareholding": "shp-promoter-no-signal",
+    "breakouts": "bo-held",
+    "vs_market": "vm-good-opposed-21",
+    "valuation": "val-pe",
+    "balance_sheet": "bs-ocf",
+    "risks_news": "news-bad-item",
+}
+"""The line a card shows until its own check picks the one for its finding, as results quality does:
+the study's plain answer for the card as a whole."""
+
+
+def evidence_pack(conn: sqlite3.Connection) -> dict[str, str | None]:
+    """Which evidence pack the store holds, and the date it was measured (`evidence.load_pack`)."""
+    return {
+        "version": schema_meta(conn, "evidence_pack"),
+        "dated": schema_meta(conn, "evidence_pack_dated"),
+    }
+
+
+def evidence_line(conn: sqlite3.Connection, evidence_id: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM evidence WHERE evidence_id = ?", (evidence_id,)).fetchone()
+
+
+def meant_before(
+    conn: sqlite3.Connection,
+    evidence_id: str | None,
+    *,
+    against: str | None = None,
+    none_because: str | None = None,
+) -> dict[str, Any]:
+    """One card's "what this has meant before": the pack's line, the line it is read against, and
+    the pack's version and date. With no line, `none_because` says why none applies."""
+    line = evidence_line(conn, evidence_id) if evidence_id else None
+    if evidence_id and line is None:
+        none_because = f"the evidence pack in this store has no line {evidence_id!r}"
+    return {
+        "line": line,
+        "against": evidence_line(conn, against) if line is not None and against else None,
+        "none_because": None if line is not None else none_because,
+        "pack": evidence_pack(conn),
+    }
+
+
+def results_quality_meant_before(conn: sqlite3.Connection, latest: dict[str, Any] | None) -> dict[str, Any]:
+    """The line for the latest quarter's finding. The study measured the signs underneath only on
+    quarters whose profit rose (results-reaction-18-v4 section 1), so a quarter that fell, stayed
+    about the same or was not judged has no line, and says so."""
+    if latest is None:
+        return meant_before(conn, None, none_because="there is no quarter to read")
+    result, measures = latest["result"], latest["measures"]
+    direction = result["code"] if result["status"] == "ok" else None
+    if direction is None:
+        return meant_before(conn, None, none_because="the latest quarter is not judged, so no finding has a line")
+    if direction != "up":
+        words = "fell" if direction == "down" else "stayed about the same"
+        return meant_before(
+            conn, None,
+            none_because=f"the studies measured the signs underneath only on quarters whose profit rose; "
+            f"this one {words}",
+        )
+    signs = measures.get("signs_against")
+    if signs is None or signs["status"] != "ok" or signs["value"] is None:
+        why = signs["reason"] if signs is not None and signs["reason"] else "they were not measured"
+        return meant_before(conn, None, none_because=f"the signs underneath are not known for this quarter: {why}")
+    count = int(signs["value"])
+    if count == 0:
+        return meant_before(conn, "rq-no-signs")
+    return meant_before(conn, "rq-one-sign" if count == 1 else "rq-two-signs", against="rq-no-signs")
+
+
 # --- the eight cards ------------------------------------------------------
 
 
@@ -207,10 +282,12 @@ def card_results_quality(conn: sqlite3.Connection, company_id: int) -> dict[str,
     quarters = quarter_figures(conn, company_id)
     for row in rows:
         row["measures"] = {**quarters.get(row["result"]["subject"], {}), **row["measures"]}
+    latest = rows[-1] if rows else None
     return {
-        "latest": rows[-1] if rows else None,
+        "latest": latest,
         "releases": rows,
         "run": latest_run(conn, company_id, "results_quality"),
+        "meant_before": results_quality_meant_before(conn, latest),
     }
 
 
@@ -233,6 +310,7 @@ def card_price_reaction(conn: sqlite3.Connection, company_id: int) -> dict[str, 
         "releases": rows,
         "tally": Tally(counts, judged, "every priced release with a read, the breakout's own included"),
         "run": latest_run(conn, company_id, "price_reaction"),
+        "meant_before": meant_before(conn, CARD_LINES["price_reaction"]),
     }
 
 
@@ -265,6 +343,7 @@ def card_shareholding(conn: sqlite3.Connection, company_id: int) -> dict[str, An
             else latest["promoter_pct"] - previous["promoter_pct"]
         ),
         "run": latest_run(conn, company_id, "shareholding"),
+        "meant_before": meant_before(conn, CARD_LINES["shareholding"]),
     }
 
 
@@ -277,12 +356,17 @@ def card_breakouts(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
         "count": len(rows),
         "held": held,
         "run": latest_run(conn, company_id, "breakouts"),
+        "meant_before": meant_before(conn, CARD_LINES["breakouts"]),
     }
 
 
 def card_vs_market(conn: sqlite3.Connection, company_id: int, windows=(21, 63)) -> dict[str, Any]:
     """Card 5: "beat the Nifty 3 of 6" — one tally per forward window, over complete windows only."""
-    out: dict[str, Any] = {"windows": {}, "run": latest_run(conn, company_id, "vs_market")}
+    out: dict[str, Any] = {
+        "windows": {},
+        "run": latest_run(conn, company_id, "vs_market"),
+        "meant_before": meant_before(conn, CARD_LINES["vs_market"]),
+    }
     for window in windows:
         rows = measure_values(conn, company_id, "vs_market", f"fwd{window}_x_nb")
         complete = [r for r in rows if r["status"] == "ok" and r["value"] is not None]
@@ -316,6 +400,7 @@ def card_valuation(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
         "with_a_pe": with_pe,
         "of": len(rows),
         "run": latest_run(conn, company_id, "valuation"),
+        "meant_before": meant_before(conn, CARD_LINES["valuation"]),
     }
 
 
@@ -326,6 +411,7 @@ def card_balance_sheet(conn: sqlite3.Connection, company_id: int) -> dict[str, A
         "latest": rows[-1] if rows else None,
         "releases": rows,
         "run": latest_run(conn, company_id, "balance_sheet"),
+        "meant_before": meant_before(conn, CARD_LINES["balance_sheet"]),
     }
 
 
@@ -342,6 +428,7 @@ def card_risks_news(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]
         "corporate_actions": actions,
         "flags": answers(conn, company_id, "risks_news"),
         "run": latest_run(conn, company_id, "risks_news"),
+        "meant_before": meant_before(conn, CARD_LINES["risks_news"]),
     }
 
 

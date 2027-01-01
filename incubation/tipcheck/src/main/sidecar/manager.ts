@@ -25,6 +25,8 @@ export const UPSTOX_TOKEN_HEADER = "X-Upstox-Token";
 
 /** The one path that is a POST, takes the Upstox token and may take minutes: a company's price refresh. */
 const REFRESH_PATH = /^\/companies\/[1-9]\d{0,8}\/prices\/refresh$/;
+/** The one other POST: starting the checks for a company, which the sidecar answers at once. */
+const RUN_CHECKS_PATH = /^\/companies\/[1-9]\d{0,8}\/checks\/run$/;
 
 export interface FetchResponse {
   ok: boolean;
@@ -171,6 +173,18 @@ export class SidecarManager {
     if (this.status !== "running" || this.port === null) throw new SidecarUnavailable(this.status);
     if (refresh) return this.requestRefresh(path, refresh.upstoxToken);
     const resp = await this.opts.fetch(`http://127.0.0.1:${this.port}${path}`, {
+      headers: { [TOKEN_HEADER]: this.token },
+      signal: AbortSignal.timeout(this.timing.requestTimeoutMs),
+    });
+    return { status: resp.status, body: await resp.json() };
+  }
+
+  /** Start the checks for a company: a POST with no Upstox token, answered before the run ends. */
+  async post(path: string): Promise<{ status: number; body: unknown }> {
+    if (!RUN_CHECKS_PATH.test(path)) throw new Error("only starting the checks is a plain POST");
+    if (this.status !== "running" || this.port === null) throw new SidecarUnavailable(this.status);
+    const resp = await this.opts.fetch(`http://127.0.0.1:${this.port}${path}`, {
+      method: "POST",
       headers: { [TOKEN_HEADER]: this.token },
       signal: AbortSignal.timeout(this.timing.requestTimeoutMs),
     });

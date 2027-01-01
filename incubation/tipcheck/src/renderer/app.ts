@@ -1,12 +1,16 @@
-// The screen: pick a company from the store, see what is held for it and pull its prices (pull.ts),
-// and read its latest stored report - the eight cards in the Phase 1 order, each with its latest run in the header and a History control
-// inside it listing the earlier runs, newest first. Everything comes over the bridge (window.tipcheck);
-// this page makes no request of its own. Every node is built with textContent, never innerHTML.
+// The screen: pick a company from the store (and, if you like, say what you were told), see what is
+// held for it and pull its prices (pull.ts), run the checks (checks.ts), and read its report: your tip
+// against the record first, then the eight cards in the Phase 1 order. Every card has the same parts -
+// one plain finding, the facts behind it, what such a finding has meant before (from the dated
+// evidence pack, with how many cases stand behind it) and a count - with its latest run in the header
+// and a History control inside it listing the earlier runs, newest first. There is no overall verdict
+// anywhere. Everything comes over the bridge (window.tipcheck); this page makes no request of its own.
+// Every node is built with textContent, never innerHTML.
 //
 // `mountApp` takes the document and the bridge, so the tests mount it in jsdom against a bridge that
 // reaches a real sidecar over the seeded store.
 
-import type { Answered, AppState, Bridge, CardId, Company, Held, HistoryRun, Report, ReportView, Run } from "../shared/api.js";
+import type { Answered, AppState, Bridge, CardId, Company, Held, HistoryRun, MeantBefore, Report, ReportView, Run, Tip } from "../shared/api.js";
 import {
   KEPT_WHY,
   ORIGIN_WORDS,
@@ -14,13 +18,15 @@ import {
   date,
   maybe,
   measure,
+  pct,
   quarter,
   statusWords,
   subject,
   type Kind,
   type Shown,
 } from "./format.js";
-import { BANK_FIGURE, cardGaps, coverage, isBank, noResults, noShareholding, notReported } from "./gaps.js";
+import { mountChecks } from "./checks.js";
+import { BANK_FIGURE, cardGaps, coverage, isBank, n as count, noResults, noShareholding, notReported, plural } from "./gaps.js";
 import { mountPull } from "./pull.js";
 
 export const CARD_TITLES: Record<CardId, string> = {
@@ -46,6 +52,16 @@ const CARD_BADGE: Record<CardId, string> = {
   risks_news: "the filings and the news",
 };
 
+/** What a user may tick on the pick screen, and the card that answers each. */
+export const CLAIMS: Record<string, { words: string; card: CardId }> = {
+  results_strong: { words: "The results are strong", card: "results_quality" },
+  big_investor_buying: { words: "A big investor is buying", card: "shareholding" },
+  breaking_out: { words: "It is breaking out", card: "breakouts" },
+  cheap: { words: "It is cheap", card: "valuation" },
+  promoters_confident: { words: "Promoters are confident", card: "shareholding" },
+  beat_market: { words: "It will beat the market in 1–3 months", card: "vs_market" },
+};
+
 const SEARCH_DELAY_MS = 150;
 
 type Fact = [label: string, shown: Shown];
@@ -68,6 +84,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
   const input = $("search") as HTMLInputElement;
   const results = $("results");
   const reportBox = $("report");
+  const tipForm = $("tip");
 
   let pending = 0;
   let waiters: (() => void)[] = [];
@@ -93,6 +110,78 @@ export function mountApp(doc: Document, bridge: Bridge): App {
       if (companyId === chosen) void openReport(companyId, true);
     },
   });
+
+  let appRuns: Set<string> | null = null;
+  const checks = mountChecks(doc, bridge, {
+    el,
+    track,
+    reload: (companyId) => {
+      if (companyId === chosen) void openReport(companyId, true);
+    },
+    titles: CARD_TITLES,
+    runLine,
+    registered: (checkIds) => {
+      appRuns = new Set(checkIds);
+      refreshTip();
+    },
+  });
+
+  // --- the tip: optional, asked here, answered at the top of the report ---------------------------
+
+  for (const [code, claim] of Object.entries(CLAIMS)) {
+    const label = el("label", "claim");
+    const box = el("input");
+    box.type = "checkbox";
+    box.value = code;
+    label.append(box, doc.createTextNode(` ${claim.words}`));
+    tipForm.querySelector(".claims")!.append(label);
+  }
+  tipForm.addEventListener("input", () => refreshTip());
+
+  function refreshTip(): void {
+    const shown = reportBox.querySelector("section.tip");
+    const view = lastView;
+    if (!view) return;
+    const next = tipBlock(view);
+    if (shown && next) shown.replaceWith(next);
+    else if (shown) shown.remove();
+    else if (next) reportBox.querySelector("header.company")?.after(next);
+  }
+
+  function readTip(): Tip {
+    const claims = [...tipForm.querySelectorAll<HTMLInputElement>(".claims input:checked")].map((b) => b.value);
+    const who = tipForm.querySelector<HTMLInputElement>(".who input:checked");
+    const words = (tipForm.querySelector("textarea") as HTMLTextAreaElement).value.trim();
+    return { claims, saidBy: who ? who.value : null, words };
+  }
+
+  function tipBlock(view: ReportView): HTMLElement | null {
+    const tip = readTip();
+    if (!tip.claims.length && !tip.words) return null;
+    const box = el("section", "tip");
+    const top = el("div", "card-top");
+    top.append(el("h3", "", "Your tip, against the record"));
+    if (tip.saidBy) top.append(el("span", "badge", tip.saidBy));
+    box.append(top);
+    if (tip.words) box.append(el("p", "words", `“${tip.words}”`));
+    const dl = el("dl", "facts");
+    for (const code of tip.claims) {
+      const claim = CLAIMS[code];
+      const n = view.cards.indexOf(claim.card) + 1;
+      const finding = cardFinding(view.report, claim.card, lastHeld);
+      const run = (view.report[claim.card] as { run: Run | null }).run;
+      const held = run ? "the stored answer" : "nothing stored";
+      const stored = run?.origin === "app" ? "" : !appRuns ? ` — ${held}` : appRuns.has(claim.card) ? ` — ${held}${run ? "," : ";"} not run in the app yet` : ` — ${held}; the app does not run this check yet`;
+      const row = el("div");
+      row.dataset.claim = code;
+      row.append(el("dt", "", `“${claim.words}”`), el("dd", finding.missing ? "na" : "v", `${CARD_TITLES[claim.card]} (card ${n}): ${finding.text}${stored}`));
+      dl.append(row);
+    }
+    if (tip.claims.length) box.append(dl);
+    else box.append(el("p", "muted", "No claim ticked: the cards below are the record."));
+    box.append(el("p", "note", "The facts first; what findings like these have meant before is on each card. TipCheck does not say buy or sell, and the report adds up to no score."));
+    return box;
+  }
 
   // --- the status line: the sidecar and the store ------------------------------------------
 
@@ -147,6 +236,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     input.disabled = !storeReady();
     input.placeholder = storeReady() ? "Company symbol, name or ISIN — e.g. NAZARA, PVR" : "Waiting for the store…";
     pull.setApp(next);
+    checks.setApp(next);
     if (!wasReady && storeReady()) {
       if (input.value.trim()) scheduleSearch();
       if (chosen !== null) void openReport(chosen, true);
@@ -216,6 +306,8 @@ export function mountApp(doc: Document, bridge: Bridge): App {
 
   let reportSeq = 0;
   let chosen: number | null = null;
+  let lastView: ReportView | null = null;
+  let lastHeld: Held | null = null;
 
   /** Read the company's report and what is held for it. `again` keeps what is on screen until, and
    * unless, there is something to replace it with. */
@@ -225,6 +317,8 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     results.querySelectorAll("button.pick").forEach((b) => b.classList.toggle("on", b.getAttribute("data-company-id") === String(companyId)));
     if (!again) {
       pull.show(null);
+      checks.show(null);
+      lastView = null;
       reportBox.replaceChildren(el("p", "muted", "Reading the stored report…"));
     }
     const [answer, held] = await track(Promise.all([bridge.report(companyId), bridge.held(companyId)]));
@@ -236,8 +330,11 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     const cards = () => [...reportBox.querySelectorAll<HTMLElement>("section.card")];
     const history = (card: HTMLElement) => card.querySelector<HTMLDetailsElement>("details.history");
     const open = new Set(again ? cards().filter((c) => history(c)?.open).map((c) => c.dataset.card) : []);
-    reportBox.replaceChildren(...renderReport(answer.data, held.ok ? held.data : null));
+    lastView = answer.data;
+    lastHeld = held.ok ? held.data : null;
+    reportBox.replaceChildren(...renderReport(answer.data, lastHeld));
     pull.show({ view: answer.data, held });
+    if (!again) checks.show(answer.data.company);
     for (const card of cards()) {
       const kept = history(card);
       if (kept && open.has(card.dataset.card)) kept.open = true;
@@ -271,7 +368,8 @@ export function mountApp(doc: Document, bridge: Bridge): App {
 
     const grid = el("div", "cards");
     view.cards.forEach((card, i) => grid.append(renderCard(view, held, card, i + 1)));
-    return [head, grid];
+    const tip = tipBlock(view);
+    return tip ? [head, tip, grid] : [head, grid];
   }
 
   function renderCard(view: ReportView, held: Held | null, card: CardId, n: number): HTMLElement {
@@ -282,6 +380,8 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     const top = el("div", "card-top");
     top.append(el("h3", "", `${n} · ${CARD_TITLES[card]}`), el("span", "badge", CARD_BADGE[card]));
     box.append(top);
+    const finding = cardFinding(view.report, card, held);
+    box.append(el("p", `finding${finding.missing ? " na" : ""}`, finding.text));
     box.append(el("p", "run", run ? runLine(run) : "Not run for this company: no stored answer."));
     if ((!run && facts.every(([, shown]) => shown.missing)) || (card === "balance_sheet" && isBank(held))) box.classList.add("absent");
     const dl = el("dl", "facts");
@@ -294,7 +394,14 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     for (const gap of cardGaps(view, held, card)) box.append(el("p", "gap na", gap));
     const rule = cardRule(view.report, card);
     if (rule) box.append(el("p", "rule", rule));
-    if (run) box.append(historyControl(view.company.company_id, card));
+    const meant = meantWords((view.report[card] as { meant_before: MeantBefore }).meant_before);
+    const said = el("p", `meant${meant.missing ? " na" : ""}`);
+    said.append(el("b", "", "What this has meant before: "), doc.createTextNode(meant.text));
+    box.append(said);
+    const foot = el("div", "card-foot");
+    foot.append(el("span", "count", cardCount(view.report, card)));
+    box.append(foot);
+    if (run) foot.append(historyControl(view.company.company_id, card));
     return box;
   }
 
@@ -364,6 +471,103 @@ export function runLine(run: Run): string {
     parts.push(`checked ${date(run.last_checked_at)}, nothing new`);
   }
   return parts.join(" · ");
+}
+
+/** A card's "what this has meant before", with how many cases stand behind it and the pack it is from. */
+export function meantWords(mb: MeantBefore): Shown {
+  const pack = mb.pack.version ? `evidence pack ${mb.pack.version}${mb.pack.dated ? `, measured ${date(mb.pack.dated)}` : ""}` : "the evidence pack";
+  if (!mb.line) return text(`no line from the studies applies: ${mb.none_because ?? "no reason recorded"}.`, true);
+  const cases = (line: NonNullable<MeantBefore["line"]>) =>
+    line.n === null ? "cases not counted" : `${plural(line.n, "case")}, ${line.universe ?? "universe not recorded"}`;
+  const parts = [`${mb.line.statement} (${cases(mb.line)}).`];
+  if (mb.against) parts.push(`Against: ${mb.against.statement} (${cases(mb.against)}).`);
+  parts.push(`A lean across many companies, not a forecast for this one. From the ${pack}: ${mb.line.source_ref}.`);
+  return text(parts.join(" "));
+}
+
+/** The one plain sentence at the top of a card: what the stored answers say, with no verdict. */
+export function cardFinding(r: Report, card: CardId, held: Held | null = null): Shown {
+  switch (card) {
+    case "results_quality": {
+      const a = r.results_quality.latest;
+      if (!a) return text(`No quarter to read: ${noResults(held)}.`, true);
+      const q = quarter(a.result.subject_date ?? a.result.subject.split("/")[1]);
+      const why = notReported(a);
+      if (why) return text(`${q}: not judged — ${why}.`, true);
+      const code = a.result.status === "ok" ? a.result.code : null;
+      if (code !== "up" && code !== "down" && code !== "flat") return text(`${q}: not judged — ${statusWords(a.result.status, a.result.reason)}.`, true);
+      const change = a.measures.profit_change;
+      const base = a.measures.base_used?.text?.startsWith("QoQ") ? "the quarter before" : "a year earlier";
+      const size = code !== "flat" && change?.status === "ok" && change.value !== null ? ` ${pct(Math.abs(change.value), { signed: false })}` : "";
+      let words = `${q}: profit ${code === "flat" ? "about the same as" : `${code}${size} on`} ${base}`;
+      const signs = a.measures.signs_against;
+      if (code !== "flat" && signs?.status === "ok" && signs.value !== null) {
+        words += signs.value > 0
+          ? `, ${code === "down" ? "better" : "weaker"} underneath: ${a.measures.signs_list?.text ?? plural(signs.value, "sign")}`
+          : ", with nothing underneath reading against it";
+      }
+      return text(`${words}.`);
+    }
+    case "price_reaction": {
+      const t = r.price_reaction.tally;
+      return t.total ? text(`Moved with its results ${t.counts.followed ?? 0} of ${t.total} times.`) : text("No result judged for how the price took it.", true);
+    }
+    case "shareholding": {
+      const s = r.shareholding;
+      if (!s.latest) return text(`No quarter-end shareholding filing: ${noShareholding(held)}.`, true);
+      const pledged = s.pledged_pct_of_promoter === null ? "" : `, ${pct(s.pledged_pct_of_promoter, { signed: false })} of theirs pledged`;
+      return s.latest.promoter_pct === null
+        ? text("Promoters' holding not recorded in the latest filing.", true)
+        : text(`Promoters hold ${pct(s.latest.promoter_pct, { signed: false, digits: 2 })}${pledged}.`);
+    }
+    case "breakouts": {
+      const b = r.breakouts;
+      return b.count ? text(`${plural(b.count, "breakout")} out of a base, ${b.held} held.`) : text("No breakout stored for this company.", true);
+    }
+    case "vs_market": {
+      const t = r.vs_market.windows["21"];
+      return t && t.total ? text(`Beat the Nifty a month after its results ${t.counts.beat ?? 0} of ${t.total} times.`) : text("No complete month after results stored.", true);
+    }
+    case "valuation": {
+      const a = r.valuation.latest;
+      if (!a) return text(`No valuation: ${noResults(held)}.`, true);
+      const pe = m(a, "pe", "ratio1");
+      return pe.missing ? text(`P/E at the latest release: ${pe.text}.`, true) : text(`P/E of ${pe.text} at the latest release.`);
+    }
+    case "balance_sheet": {
+      const a = r.balance_sheet.latest;
+      if (!a) return text(`No balance sheet read: ${noResults(held)}.`, true);
+      if (isBank(held)) return text("A bank: its balance sheet does not compare with other companies'.", true);
+      const de = m(a, "de", "ratio2");
+      return de.missing ? text(`Borrowings to equity: ${de.text}.`, true) : text(`Borrowings are ${de.text} times equity.`);
+    }
+    case "risks_news": {
+      const flag = r.risks_news.flags.at(-1);
+      return flag ? text(`Latest window checked: ${flag.result.code ?? statusWords(flag.result.status, flag.result.reason)}.`) : text("No news window checked for this company.", true);
+    }
+  }
+}
+
+/** How many things a card's finding rests on, said as a count. */
+export function cardCount(r: Report, card: CardId): string {
+  switch (card) {
+    case "results_quality":
+      return plural(r.results_quality.releases.length, "quarter");
+    case "price_reaction":
+      return `${plural(r.price_reaction.tally.total, "result")} judged`;
+    case "shareholding":
+      return plural(r.shareholding.filings.length, "filing");
+    case "breakouts":
+      return plural(r.breakouts.count, "breakout");
+    case "vs_market":
+      return `${plural(r.vs_market.windows["21"]?.total ?? 0, "complete window")}`;
+    case "valuation":
+      return `${count(r.valuation.with_a_pe)} of ${count(r.valuation.of)} with a P/E`;
+    case "balance_sheet":
+      return plural(r.balance_sheet.releases.length, "release");
+    case "risks_news":
+      return plural(r.risks_news.news.length, "news item");
+  }
 }
 
 const m = (a: Answered | null | undefined, name: string, kind: Kind = "text"): Shown => measure(a?.measures[name], kind);

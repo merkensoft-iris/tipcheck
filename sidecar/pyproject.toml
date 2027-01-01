@@ -3,7 +3,7 @@ name = "tipchecksidecar"
 version = "0.1.0"
 description = "The TipCheck sidecar: the store's read queries and the Upstox price refresh, served to the Electron app over loopback HTTP with a per-launch token"
 requires-python = ">=3.12"
-dependencies = ["tipcheckstore", "upstoxday"]    # standard library otherwise: http.server, not a web framework
+dependencies = ["tipcheckstore", "upstoxday", "tipcheckchecks"]    # standard library otherwise: http.server, not a web framework
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
@@ -20,4 +20,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "../libraries/tipcheckstore/src", "../libraries/upstoxday/src"]
+pythonpath = [
+  "src", "../libraries/tipcheckstore/src", "../libraries/upstoxday/src", "../libraries/tipcheckrecompute/src",
+  "../libraries/tipcheckxbrl/src", "../libraries/tipcheckchecks/src",
+]

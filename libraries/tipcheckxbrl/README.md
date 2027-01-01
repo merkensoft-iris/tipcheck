@@ -36,12 +36,15 @@ companies already done keep their saved runs).
 
 ## Fetching: nsefilings, from another repository
 
-The files are fetched by trader-essence's `libraries/nsefilings` — the one tool the captain allowed
-NSE's `/api/` for — given on the command line (`--nsefilings`), not copied here. Its client keeps
-every term of that exception: GET only, one request per 1.5 s host-wide, only files under
+The files are fetched from **NSE's public archive only**, through the client of trader-essence's
+`libraries/nsefilings`, given on the command line (`--nsefilings`), not copied here. NSE's `/api/` is
+never asked: the captain allowed it for nsefilings' own quarterly run alone, so nsefilings'
+`harvest.download`, which tries the download API first, is not used. The client keeps every term of
+its pacing: GET only, one request per 1.5 s host-wide, only files under
 `https://nsearchives.nseindia.in/corporate/xbrl/`, no request during 08:00-16:30 IST on a weekday
 (nsefilings stops at 15:45; this host is quiet to 16:30), and the first refusal (401/403/429, or a
-block page where XBRL was expected) stops the run with no retry. This package holds nsefilings' host-wide run lock while it fetches.
+200 answer that is not XBRL: a block page) stops the run with no retry. A file is written through a
+`.part` file. This package holds nsefilings' host-wide run lock while it fetches.
 
 The store already knows every file: the seed loaded the harvest's `manifest.csv` as one `source` row
 per filing, locator `raw/nse/results-xbrl/<SYMBOL>/<file>.xml`, detail the URL. A fetched file lands
@@ -102,6 +105,11 @@ and step 5's signs are both `results_quality`. The signs also depend on step 1's
 an object with `params` and `part(conn, company_id, period_end, basis) -> Step1Part` — and then
 writes one answer holding both: step 1's measures and code, step 5's signs, and both steps' inputs.
 Without it, `results_quality` is reported as waiting on step 1 and nothing is written for it.
+
+The app runs the same method for the company the user picks (`libraries/tipcheckchecks`):
+`recompute_company(..., checks=("results_quality",), label=Label(origin="app", ...), since="2018-01-01")`
+writes that check alone, labelled as the app's, for the releases from 2018, still reading the earlier
+filings a 2018 release is compared with.
 
 `run.StoredStep1` (`bin/tipcheck-xbrl run --step1 stored`) is that object when step 1 has already
 saved its own answers: it reads each release's current `results_quality` answer of step 1's version,

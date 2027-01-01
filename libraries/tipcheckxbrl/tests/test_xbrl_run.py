@@ -18,7 +18,7 @@ from tipcheckxbrl.__main__ import main
 from tipcheckxbrl.fetch import EXIT_MARKET_HOURS
 from tipcheckrecompute.answers import VERSION as STEP1_VERSION
 from tipcheckrecompute.run import recompute_results_direction
-from tipcheckxbrl.run import IST, ORIGIN, STUDY_ID, VERSION, VERSIONS, StoredStep1, recompute_company
+from tipcheckxbrl.run import IST, ORIGIN, STUDY_ID, VERSION, VERSIONS, Label, StoredStep1, recompute_company
 
 SEP_2025 = "release/2025-09-30/C"
 
@@ -211,6 +211,24 @@ def test_with_step_1_one_answer_holds_both_steps(xbrl_store, data_dir):
     assert ("release/2025-03-31/C", "step 1 did not answer this release") in report.not_answered["results_quality"]
     run = _latest_run(xbrl_store, NAZARA, "results_quality")
     assert run["status"] == "partial" and run["origin"] == "recomputed"
+
+
+def test_one_check_can_be_written_alone_under_another_label_and_from_a_date(xbrl_store, data_dir):
+    with xbrl_store:
+        xbrl_store.execute("INSERT INTO check_def (check_id, version, title) VALUES ('results_quality', 'app/1', 'x')")
+    step1 = Direction({"2025-09-30": "down", "2025-06-30": None, "2024-09-30": "up"})
+    label = Label(origin="app", study_id=None, versions={"results_quality": "app/1"})
+    report = recompute_company(xbrl_store, NAZARA, data_dir, step1=step1, now=lambda: NOW,
+                               checks=("results_quality",), label=label, since="2025-01-01")
+    assert list(report.outcomes) == ["results_quality"]
+    assert _latest_run(xbrl_store, NAZARA, "balance_sheet") is None and _latest_run(xbrl_store, NAZARA, "valuation") is None
+    run = _latest_run(xbrl_store, NAZARA, "results_quality")
+    assert (run["origin"], run["version"], run["study_id"]) == ("app", "app/1", None)
+    row, m = _answer(xbrl_store, NAZARA, "results_quality", SEP_2025)
+    assert row["version"] == "app/1" and m["signs_list"]["text"] == "margin up; exceptional loss"
+    # Before `since`: not answered and not listed, though the year-earlier filing was still read.
+    assert _answer(xbrl_store, NAZARA, "results_quality", "release/2024-09-30/C")[0] is None
+    assert all(subject >= "release/2025" for subject, _ in report.not_answered["results_quality"])
 
 
 def test_signs_over_an_unfetched_year_earlier_filing_are_not_written(xbrl_store, data_dir):

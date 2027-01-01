@@ -10,6 +10,8 @@ export const CHANNELS = {
   history: "tipcheck:history",
   held: "tipcheck:held",
   pullPrices: "tipcheck:pull-prices",
+  checks: "tipcheck:checks",
+  runChecks: "tipcheck:run-checks",
   restart: "tipcheck:restart-sidecar",
   logs: "tipcheck:logs",
   upstoxState: "tipcheck:upstox-state",
@@ -125,28 +127,56 @@ export interface ShareholdingFiling {
   enc_status: string | null;
 }
 
-/** The eight cards, as the store's read.report assembles them. */
+/** One line of the evidence pack: what findings like this have meant before, and on how many cases. */
+export interface EvidenceLine {
+  evidence_id: string;
+  check_id: string;
+  applies_when: string;
+  statement: string;
+  rate: number | null;
+  n: number | null;
+  base_rate: number | null;
+  universe: string | null;
+  study_id: string;
+  source_ref: string;
+  pack_version: string;
+}
+
+/** A card's "what this has meant before": the pack's line for its finding, or why none applies. */
+export interface MeantBefore {
+  line: EvidenceLine | null;
+  /** The line it is read against: no signs, for a quarter with signs underneath. */
+  against: EvidenceLine | null;
+  none_because: string | null;
+  /** The evidence pack the store holds, and the date it was measured. */
+  pack: { version: string | null; dated: string | null };
+}
+
+/** The eight cards, as the store's read.report assembles them. Each carries its meant-before line. */
 export interface Report {
   company: Company;
-  results_quality: { latest: Answered | null; releases: Answered[]; run: Run | null };
-  price_reaction: { releases: Answered[]; tally: Tally; run: Run | null };
+  results_quality: { latest: Answered | null; releases: Answered[]; run: Run | null; meant_before: MeantBefore };
+  price_reaction: { releases: Answered[]; tally: Tally; run: Run | null; meant_before: MeantBefore };
   shareholding: {
     latest: ShareholdingFiling | null;
     previous: ShareholdingFiling | null;
     pledged_pct_of_promoter: number | null;
     pledged_pct_of_all: number | null;
     promoter_change_pp: number | null;
+    filings: unknown[];
     run: Run | null;
+    meant_before: MeantBefore;
   };
-  breakouts: { breakouts: Answered[]; count: number; held: number; run: Run | null };
+  breakouts: { breakouts: Answered[]; count: number; held: number; run: Run | null; meant_before: MeantBefore };
   vs_market: {
     windows: Record<string, Tally>;
     /** The releases with no window to count, and which kind of gap each is. */
     gaps: { subject: string; subject_date: string | null; status: string; reason: string | null }[];
     run: Run | null;
+    meant_before: MeantBefore;
   };
-  valuation: { latest: Answered | null; releases: Answered[]; with_a_pe: number; of: number; run: Run | null };
-  balance_sheet: { latest: Answered | null; releases: Answered[]; run: Run | null };
+  valuation: { latest: Answered | null; releases: Answered[]; with_a_pe: number; of: number; run: Run | null; meant_before: MeantBefore };
+  balance_sheet: { latest: Answered | null; releases: Answered[]; run: Run | null; meant_before: MeantBefore };
   risks_news: {
     news: { published_at: string; title: string | null; subject: string | null }[];
     corporate_actions: {
@@ -159,6 +189,7 @@ export interface Report {
     }[];
     flags: Answered[];
     run: Run | null;
+    meant_before: MeantBefore;
   };
 }
 
@@ -241,6 +272,51 @@ export interface Held {
   benchmarks: Record<string, HeldSpan>;
 }
 
+/** One check's line on "Run the checks", as the sidecar's runner reports it. */
+export interface CheckStep {
+  check_id: string;
+  title: string;
+  card_order: number;
+  version: string;
+  state: "waiting" | "running" | "done" | "partial" | "cant_run" | "failed";
+  /** What it is doing now, in words, while it runs. */
+  doing: string | null;
+  /** How it ended, in words. */
+  said: string | null;
+  reason: string | null;
+  /** The run it wrote; null when a run that found nothing new wrote none. */
+  run_id: number | null;
+  added: number;
+  overwritten: number;
+  kept: number;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+/** How far a run of the checks for one company has got. */
+export interface CheckProgress {
+  company_id: number;
+  started_at: string;
+  finished_at: string | null;
+  running: boolean;
+  steps: CheckStep[];
+}
+
+/** "Run the checks" for one company: the checks the app runs, the latest run of it, and every card's latest run. */
+export interface ChecksView {
+  cards: CardId[];
+  registered: { check_id: string; title: string; card_order: number; version: string }[];
+  progress: CheckProgress | null;
+  latest_runs: Record<string, Run>;
+}
+
+/** What the user was told, as the pick screen takes it. Optional, and kept in this window only. */
+export interface Tip {
+  claims: string[];
+  saidBy: string | null;
+  words: string;
+}
+
 /** What a price refresh did (sidecar/README.md, "Refreshing prices"). */
 export interface PriceRefresh {
   what: "first_pull" | "topped_up" | "repulled" | "nothing_new";
@@ -309,6 +385,10 @@ export interface Bridge {
   held(companyId: number): Promise<Answer<Held>>;
   /** Bring the company's day prices up to date from Upstox: over a minute at worst. */
   pullPrices(companyId: number): Promise<Answer<PriceRefresh>>;
+  /** The checks the app runs for the company, and how far its latest run got. Reads only. */
+  checks(companyId: number): Promise<Answer<ChecksView>>;
+  /** Start the checks for the company; answered at once, then followed with `checks`. */
+  runChecks(companyId: number): Promise<Answer<{ progress: CheckProgress }>>;
   restartSidecar(): Promise<AppState>;
   /** The sidecar log's recent lines (tokens redacted), for the screen's "what happened". */
   logs(): Promise<string[]>;

@@ -16,8 +16,12 @@ guesses the port can neither pass the check nor read an answer.
     GET  /companies/<id>/history/<check>          a check's run log, newest first
     POST /companies/<id>/prices/refresh           bring the company's Upstox day bars up to date
     POST /benchmarks/<name>/prices/refresh        the same for `niftybees` or `nifty-50`
+    POST /companies/<id>/checks/run               run the checks for the company, on a thread
+    GET  /companies/<id>/checks                   the checks, how far the company's run got, the latest runs
 
-The two refresh routes are the only ones that write to the store or reach the network. They also
+The two refresh routes and the checks' run are the only ones that write to the store or reach the
+network: the refresh asks Upstox and writes prices; the run asks NSE's archive, through nsefilings,
+and writes answers through the libraries' save routine (`checks.py`). The refresh routes also
 need `X-Upstox-Token`, Upstox's access token for that one call: it is taken off the request, handed
 to `upstoxday.refresh` and dropped. It is never logged, stored or put in an answer, and an
 unexpected error on these routes is answered by its type alone, never its text.
@@ -44,6 +48,7 @@ from urllib.parse import parse_qs, urlsplit
 import upstoxday
 from tipcheckstore import read
 
+from .checks import CheckRuns, ChecksBusy
 from .store import FAILED, READY, StoreState, open_read
 
 TOKEN_HEADER = "X-Sidecar-Token"
@@ -53,6 +58,7 @@ MAX_QUERY = 64
 
 _COMPANY = re.compile(r"^/companies/(\d{1,9})(/.*)?$")
 _REFRESH = re.compile(r"^/(?:companies/(\d{1,9})|benchmarks/([a-z0-9-]{1,32}))/prices/refresh$")
+_CHECKS = re.compile(r"^/companies/(\d{1,9})/checks(/run)?$")
 _CHECK_ID = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 
@@ -83,9 +89,11 @@ class Sidecar(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address: tuple[str, int], token: str, store: StoreState, log=None,
-                 refresh: Callable[..., upstoxday.Outcome] = upstoxday.refresh) -> None:
+                 refresh: Callable[..., upstoxday.Outcome] = upstoxday.refresh,
+                 checks: CheckRuns | None = None) -> None:
         super().__init__(address, Handler)
         self.refresh = refresh  # replaced in tests, which never reach Upstox
+        self.checks = checks or CheckRuns(store.db)  # tests hand in one with a stand-in for NSE
         self.token = token
         self.store = store
         self.log = log or (lambda line: print(line, file=sys.stderr, flush=True))
@@ -149,6 +157,14 @@ class Handler(BaseHTTPRequestHandler):
         if match:
             _only(method, "POST")
             return HTTPStatus.OK, self._refresh_prices(match.group(1), match.group(2)), None
+        match = _CHECKS.match(path)
+        if match:
+            company_id = int(match.group(1))
+            if match.group(2):
+                _only(method, "POST")
+                return HTTPStatus.OK, self._run_checks(company_id), None
+            _only(method, "GET")
+            return HTTPStatus.OK, self._read(lambda conn: self._checks(conn, company_id)), None
         _only(method, "GET")
         if path == "/companies":
             text = (query.get("q") or [""])[0].strip()
@@ -188,6 +204,23 @@ class Handler(BaseHTTPRequestHandler):
             error = HttpError(HTTPStatus.INTERNAL_SERVER_ERROR, "internal",
                               f"the refresh failed: {type(exc).__name__}")
         raise error
+
+    def _run_checks(self, company_id: int) -> dict:
+        self._read(lambda conn: _company(conn, company_id))
+        try:
+            return {"progress": self.server.checks.start(company_id)}
+        except ChecksBusy as exc:
+            raise HttpError(HTTPStatus.CONFLICT, "checks_running",
+                            f"the checks are already running, for company {exc}") from None
+
+    def _checks(self, conn: sqlite3.Connection, company_id: int) -> dict:
+        _company(conn, company_id)
+        return {
+            "cards": list(read.CARDS),
+            "registered": self.server.checks.registered(),
+            "progress": self.server.checks.progress(company_id),
+            "latest_runs": read.latest_runs(conn, company_id),
+        }
 
     def _ready_store(self) -> StoreState:
         store = self.server.store

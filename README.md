@@ -18,9 +18,12 @@ the first steps of the **recompute** of the 550's releases: results direction fr
 `financials.csv`, and the shareholding check's pledge measures, rebuilt from the filings already in
 the store, both written through the store's save routine; and step 5, quality, balance sheet,
 shares and valuation read from the results XBRL files, fetched from NSE through `nsefilings` (built
-and tested on fixture files; the full fetch has not been run). There is no check run yet, so new
-prices change no stored answer, and the app fetches no filings and no benchmark prices. No live pull
-has been made yet; the tests use a fake Upstox. `bin/tipcheck-bhavcopy`, run by hand, fetches NSE's
+and tested on fixture files; the full fetch has not been run). And the first of the **checks**:
+the runner every check plugs into, and results quality, run from the app for the company picked,
+which fetches only the results filings the store already lists (see
+`libraries/tipcheckchecks/README.md`). It reads no prices, so new prices change no stored answer,
+and the app fetches no benchmark prices. No live pull has been made yet; the tests use a fake
+Upstox. `bin/tipcheck-bhavcopy`, run by hand, fetches NSE's
 daily price files.
 See `docs/store.md` for the store's rules and [Layout](#layout) for where everything lives.
 
@@ -32,7 +35,8 @@ See `docs/store.md` for the store's rules and [Layout](#layout) for where everyt
 | `libraries/nsebhavcopy/` | NSE's daily bhavcopy files: one per session, kept raw and parsed into the store's day bars |
 | `libraries/tipcheckrecompute/` | The recompute of the 550 companies' releases, one module per step, writing through the store's save routine; so far step 1 (results direction from `financials.csv`, read from a path given on the command line, never fetched) and the pledge step. Its `README.md` names every difference from the study's own answers |
 | `libraries/tipcheckxbrl/` | Step 5 of the recompute: fetches the results XBRL files the store lists, reads them with v4's method, and saves the answers as `recomputed` (`bin/tipcheck-xbrl`; see its `README.md`) |
-| `sidecar/` | The sidecar: the store's read queries and the Upstox price refresh, over loopback HTTP, behind a per-launch token, for the app's main process only |
+| `libraries/tipcheckchecks/` | The checks as the app runs them for one company: the runner (one `check_run` per check, the progress the screen reads) and, so far, results quality (see its `README.md`) |
+| `sidecar/` | The sidecar: the store's read queries, the Upstox price refresh and the run of the checks, over loopback HTTP, behind a per-launch token, for the app's main process only |
 | `incubation/tipcheck/` | The desktop app: Electron main, preload and renderer; the SidecarManager and its three launch modes; packaging |
 
 ## Layout
@@ -73,7 +77,7 @@ cd incubation/tipcheck && npm install && npm run dev
 
 ```sh
 # Tests (no network beyond loopback; Upstox is mocked completely)
-python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy libraries/tipcheckrecompute libraries/tipcheckxbrl
+python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy libraries/tipcheckrecompute libraries/tipcheckxbrl libraries/tipcheckchecks
 python -m pytest sidecar
 (cd incubation/tipcheck && npm test)
 ```

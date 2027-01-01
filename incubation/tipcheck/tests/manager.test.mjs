@@ -122,6 +122,19 @@ test("only a company's price refresh is a POST with the Upstox token; every GET 
   assert.match(h.logText(), /printed <token> and <token>/, "sending the token is what hides it, and the sidecar's stays hidden");
 });
 
+test("starting the checks is the one plain POST, with no Upstox token; nothing else is", async (t) => {
+  const h = harness([{}]);
+  t.after(() => h.mgr.stop());
+  await h.mgr.start();
+  await h.mgr.post("/companies/7/checks/run");
+  const asked = events(h.dir).filter((e) => e.event === "request").map(({ path, method, upstox }) => [method, path, upstox]);
+  assert.deepEqual(asked, [["POST", "/companies/7/checks/run", null]]);
+  for (const path of [REFRESH, "/shutdown", "/companies/7/checks", "/companies/0/checks/run", "/companies/7/checks/run?x=1"]) {
+    await assert.rejects(h.mgr.post(path), /only starting the checks is a plain POST/);
+  }
+  assert.equal(events(h.dir).filter((e) => e.event === "request").length, 1);
+});
+
 test("the refresh alone has the longer limit, and covers the library's worst case", async (t) => {
   assert.equal(DEFAULT_TIMING.requestTimeoutMs, 30_000);
   assert.ok(DEFAULT_TIMING.refreshTimeoutMs >= 3 * (3_000 + 30_000) + 30_000);

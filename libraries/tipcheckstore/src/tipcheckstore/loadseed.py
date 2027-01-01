@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import evidence
 from . import pack as packmod
 from .migrate import schema_meta, set_schema_meta
 from .save import Answer, Correction, Measure, RunSpec, save_run
@@ -385,33 +386,8 @@ def _load_definitions(conn, pack) -> None:
 
 
 def _load_evidence(conn, pack) -> None:
-    columns = (
-        "check_id", "applies_when", "statement", "rate", "n", "base_rate", "universe", "study_id",
-        "source_ref", "pack_version",
-    )
-    assignments = ", ".join(f"{c} = excluded.{c}" for c in columns)
     with conn:
-        conn.executemany(
-            f"INSERT INTO evidence (evidence_id, {', '.join(columns)})"
-            f" VALUES ({','.join('?' * (len(columns) + 1))})"
-            f" ON CONFLICT (evidence_id) DO UPDATE SET {assignments}",
-            [
-                (
-                    row["evidence_id"],
-                    row["check_id"],
-                    row["applies_when"],
-                    row["statement"],
-                    packmod.number(row["rate"]),
-                    packmod.integer(row["n"]),
-                    packmod.number(row["base_rate"]),
-                    packmod.text(row["universe"]),
-                    row["study_id"],
-                    row["source_ref"],
-                    row["pack_version"],
-                )
-                for row in pack.rows.get("evidence", [])
-            ],
-        )
+        evidence.write_lines(conn, pack.rows.get("evidence", []))
 
 
 # --- the answers, through the save routine --------------------------------

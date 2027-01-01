@@ -40,11 +40,12 @@ from __future__ import annotations
 import calendar
 import hashlib
 import json
+import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
-from typing import Callable, Protocol, Sequence
+from typing import Callable, Mapping, Protocol, Sequence
 
 from tipcheckrecompute.answers import VERSION as STEP1_VERSION
 from tipcheckrecompute.direction import NOT_SETTLED
@@ -64,6 +65,20 @@ ORIGIN = "recomputed"
 CHECKS = ("results_quality", "balance_sheet", "valuation")
 VERSIONS = {"results_quality": STEP1_VERSION, "balance_sheet": VERSION, "valuation": VERSION}
 """A `results_quality` answer holds step 1 and step 5 together, so it has one version: step 1's."""
+
+
+@dataclass(frozen=True)
+class Label:
+    """Whose answers a run writes: the recompute's by default. The app runs the same method for
+    the company the user picks, and labels what it writes as its own (`origin = app`, its own
+    check versions), so its answers replace the recompute's or the study's as a version change."""
+
+    origin: str = ORIGIN
+    study_id: str | None = STUDY_ID
+    versions: Mapping[str, str] = field(default_factory=lambda: dict(VERSIONS))
+
+
+RECOMPUTE = Label()
 SOURCE_KIND = "nse_results_xbrl"
 SETTLED_LIST = "tipcheckseed/period_lengths.csv"  # its `source` row: the filings whose length was settled
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -355,10 +370,12 @@ class Company:
 # --- the run ------------------------------------------------------------------
 
 
-def ensure_definitions(conn: sqlite3.Connection, params: str) -> None:
+def ensure_definitions(
+    conn: sqlite3.Connection, params: str, checks: Sequence[str] = CHECKS, label: Label = RECOMPUTE
+) -> None:
     """The check versions and measure names this run writes under (definitions, not answers)."""
     with conn:
-        for check_id in CHECKS:
+        for check_id in checks:
             existing = conn.execute(
                 "SELECT title, card_order FROM check_def WHERE check_id = ? ORDER BY version LIMIT 1",
                 (check_id,),
@@ -367,7 +384,7 @@ def ensure_definitions(conn: sqlite3.Connection, params: str) -> None:
             conn.execute(
                 "INSERT OR IGNORE INTO check_def (check_id, version, title, card_order, params, code_sha)"
                 " VALUES (?,?,?,?,?,?)",
-                (check_id, VERSIONS[check_id], title, order, params, code_sha()),
+                (check_id, label.versions[check_id], title, order, params, code_sha()),
             )
         conn.executemany(
             "INSERT OR IGNORE INTO measure_def (name, label, unit, check_id, description) VALUES (?,?,?,?,?)",
@@ -400,12 +417,20 @@ def recompute_company(
     prices: Prices | None = None,
     step1: Step1 | None = None,
     now: Callable[[], str] = now_ist,
+    checks: Sequence[str] = CHECKS,
+    label: Label = RECOMPUTE,
+    since: str | None = None,
 ) -> Report:
-    """Run step 5 for one company and save what it can answer."""
+    """Run step 5 for one company and save what it can answer.
+
+    `checks` are the ones written (each still one `check_run`), `label` says whose answers they are,
+    and `since` leaves the releases that ended before it unanswered and unlisted: the earlier
+    filings are still read where a later release compares itself with them. (A valuation's P/E
+    against its own history would start at `since` too; the app passes it for results quality.)"""
     prices = prices or NoPrices()
     company = Company(conn, company_id, Path(data_dir), now)
     params = run_params()
-    ensure_definitions(conn, params)
+    ensure_definitions(conn, params, checks, label)
     report = Report(company_id)
     started = now()
     answers: dict[str, list[Answer]] = {c: [] for c in CHECKS}
@@ -424,6 +449,8 @@ def recompute_company(
             ))
 
     for filing in company.releases():
+        if since is not None and filing.period_end < since:
+            continue
         subject = f"release/{filing.period_end}/{filing.basis}"
         this = company.doc(filing)
         if not isinstance(this, Instance):
@@ -497,7 +524,7 @@ def recompute_company(
                 earlier.append(pe)
                 earlier_inputs |= inputs
 
-    for check in CHECKS:
+    for check in checks:
         if check == "results_quality" and step1 is None:
             report.waiting[check] = "the signs need step 1's direction; nothing written without it"
             continue
@@ -507,8 +534,8 @@ def recompute_company(
         report.outcomes[check] = save_run(
             conn,
             RunSpec(
-                company_id=company_id, check_id=check, version=VERSIONS[check], origin=ORIGIN,
-                started_at=started, study_id=STUDY_ID, status=status, reason=reason,
+                company_id=company_id, check_id=check, version=label.versions[check], origin=label.origin,
+                started_at=started, study_id=label.study_id, status=status, reason=reason,
                 data_as_of=max((f.period_end for f in company.releases()), default=None),
                 finished_at=now(),
                 params=run_params(step1) if check == "results_quality" else params,
@@ -547,13 +574,23 @@ def _merge(first: Sequence[Measure], second: Sequence[Measure]) -> tuple[Measure
     return (*first, *(m for m in second if m.name not in names))
 
 
+_URL_AT_END = re.compile(r": https?://\S+$")
+
+
+def why_counts(skipped: Sequence[tuple[str, str]]) -> str:
+    """Each reason with how many releases it kept out, most first. A failed fetch's reason ends with
+    the file's URL, which its `source` row keeps; it is left out here so one cause is counted once."""
+    counts: dict[str, int] = {}
+    for _, why in skipped:
+        why = _URL_AT_END.sub("", why)
+        counts[why] = counts.get(why, 0) + 1
+    return "; ".join(f"{n} {why}" for why, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
 def _status(answered: int, skipped: list[tuple[str, str]]) -> tuple[str, str | None]:
     if not skipped:
         return "done", None
-    counts: dict[str, int] = {}
-    for _, why in skipped:
-        counts[why] = counts.get(why, 0) + 1
-    words = "; ".join(f"{n} {why}" for why, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+    words = why_counts(skipped)
     return ("partial" if answered else "cant_run"), f"{len(skipped)} of {answered + len(skipped)} releases not answered: {words}"
 
 

@@ -16,7 +16,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-tipcheckstore = ["schema.sql"]
+tipcheckstore = ["schema.sql", "evidence-*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

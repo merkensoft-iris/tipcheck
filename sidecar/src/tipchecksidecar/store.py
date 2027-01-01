@@ -6,8 +6,11 @@ own loader — into a `.preparing` file beside it, renamed into place only once 
 so an interrupted first run leaves no half-loaded store that a later start would take as ready.
 A store that is already there takes the app's seed pack only when the pack is a newer version, in
 one transaction: a load that fails or is killed leaves the store as it was, and it is served so.
+Either way the evidence pack is then checked against its header and loaded (`tipcheckstore.evidence`),
+which records its version and date; one that cannot be is a reason on a store still served.
 
-The sidecar never writes an answer: `save.py` stays the only writer of those tables, and the
+The sidecar writes answers only through the libraries' save routine: `save.py` stays the only
+writer of those tables, called by the checks thread on a writing connection of its own, and the
 connections the read routes use are `query_only`. The price refresh opens a writing connection of
 its own, inside `upstoxday`.
 """
@@ -21,7 +24,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from tipcheckstore import connect, schema_meta
+from tipcheckstore import connect, evidence, schema_meta
 from tipcheckstore.loadseed import load_newer_seed, load_seed
 
 PREPARING = "preparing"
@@ -91,6 +94,11 @@ def prepare(state: StoreState) -> None:
                         f" {version}: {type(exc).__name__}: {exc}"
                     )
                 version = schema_meta(conn, "seed_version")
+            try:
+                evidence.load_pack(conn, evidence.read_pack(state.seed))
+            except Exception as exc:  # noqa: BLE001 - the cards then say the pack is undated
+                reason = "; ".join(filter(None, (
+                    reason, f"the evidence pack {evidence.CURRENT} was not loaded: {type(exc).__name__}: {exc}")))
         finally:
             conn.close()
         state._set(

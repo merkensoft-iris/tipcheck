@@ -1,10 +1,12 @@
 # tipchecksidecar
 
-The TipCheck sidecar: the store's read queries served to the desktop app over loopback HTTP, and the
-refresh of day prices from Upstox. A thin entry over `libraries/tipcheckstore` and
-`libraries/upstoxday` — it holds no query of its own and computes no answer. It writes to the store
-at start, when the store's own loader loads a seed pack, and on the two refresh routes, which alone
-reach the network and write only prices. The Electron app's main process starts it, owns its
+The TipCheck sidecar: the store's read queries served to the desktop app over loopback HTTP, the
+refresh of day prices from Upstox, and the run of the checks. A thin entry over
+`libraries/tipcheckstore`, `libraries/upstoxday` and `libraries/tipcheckchecks` — it holds no query
+of its own and computes no answer. It writes to the store at start, when the store's own loader loads
+a seed pack and the evidence pack; on the two refresh routes, which reach Upstox and write only
+prices; and through a run of the checks, which reaches NSE's archive through nsefilings and writes
+answers with the libraries' save routine. The Electron app's main process starts it, owns its
 lifecycle and is its only client (`incubation/tipcheck/README.md`).
 
 ```sh
@@ -36,10 +38,32 @@ TIPCHECK_SIDECAR_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32)
 | `GET /companies/<id>/history/<check>` | `read.history`: the check's runs newest first, each with the answers it wrote and any prior answer kept |
 | `POST /companies/<id>/prices/refresh` | `upstoxday.refresh` for the company's current ISIN; needs `X-Upstox-Token` too |
 | `POST /benchmarks/<name>/prices/refresh` | the same for `niftybees` or `nifty-50` |
+| `POST /companies/<id>/checks/run` | start the checks for the company on a thread of its own; answers at once with `progress` |
+| `GET /companies/<id>/checks` | the eight `cards`, the checks the app runs (`registered`), how far the company's latest run got (`progress`, null before one) and every check's `latest_runs` |
 
 Errors are JSON too, `{"error": <word>, "reason": <words or null>}`: 400 `bad_request`, 401
 `unauthorized`, 404 `not_found` / `no_such_company` / `no_such_card`, 405 `method_not_allowed`,
-503 `store_preparing` / `store_failed`, 500 `internal`.
+409 `checks_running`, 503 `store_preparing` / `store_failed`, 500 `internal`.
+
+### Running the checks
+
+`tipcheckchecks.run_checks` runs every registered check for the company, in card order, one
+`check_run` each (`libraries/tipcheckchecks/README.md`). `progress` has one step per check:
+`state` (`waiting`, `running`, `done`, `partial`, `cant_run`, `failed`), `doing` while it runs and
+`said` when it ends, in words, the `reason` it recorded, and the run it wrote (`run_id`, null when a
+run found nothing new, with `added`, `overwritten`, `kept`). The app reads it once a second until
+`running` is false.
+
+- **One run at a time** in the sidecar, whichever company: a second start is 409 `checks_running`.
+  The other routes keep answering meanwhile.
+- **NSE is asked only through nsefilings**, trader-essence's `libraries/nsefilings/src`, given as
+  `--nsefilings` or `TIPCHECK_NSEFILINGS`; a packaged app has none yet. Without it a run reads only
+  what is already in the data folder, and each check says how many files it could not fetch and why.
+  With it, the fetch asks **NSE's public archive only, never its `/api/`**, through nsefilings'
+  client and its terms: one request every 1.5 s or more host-wide, not during 08:00-16:30 IST on a
+  weekday, and stopped at NSE's first refusal, after which no later check in the run asks NSE.
+- Fetched files land in `raw/nse/results-xbrl/<SYMBOL>/` beside the store, each answer a `source`
+  row. The run writes on a connection of its own; the read routes stay `query_only`.
 
 ### Refreshing prices
 
@@ -70,6 +94,10 @@ into place only once the load finishes, so an interrupted first run never leaves
 behind. A store that exists is opened and migrated forward; one from a newer TipCheck is refused,
 which `/health` reports as `failed` with the reason.
 
+After the seed, the evidence pack (`tipcheckstore.evidence`) is checked against its header and
+loaded, which records its version and date for the cards' "what this has meant before" lines; a pack
+that cannot be is a `reason` on a store that is still `ready`.
+
 An existing store takes the pack only when the pack's version is newer than its own `seed_version`
 (`2026-12-v10` is newer than `2026-12-v9`); the same or an older one does nothing. The load is one
 transaction, so a failure or a kill leaves the store as it was. After a failure, or when either
@@ -88,7 +116,7 @@ file, and holds no transaction while it waits on Upstox.
 
 ## Why the standard library's `http.server`
 
-Eight read-only GET routes and three POSTs, for one local client, over a store that is itself standard
+Nine read-only GET routes and four POSTs, for one local client, over a store that is itself standard
 library only. FastAPI and uvicorn would bring a dependency tree to freeze and ship in both packaged
 launch modes, for routing and validation this file does in a page. The iris contract is kept as it
 was: the ready line, the pre-bound `127.0.0.1:0`, `X-Sidecar-Token` with `hmac.compare_digest`,
@@ -105,4 +133,5 @@ python -m pytest sidecar
 
 The suite starts real sidecar processes, one of them building a store from the committed seed pack
 and some loading it into an older store (about half a minute); those skip if the pack is not there.
-The refresh routes are tested with Upstox mocked. Nothing makes a network call beyond loopback.
+The refresh routes are tested with Upstox mocked, and the checks' run with a stand-in for nsefilings that serves
+`libraries/tipcheckxbrl/tests/fixtures`. Nothing makes a network call beyond loopback.

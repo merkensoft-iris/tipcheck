@@ -56,6 +56,9 @@ jobs:
       # Committed fixture filings through a stand-in for NSE: no request leaves the runner.
       - name: tipcheckxbrl
         run: python -m pytest libraries/tipcheckxbrl -q
+      # The committed seed pack, and the same stand-in for NSE serving the same fixture filings.
+      - name: tipcheckchecks
+        run: python -m pytest libraries/tipcheckchecks -q
       # The sidecar's contract against a real sidecar process, including a first-run store built
       # from the committed seed pack.
       - name: sidecar

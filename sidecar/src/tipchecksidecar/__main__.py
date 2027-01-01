@@ -21,10 +21,12 @@ import sys
 import threading
 from pathlib import Path
 
+from .checks import CheckRuns
 from .server import Sidecar
 from .store import StoreState, prepare
 
 TOKEN_ENV = "TIPCHECK_SIDECAR_TOKEN"
+NSEFILINGS_ENV = "TIPCHECK_NSEFILINGS"
 MIN_TOKEN_LENGTH = 32
 HOST = "127.0.0.1"
 
@@ -44,6 +46,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                         help="the seed pack to build the store from when the file is not there")
     parser.add_argument("--watch-stdin", action="store_true",
                         help="exit when stdin closes (the app that started this one is gone)")
+    parser.add_argument("--nsefilings", type=Path, default=os.environ.get(NSEFILINGS_ENV) or None,
+                        help="trader-essence's libraries/nsefilings/src, the one tool allowed to ask NSE;"
+                             f" without it the checks read only files already fetched (default: ${NSEFILINGS_ENV})")
     return parser.parse_args(argv)
 
 
@@ -61,7 +66,8 @@ def main(argv: list[str] | None = None) -> int:
         f", frozen={getattr(sys, 'frozen', False)}")
     store = StoreState(db=args.db.resolve(), seed=args.seed.resolve())
     try:
-        server = Sidecar((HOST, 0), token, store, log=log)
+        server = Sidecar((HOST, 0), token, store, log=log,
+                         checks=CheckRuns(store.db, args.nsefilings and args.nsefilings.resolve(), log=log))
     except OSError as exc:
         log(f"could not bind {HOST}:0: {exc}")
         return 1
