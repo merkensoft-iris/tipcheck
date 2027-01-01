@@ -162,6 +162,8 @@ test("Run the checks lists the eight in order, runs results quality live, and th
   await waitFor(() => $$("#checks .stp").length === 8, 10_000, "the checks");
   assert.deepEqual($$("#checks .stp").map((r) => r.dataset.check), ["results_quality", "price_reaction", "shareholding", "breakouts", "vs_market", "valuation", "balance_sheet", "risks_news"]);
   assert.match(row("results_quality").textContent, /The app runs this check/);
+  assert.match(row("price_reaction").textContent, /it reads the day prices held on this computer, and fetches nothing\./);
+  assert.doesNotMatch(row("price_reaction").textContent, /fetches what is missing from NSE/);
   assert.match(row("valuation").textContent, /The app does not run this check yet: its card shows the answers stored in this copy\./);
   const button = [...$$("#checks button")].find((b) => /Run the checks/.test(b.textContent));
   assert.equal(button.disabled, false);

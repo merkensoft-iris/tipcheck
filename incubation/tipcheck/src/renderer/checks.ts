@@ -54,6 +54,9 @@ const STATE_MARK: Record<CheckStep["state"], Mark> = {
   failed: "no",
 };
 
+/** Checks that only read prices already held on this computer and fetch nothing. */
+const READS_HELD_PRICES: ReadonlySet<CardId> = new Set(["vs_market", "price_reaction"]);
+
 export function mountChecks(doc: Document, bridge: Bridge, { el, track, reload, titles, runLine, registered }: ChecksHooks): Checks {
   const box = doc.getElementById("checks") as HTMLElement;
   let company: Company | null = null;
@@ -152,7 +155,7 @@ export function mountChecks(doc: Document, bridge: Bridge, { el, track, reload, 
 
   function ranRow(card: CardId, n: number, step: CheckStep | undefined, latest: Run | undefined): HTMLElement {
     if (!step) {
-      const said = [el("div", "d", card === "vs_market" ? "The app runs this check: it reads the day prices held on this computer, and fetches nothing." : "The app runs this check: it fetches what is missing from NSE's archive and reads the filings since 2018.")];
+      const said = [el("div", "d", READS_HELD_PRICES.has(card) ? "The app runs this check: it reads the day prices held on this computer, and fetches nothing." : "The app runs this check: it fetches what is missing from NSE's archive and reads the filings since 2018.")];
       said.push(el("div", "d", latest ? `Latest run: ${runLine(latest)}` : "Not run for this company yet."));
       return row(card, n, "q", latest?.origin === "app" ? "ready to run again" : "not run in the app yet", said);
     }
@@ -169,7 +172,7 @@ export function mountChecks(doc: Document, bridge: Bridge, { el, track, reload, 
       said.push(outcome);
       if (step.reason && step.state !== "done") said.push(el("div", "d na", `Why: ${step.reason}`));
       said.push(el("div", "d", step.run_id === null
-        ? `Nothing new to write: the stored answers are already this version's, for the same ${card === "vs_market" ? "prices" : "filings"}.`
+        ? `Nothing new to write: the stored answers are already this version's, for the same ${READS_HELD_PRICES.has(card) ? "prices" : "filings"}.`
         : `Wrote run ${step.run_id}: added ${step.added}, overwrote ${step.overwritten}, kept ${step.kept} earlier answer${step.kept === 1 ? "" : "s"} in the history.`));
     }
     return row(card, n, STATE_MARK[step.state], `${STATE_WORDS[step.state]} · version ${step.version}`, said);
