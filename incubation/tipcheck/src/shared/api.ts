@@ -152,6 +152,27 @@ export interface MeantBefore {
   pack: { version: string | null; dated: string | null };
 }
 
+/** What a stock is read against: the Nifty, its sector's index, the average stock and the median stock. */
+export type MarketId = "nb" | "sec" | "avg" | "med";
+
+/** Card 5. Windows are keyed by their length in sessions: 21 is about a month, 63 about a quarter. */
+export interface MarketCard {
+  /** How often it beat the Nifty. */
+  windows: Record<string, Tally>;
+  /** How often it beat each of the four. */
+  against: Record<string, Record<MarketId, Tally>>;
+  latest: Answered | null;
+  /** The latest release followed for a full month: the one whose figures the card shows. */
+  followed: Answered | null;
+  /** How many releases the app answered, and how many still have the studies' answer. */
+  app: number;
+  studies: number;
+  /** The releases with no window to count, and which kind of gap each is. */
+  gaps: { subject: string; subject_date: string | null; status: string; reason: string | null }[];
+  run: Run | null;
+  meant_before: MeantBefore;
+}
+
 /** The eight cards, as the store's read.report assembles them. Each carries its meant-before line. */
 export interface Report {
   company: Company;
@@ -168,13 +189,7 @@ export interface Report {
     meant_before: MeantBefore;
   };
   breakouts: { breakouts: Answered[]; count: number; held: number; run: Run | null; meant_before: MeantBefore };
-  vs_market: {
-    windows: Record<string, Tally>;
-    /** The releases with no window to count, and which kind of gap each is. */
-    gaps: { subject: string; subject_date: string | null; status: string; reason: string | null }[];
-    run: Run | null;
-    meant_before: MeantBefore;
-  };
+  vs_market: MarketCard;
   valuation: { latest: Answered | null; releases: Answered[]; with_a_pe: number; of: number; run: Run | null; meant_before: MeantBefore };
   balance_sheet: { latest: Answered | null; releases: Answered[]; run: Run | null; meant_before: MeantBefore };
   risks_news: {

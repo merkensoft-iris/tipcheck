@@ -6,6 +6,7 @@
 // and no request leaves this computer.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { JSDOM } from "jsdom";
@@ -185,6 +186,34 @@ test("Run the checks lists the eight in order, runs results quality live, and th
   assert.equal(asked.length, 23);
   for (const url of asked) assert.ok(url.startsWith("https://nsearchives.nseindia.in/corporate/xbrl/"), `${url}: NSE's public archive only, never its /api/`);
   assert.ok(existsSync(join(userData, "raw", "nse", "results-xbrl", "NAZARA")), "fetched files land in the data folder");
+});
+
+test("against the market reads the prices held, and shows the average and the median stock with their counts", async () => {
+  await pick("NAZARA", "NAZARA");
+  const five = () => card("vs_market");
+  const facts = () => Object.fromEntries([...five().querySelectorAll("dl.facts > div")].map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent]));
+  // The run above had no prices to read: the studies' answers stay, and the run line says why.
+  assert.match(five().querySelector("p.run").textContent, /^could not run .* · no day prices are held for this company/);
+  assert.equal(facts()["Beat the Nifty, a month after results"], "3 of 6");
+  assert.equal(facts()["The average stock"], "not measured by the studies");
+  execFileSync(PYTHON, [join(ROOT, "tests", "fixtures", "made_up_market.py"), paths.db, $("header.company").dataset.companyId]);
+  [...$$("#checks button")].find((b) => /Run the checks/.test(b.textContent)).click();
+  await waitFor(async () => {
+    await app.idle();
+    return /^done/.test(row("vs_market").querySelector(".s").textContent);
+  }, 120_000, "the run to end");
+  await app.idle();
+  assert.match(row("vs_market").textContent, /\d+ of \d+ results since 2018 followed for a month and \d+ for three, in the prices held to 2026-12-29\./);
+  const shown = facts();
+  assert.match(shown["The stock"], /^\+4\.3% in a month/);
+  assert.match(shown["The Nifty"], /^\+1\.1% in a month \(the stock \+3\.2 pts\)/);
+  assert.match(shown["Its sector, Nifty Media"], /^\+2\.1% in a month \(the stock \+2\.2 pts\)/);
+  assert.match(shown["The average stock"], /^[+−]\d+\.\d% in a month \(the stock [+−]\d+\.\d pts\)/);
+  assert.match(shown["The median stock"], /^[+−]\d+\.\d% in a month \(the stock [+−]\d+\.\d pts\)/);
+  assert.match(five().querySelector("p.rule").textContent, /^Average of 2 stocks\. 1 left out: a price jump NSE's lists do not explain\. 1 left out: under ₹1 on the buying day\./);
+  assert.match(five().querySelector("p.finding").textContent, /^Beat the Nifty a month after its results (\d+) of \1 times, its sector \1 of \1 and the average stock \d+ of \d+\.$/);
+  assert.match(five().querySelector("p.meant").textContent, /\(523 cases, 550 stocks, 2018-2026\)/);
+  assert.match($("header.company").textContent, /only against the market \(card 5\) was computed from them/);
 });
 
 test("a second start while one runs is turned away in words", async () => {

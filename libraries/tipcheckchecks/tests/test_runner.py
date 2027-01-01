@@ -37,7 +37,7 @@ def _run(store, data_dir, check, symbol="NAZARA"):
 
 def test_the_registered_checks_are_found_by_their_module_in_card_order():
     checks = registered()
-    assert list(checks) == ["results_quality"]
+    assert list(checks) == ["results_quality", "vs_market"]
     assert checks["results_quality"].card_order == 1 and checks["results_quality"].version == "1.0.0"
 
 

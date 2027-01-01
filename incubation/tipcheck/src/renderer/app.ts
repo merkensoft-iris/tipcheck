@@ -27,6 +27,7 @@ import {
 } from "./format.js";
 import { mountChecks } from "./checks.js";
 import { BANK_FIGURE, cardGaps, coverage, isBank, n as count, noResults, noShareholding, notReported, plural } from "./gaps.js";
+import { marketFacts, marketFinding, marketRule } from "./market.js";
 import { mountPull } from "./pull.js";
 
 export const CARD_TITLES: Record<CardId, string> = {
@@ -363,7 +364,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
           : "These are the stored answers, each card with its latest run. The report has no overall score.";
     head.append(el("p", "note", note));
     if (held && held.prices.count > 0) {
-      head.append(el("p", "note", `Prices are held to ${date(held.prices.last)}. No answer below was computed from them.`));
+      head.append(el("p", "note", `Prices are held to ${date(held.prices.last)}. ${view.report.vs_market.app > 0 ? "Of the answers below, only against the market (card 5) was computed from them." : "No answer below was computed from them."}`));
     }
 
     const grid = el("div", "cards");
@@ -524,10 +525,8 @@ export function cardFinding(r: Report, card: CardId, held: Held | null = null): 
       const b = r.breakouts;
       return b.count ? text(`${plural(b.count, "breakout")} out of a base, ${b.held} held.`) : text("No breakout stored for this company.", true);
     }
-    case "vs_market": {
-      const t = r.vs_market.windows["21"];
-      return t && t.total ? text(`Beat the Nifty a month after its results ${t.counts.beat ?? 0} of ${t.total} times.`) : text("No complete month after results stored.", true);
-    }
+    case "vs_market":
+      return marketFinding(r.vs_market);
     case "valuation": {
       const a = r.valuation.latest;
       if (!a) return text(`No valuation: ${noResults(held)}.`, true);
@@ -654,18 +653,8 @@ export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fa
         ["A month after the latest", latest ? m(latest, "from_breakout_21_ret", "pct") : text("none stored", true)],
       ];
     }
-    case "vs_market": {
-      const w = r.vs_market.windows;
-      const beat = (n: string): Shown => {
-        const t = w[n];
-        return t && t.total ? text(`${t.counts.beat ?? 0} of ${t.total}`) : text("no complete window stored", true);
-      };
-      return [
-        ["Beat the Nifty, a month after results", beat("21")],
-        ["Beat the Nifty, three months after", beat("63")],
-        ["Against the average stock", text("not computed: needs every NSE stock's daily prices", true)],
-      ];
-    }
+    case "vs_market":
+      return marketFacts(r.vs_market);
     case "valuation": {
       const v = r.valuation;
       const a = v.latest;
@@ -711,7 +700,7 @@ export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fa
 
 function cardRule(r: Report, card: CardId): string | null {
   if (card === "price_reaction") return `Counted: ${r.price_reaction.tally.rule}. Next-day moves under 2% count as barely moved.`;
-  if (card === "vs_market") return `Counted: ${r.vs_market.windows["21"]?.rule ?? "complete windows only"}.`;
+  if (card === "vs_market") return marketRule(r.vs_market);
   if (card === "results_quality") {
     const latest = r.results_quality.latest;
     const q = latest?.result.subject_date;

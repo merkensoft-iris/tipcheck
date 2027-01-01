@@ -22,5 +22,6 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = [
   "src", "../libraries/tipcheckstore/src", "../libraries/upstoxday/src", "../libraries/tipcheckrecompute/src",
-  "../libraries/tipcheckxbrl/src", "../libraries/tipcheckchecks/src",
+  "../libraries/tipcheckxbrl/src", "../libraries/nsebhavcopy/src", "../libraries/tipcheckmarket/src",
+  "../libraries/tipcheckchecks/src",
 ]

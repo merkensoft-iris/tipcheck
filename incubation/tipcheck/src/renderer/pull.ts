@@ -92,7 +92,7 @@ export function mountPull(doc: Document, bridge: Bridge, { el, track, reload }: 
       el(
         "p",
         "banner",
-        "New prices do not change the report below: the one check the app runs, results quality, reads the filings, not prices, and the other cards' answers stay as they were stored. A refreshed price is not a refreshed report.",
+        "New prices do not change the report below by themselves. Against the market (card 5) reads them the next time you run the checks; the other cards' answers stay as they were stored. A refreshed price is not a refreshed report.",
       ),
     );
     if (!held.ok) {
@@ -303,7 +303,21 @@ function news(view: ReportView, held: Held): Row {
   };
 }
 
-const BENCHMARK_NAMES: Record<string, string> = { "nifty-50": "Nifty 50", niftybees: "NIFTYBEES" };
+const BENCHMARK_NAMES: Record<string, string> = {
+  "nifty-50": "Nifty 50",
+  niftybees: "NIFTYBEES",
+  "nifty-auto": "Nifty Auto",
+  "nifty-chemicals": "Nifty Chemicals",
+  "nifty-consumer-durables": "Nifty Consumer Durables",
+  "nifty-fmcg": "Nifty FMCG",
+  "nifty-financial-services": "Nifty Financial Services",
+  "nifty-healthcare": "Nifty Healthcare",
+  "nifty-it": "Nifty IT",
+  "nifty-media": "Nifty Media",
+  "nifty-metal": "Nifty Metal",
+  "nifty-oil-and-gas": "Nifty Oil & Gas",
+  "nifty-realty": "Nifty Realty",
+};
 
 function comparison(held: Held): Row {
   const said = Object.entries(BENCHMARK_NAMES).flatMap(([key, name]) => {
@@ -317,7 +331,7 @@ function comparison(held: Held): Row {
     mark: "q",
     stands: "not pulled by the app yet",
     said: [`${said.join(" ")} The app cannot pull these yet.`],
-    gaps: ["The average stock: not available — needs every NSE stock's daily prices."],
+    gaps: ["The average and the median stock need NSE's whole-market daily files, which the app cannot load yet; card 5 says when they are not here."],
   };
 }
 
