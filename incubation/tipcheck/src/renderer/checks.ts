@@ -19,6 +19,8 @@ export interface ChecksHooks {
   reload(companyId: number): void;
   titles: Record<CardId, string>;
   runLine(run: Run): string;
+  /** The checks the app runs, once they are read. */
+  registered(checkIds: string[]): void;
 }
 
 export interface Checks {
@@ -52,7 +54,7 @@ const STATE_MARK: Record<CheckStep["state"], Mark> = {
   failed: "no",
 };
 
-export function mountChecks(doc: Document, bridge: Bridge, { el, track, reload, titles, runLine }: ChecksHooks): Checks {
+export function mountChecks(doc: Document, bridge: Bridge, { el, track, reload, titles, runLine, registered }: ChecksHooks): Checks {
   const box = doc.getElementById("checks") as HTMLElement;
   let company: Company | null = null;
   let app: AppState | null = null;
@@ -71,6 +73,7 @@ export function mountChecks(doc: Document, bridge: Bridge, { el, track, reload, 
     if (answer.ok) {
       view = answer.data;
       error = null;
+      registered(view.registered.map((c) => c.check_id));
     } else {
       error = `Could not read the checks: ${statusWords(answer.error, answer.reason)}`;
     }

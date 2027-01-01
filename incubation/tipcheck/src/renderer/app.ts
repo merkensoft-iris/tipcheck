@@ -111,6 +111,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     },
   });
 
+  let appRuns: Set<string> | null = null;
   const checks = mountChecks(doc, bridge, {
     el,
     track,
@@ -119,6 +120,10 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     },
     titles: CARD_TITLES,
     runLine,
+    registered: (checkIds) => {
+      appRuns = new Set(checkIds);
+      refreshTip();
+    },
   });
 
   // --- the tip: optional, asked here, answered at the top of the report ---------------------------
@@ -131,7 +136,9 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     label.append(box, doc.createTextNode(` ${claim.words}`));
     tipForm.querySelector(".claims")!.append(label);
   }
-  tipForm.addEventListener("input", () => {
+  tipForm.addEventListener("input", () => refreshTip());
+
+  function refreshTip(): void {
     const shown = reportBox.querySelector("section.tip");
     const view = lastView;
     if (!view) return;
@@ -139,7 +146,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     if (shown && next) shown.replaceWith(next);
     else if (shown) shown.remove();
     else if (next) reportBox.querySelector("header.company")?.after(next);
-  });
+  }
 
   function readTip(): Tip {
     const claims = [...tipForm.querySelectorAll<HTMLInputElement>(".claims input:checked")].map((b) => b.value);
@@ -163,7 +170,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
       const n = view.cards.indexOf(claim.card) + 1;
       const finding = cardFinding(view.report, claim.card, lastHeld);
       const run = (view.report[claim.card] as { run: Run | null }).run;
-      const stored = run?.origin === "app" ? "" : " — the stored answer; the app does not run this check yet";
+      const stored = run?.origin === "app" ? "" : !appRuns ? " — the stored answer" : appRuns.has(claim.card) ? " — the stored answer, not run in the app yet" : " — the stored answer; the app does not run this check yet";
       const row = el("div");
       row.dataset.claim = code;
       row.append(el("dt", "", `“${claim.words}”`), el("dd", finding.missing ? "na" : "v", `${CARD_TITLES[claim.card]} (card ${n}): ${finding.text}${stored}`));

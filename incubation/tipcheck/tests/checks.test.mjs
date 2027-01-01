@@ -118,6 +118,7 @@ test("a quarter the studies measured no line for says why, instead of borrowing 
 
 test("the tip is optional, and once given is answered at the top of the report", async () => {
   await pick("NAZARA", "NAZARA");
+  await waitFor(() => $$("#checks .stp").length === 8, 10_000, "the checks");
   assert.equal($("section.tip"), null, "no tip, no tip block");
   const claim = $$("#tip .claims input").find((b) => b.value === "results_strong");
   claim.checked = true;
@@ -131,8 +132,8 @@ test("the tip is optional, and once given is answered at the top of the report",
   assert.equal(tip.querySelector(".badge").textContent, "Broker");
   assert.equal(tip.querySelector(".words").textContent, "“Profit is up 13 times. Buy for a quarter.”");
   const answered = Object.fromEntries([...tip.querySelectorAll("dl.facts > div")].map((r) => [r.dataset.claim, r.querySelector("dd").textContent]));
-  assert.match(answered.results_strong, /^Results quality \(card 1\): Jul–Sep 2026: profit up 204\.2% on a year earlier, weaker underneath: tax rate lower\. — the stored answer/);
-  assert.match(answered.cheap, /^Valuation \(card 6\): P\/E of 1,175\.6 at the latest release\./);
+  assert.match(answered.results_strong, /^Results quality \(card 1\): Jul–Sep 2026: profit up 204\.2% on a year earlier, weaker underneath: tax rate lower\. — the stored answer, not run in the app yet$/);
+  assert.match(answered.cheap, /^Valuation \(card 6\): P\/E of 1,175\.6 at the latest release\. — the stored answer; the app does not run this check yet$/);
   // It stays while another company is read, and leaves when every part of it is cleared.
   await pick("PVR", "PVRINOX");
   assert.ok($("section.tip"));

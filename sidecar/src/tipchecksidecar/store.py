@@ -9,7 +9,8 @@ one transaction: a load that fails or is killed leaves the store as it was, and 
 Either way the evidence pack is then checked against its header and loaded (`tipcheckstore.evidence`),
 which records its version and date; one that cannot be is a reason on a store still served.
 
-The sidecar never writes an answer: `save.py` stays the only writer of those tables, and the
+The sidecar writes answers only through the libraries' save routine: `save.py` stays the only
+writer of those tables, called by the checks thread on a writing connection of its own, and the
 connections the read routes use are `query_only`. The price refresh opens a writing connection of
 its own, inside `upstoxday`.
 """
