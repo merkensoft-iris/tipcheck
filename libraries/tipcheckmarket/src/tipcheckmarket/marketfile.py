@@ -22,7 +22,8 @@ from .rule import WINDOWS, Average, Session
 
 FILE_NAME = "market.sqlite"
 VERSION = 1
-RULE = f"average-stock/1 windows {','.join(map(str, WINDOWS))}"
+_RULE = "average-stock/1 windows "
+RULE = f"{_RULE}{','.join(map(str, WINDOWS))}"
 """What the averages in a file were worked out by. Another rule or another window is worked out again."""
 
 _SCHEMA = """
@@ -112,14 +113,25 @@ class MarketFile:
         first, last = self.span()
         if first is None or window not in WINDOWS:
             return Missing("not_computed", f"no average is worked out for {window} sessions")
+        if (older := self.without(window)) is not None:
+            return older
         if bought < first:
             return Missing("before_price_history", f"NSE's daily files held here start on {first}")
         held = self.conn.execute("SELECT 1 FROM session WHERE day = ?", (bought,)).fetchone()
         if held is None and bought <= last:
             return Missing("unavailable", f"NSE's daily files have no session on {bought}")
         return Missing(
-            "unavailable", f"NSE's daily files held here end on {last}, before {window} sessions had passed"
+            "unavailable", f"NSE's daily files held here end on {last}, before {_sessions(window)} had passed"
         )
+
+    def without(self, window: int) -> Missing | None:
+        """Why this file has no average for the window on any day, or None when it was made with it:
+        one made before the window was added keeps the others until the folder is loaded again."""
+        made_by, _, _ = (self.meta("averages_from") or RULE).partition(" over ")
+        if str(window) in made_by.removeprefix(_RULE).split(","):
+            return None
+        return Missing("unavailable", f"{FILE_NAME} was made before the average over {_sessions(window)} was added; "
+                       "load NSE's daily files again")
 
     def span(self) -> tuple[str | None, str | None]:
         """The first and the last session held."""
@@ -181,6 +193,10 @@ class MarketFile:
         return self.conn.executemany(
             f"INSERT INTO average ({_AVERAGE}) VALUES ({marks})", map(astuple, rows)
         ).rowcount
+
+
+def _sessions(window: int) -> str:
+    return f"{window} session{'' if window == 1 else 's'}"
 
 
 def _checked(conn: sqlite3.Connection) -> sqlite3.Connection:

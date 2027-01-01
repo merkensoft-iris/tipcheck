@@ -27,8 +27,8 @@ from typing import Callable, Iterable, Iterator, Sequence
 
 from .actions import Action, IsinChange, ratio
 
-WINDOWS = (5, 10, 21, 42, 63)
-"""In sessions. 5 is a week, 21 about a month, 63 about a quarter."""
+WINDOWS = (1, 5, 10, 21, 42, 63)
+"""In sessions. 1 is the day after the buying day, 5 a week, 21 about a month, 63 about a quarter."""
 
 FALL, RISE = 0.7, 1 / 0.7
 """A move to `FALL` of the price or under, or to `RISE` or over, is too big to be one day's trading."""
