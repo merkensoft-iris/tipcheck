@@ -90,6 +90,25 @@ def test_after_a_check_meets_nses_refusal_no_later_check_in_the_run_asks_nse(sto
     assert seen["nse"] is nse and seen["cli"] is cli  # no refusal, nothing taken away
 
 
+def test_a_refusal_recorded_on_the_context_outlives_the_check_raising_after_it(store, data_dir):
+    seen = {}
+
+    def refused_then_broke(ctx):
+        ctx.nse_refused = "http 403: https://nsearchives.nseindia.in/x.xml"
+        raise RuntimeError("step 5 broke after the fetch")
+
+    def look(ctx):
+        seen.update(nse=ctx.nse, cli=ctx.nse_cli, missing=ctx.nse_missing)
+        return Finished("cant_run", "Looked.", "test")
+
+    later = Fake(look, check_id="price_reaction", card_order=2)
+    progress = run_checks(store, company(store, "NAZARA"), data_dir, checks=[Fake(refused_then_broke), later],
+                          now=lambda: NOW, nse=SimpleNamespace(), nse_cli=object())
+    assert progress.snapshot()["steps"][0]["state"] == "failed"
+    assert (seen["nse"], seen["cli"]) == (None, None)
+    assert seen["missing"].startswith("NSE refused a request earlier in this run (http 403: ")
+
+
 def test_a_done_run_that_wrote_nothing_adds_no_run_and_moves_last_checked(store, data_dir):
     nazara = company(store, "NAZARA")
     before = read.latest_run(store, nazara, "results_quality")

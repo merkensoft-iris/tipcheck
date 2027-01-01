@@ -106,6 +106,29 @@ def test_a_refusal_is_handed_back_so_the_runner_asks_nse_nothing_more(store, dat
     assert registered()["results_quality"].run(ctx).nse_refused is None
 
 
+def test_a_refusal_is_kept_on_the_context_before_anything_after_the_fetch_can_raise(store, data_dir, tmp_path, monkeypatch):
+    from tipcheckchecks.checks import results_quality
+
+    def broken(*args):
+        raise RuntimeError("step 1 broke")
+
+    monkeypatch.setattr(results_quality, "StoreStep1", broken)
+    nse = FakeNse(tmp_path / "state", {"INDAS_70716_453403_30052021014908_WEB.xml": Refused("http 403")})
+    seen = {}
+
+    class Later:
+        check_id, version, title, card_order, params = "price_reaction", "test/1", "A stand-in", 2, "{}"
+
+        def run(self, ctx):
+            seen.update(nse=ctx.nse, missing=ctx.nse_missing)
+            return results_quality.Finished("cant_run", "Looked.", "test")
+
+    progress = run_checks(store, company(store, "NAZARA"), data_dir, checks=[registered()["results_quality"], Later()],
+                          now=lambda: NOW, clock=evening, nse=nse, nse_cli=nse)
+    assert progress.snapshot()["steps"][0]["state"] == "failed"
+    assert seen["nse"] is None and "http 403" in seen["missing"]
+
+
 def test_without_nsefilings_only_what_is_here_is_read(store, data_dir):
     progress = _run(store, data_dir, None, nse_missing="NSE's fetcher (nsefilings) is not set up for this TipCheck")
     (step,) = progress.snapshot()["steps"]

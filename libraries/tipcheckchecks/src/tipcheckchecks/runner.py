@@ -14,6 +14,8 @@ What the runner guarantees, whatever a check does:
   one that could not run, or that raised, gets a run of its own here, `cant_run` or `failed`, with
   the reason in words, and no answer. A `done` run that found nothing new writes no row and moves
   `last_checked_at` on the latest one (`save.py` rule 6), so the card can say "checked, nothing new";
+- the first refusal from NSE, handed back (`Finished.nse_refused`) or recorded on the context
+  (`Context.nse_refused`) by a check that then raised, means no later check in the run asks NSE;
 - `Progress` is updated as each check starts, says what it is doing and ends, under a lock, so the
   sidecar can answer "how far has it got" from another thread.
 
@@ -79,6 +81,9 @@ class Context:
     shared: dict[str, Any] = field(default_factory=dict)
     """One dict for every check in a run: what an earlier check did that a later one reuses, such as
     the results XBRL fetch (`xbrlfetch`), which a run makes once."""
+    nse_refused: str | None = None
+    """NSE's refusal, set by the check the moment it meets one, so the runner still stops asking NSE
+    when the check raises afterwards and hands back no `Finished`."""
 
     def symbols(self) -> list[str]:
         """Every NSE symbol the company has had: its files are listed under each."""
@@ -197,10 +202,11 @@ def run_checks(
         except Exception as exc:  # noqa: BLE001 - a check that breaks is a failed run, in words
             conn.rollback()  # whatever it left uncommitted is not written with its run
             finished = Finished("failed", "The check stopped with an error.", f"{type(exc).__name__}: {exc}")
-        if finished.nse_refused and nse is not None:
+        refused = finished.nse_refused or ctx.nse_refused
+        if refused and nse is not None:
             # The first refusal stops every fetch, this run's later checks' too.
             nse, nse_cli = None, None
-            nse_missing = f"NSE refused a request earlier in this run ({finished.nse_refused}), so it is not asked again until the next run"
+            nse_missing = f"NSE refused a request earlier in this run ({refused}), so it is not asked again until the next run"
         outcome = finished.outcome
         if outcome is None:
             outcome = save_run(conn, RunSpec(

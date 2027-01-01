@@ -46,6 +46,7 @@ def fetch_missing(ctx: Context) -> tuple[str | None, str | None]:
         ctx.shared[ASKED] = f"the fetch earlier in this run stopped with an error ({type(exc).__name__}: {exc})"
         raise
     if fetch.refused:
+        ctx.nse_refused = fetch.refused  # kept even if the check that asked raises after this
         return (f"NSE refused a request, so the fetch stopped there, as it always does at the "
                 f"first refusal ({fetch.refused}); {len(fetch.fetched)} of {len(files)} were fetched."), fetch.refused
     if fetch.stopped:

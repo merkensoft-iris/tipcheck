@@ -40,8 +40,9 @@ For every check, whatever it does, the runner:
   no answer. What a check that raised left uncommitted is rolled back first, so it is not written
   with its run. A `done` run that found nothing new writes no row, only moves `last_checked_at`
   (`save.py` rule 6);
-- stops asking NSE once a check hands back NSE's refusal (`Finished.nse_refused`): every later check
-  in the run gets no nsefilings, and `nse_missing` says why;
+- stops asking NSE once a check meets NSE's refusal, whether it hands it back (`Finished.nse_refused`)
+  or records it on its context (`ctx.nse_refused`) and then raises: every later check in the run gets
+  no nsefilings, and `nse_missing` says why;
 - updates `Progress` as the check starts, says what it is doing (`ctx.say`) and ends, under a lock,
   so another thread can read `snapshot()`.
 
