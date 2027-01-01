@@ -1,5 +1,6 @@
 """The evidence pack: its lines checked against its header before anything is written, loaded with
-its version and date, and the line each card shows — results quality's chosen by what it found."""
+its version and date, and the line each card shows — results quality's and the balance sheet's
+chosen by what they found."""
 
 from __future__ import annotations
 
@@ -123,3 +124,29 @@ def test_every_card_carries_its_line(empty):
         assert "meant_before" in report[card], card
     assert report["price_reaction"]["meant_before"]["line"]["n"] == 3152
     assert report["breakouts"]["meant_before"]["line"]["evidence_id"] == "bo-held"
+
+
+def _release(de=None, status="ok", reason=None):
+    measures = {} if status is None else {"de": {"value": de, "status": status, "reason": reason}}
+    return {"result": {"code": None, "status": "ok", "reason": None}, "measures": measures}
+
+
+def test_the_balance_sheet_shows_the_line_for_its_finding(empty):
+    evidence.load_pack(empty, evidence.read_pack(SEED_DIR))
+    shown = read.balance_sheet_meant_before(empty, _release(0.02))
+    assert (shown["line"]["evidence_id"], shown["line"]["n"]) == ("bs-de", 3152)
+    assert shown["against"] is None and shown["none_because"] is None
+    assert shown["pack"] == {"version": "dec-2026", "dated": "2026-12-14"}
+
+
+@pytest.mark.parametrize("latest, words", [
+    (_release(status="not_applicable", reason="a bank's balance sheet is not read this way"),
+     "borrowings over equity is not known for the latest release: a bank's balance sheet is not read this way"),
+    (_release(status="not_in_filing", reason="the balance sheet states no borrowings line"), "no borrowings line"),
+    (_release(status=None), "it was not measured"),
+    (None, "there is no release to read"),
+])
+def test_the_balance_sheet_says_why_no_line_applies(empty, latest, words):
+    evidence.load_pack(empty, evidence.read_pack(SEED_DIR))
+    shown = read.balance_sheet_meant_before(empty, latest)
+    assert shown["line"] is None and words in shown["none_because"]

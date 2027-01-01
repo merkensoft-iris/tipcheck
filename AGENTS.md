@@ -9,7 +9,7 @@ Electron shell, its Python sidecar, the first screen, Upstox sign-in and "Pull t
 data (here now: Upstox's in `libraries/upstoxday` and the sidecar's refresh routes, NSE's in
 `libraries/nsebhavcopy`, and the average stock made from them in `libraries/tipcheckmarket`), then the recompute of the 550's releases (its first, price-free steps are
 here now, with step 5 in `libraries/tipcheckxbrl`), then the checks themselves (here now: the runner,
-results quality, how price took past results, breakouts and against the market, in
+results quality, how price took past results, breakouts, against the market and the balance sheet, in
 `libraries/tipcheckchecks`).
 
 ## Layout
