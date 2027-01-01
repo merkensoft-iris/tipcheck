@@ -188,6 +188,8 @@ export interface Report {
       detail: string | null;
     }[];
     flags: Answered[];
+    /** The check's answer for the company now: pledges and NSE's surveillance file. */
+    risks: Answered | null;
     run: Run | null;
     meant_before: MeantBefore;
   };

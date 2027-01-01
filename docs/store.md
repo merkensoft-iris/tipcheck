@@ -136,7 +136,7 @@ change, restatement or split.
 | Corporate actions | `corporate_action` | every pull — a new split invalidates the price series |
 | Upstox day bars and benchmarks | `data/raw/upstox/`; `price_series`, `price_bar` | topped up from the last day; a mismatch or a split since the last pull forces a **full re-pull as a new series**, because Upstox re-adjusts its history on a split |
 | NSE bhavcopy day bars, whole market (`vendor = nse_bhavcopy`, `adjustment = raw`) | `data/raw/nse/bhavcopy/`; `price_series`, `price_bar` | one file per session, loaded by `bin/tipcheck-bhavcopy`; a date already held is not re-asked for, `--refetch` picks up a correction and its bars replace the date's — see `libraries/nsebhavcopy/README.md` |
-| News | `news_item` | topped up |
+| News | `data/raw/nse/announcements/`; `news_item` | topped up: the company's items from every copy of NSE's announcements feed held, at each run of risks and news (`libraries/tipcheckchecks/README.md`) |
 | Check answers | `result`, `measure` | per subject, when its digest or the check version changes |
 | The evidence pack | `evidence` | a new `pack_version` |
 
@@ -176,6 +176,9 @@ visible query over stored labels rather than a stored number.
     nse/results-xbrl/<SYMBOL>/<file>.xml
     nse/shp-xbrl/<SYMBOL>/<file>.xml
     nse/corporate-actions/<date>.json
+    nse/reg1-ind/REG1_IND<DDMMYY>.csv    NSE's surveillance file, one per session asked for
+    nse/equity-list/EQUITY_L.<date>.csv  NSE's list of equities, at most one a day
+    nse/announcements/Online_announcements.<fetched>.xml   each copy of NSE's announcements feed
     nse/bhavcopy/<date>.csv        a file NSE corrected later: <date>.corrected-<fetch time>.csv
   exports/<symbol>-<date>.tipcheck.csv|json
   seed/<seed-version>/                  the pack the database was built from

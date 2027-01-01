@@ -416,20 +416,55 @@ def card_balance_sheet(conn: sqlite3.Connection, company_id: int) -> dict[str, A
 
 
 def card_risks_news(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
-    """Card 8: the dated flags — news items, corporate actions and what the checks flagged."""
+    """Card 8: the dated flags — news items, corporate actions and what the checks flagged.
+
+    `risks` is the check's answer for the company now (pledges and NSE's surveillance file), when it
+    has run; `flags` holds every answer, the releases' news windows included, oldest first."""
     news = conn.execute(
         "SELECT * FROM news_item WHERE company_id = ? ORDER BY published_at DESC", (company_id,)
     ).fetchall()
     actions = conn.execute(
         "SELECT * FROM corporate_action WHERE company_id = ? ORDER BY ex_date DESC", (company_id,)
     ).fetchall()
+    flags = answers(conn, company_id, "risks_news")
+    risks = next((a for a in flags if a["result"]["subject"] == "company"), None)
+    windows = [a for a in flags if a["result"]["subject"].startswith("release/")]
     return {
         "news": news,
         "corporate_actions": actions,
-        "flags": answers(conn, company_id, "risks_news"),
+        "flags": flags,
+        "risks": risks,
         "run": latest_run(conn, company_id, "risks_news"),
-        "meant_before": meant_before(conn, CARD_LINES["risks_news"]),
+        "meant_before": risks_news_meant_before(conn, risks, windows[-1] if windows else None),
     }
+
+
+def risks_news_meant_before(
+    conn: sqlite3.Connection, risks: dict[str, Any] | None, latest: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The line for the card's finding, the first that applies: a bad item before the latest
+    results, a pledge in one of the study's bands, a surveillance stage (which no study measured),
+    the latest results' news window read, and otherwise the plain fact that news is readable for one
+    quarter only."""
+    window_code = latest["result"]["code"] if latest and latest["result"]["status"] == "ok" else None
+    if window_code == "flagged":
+        return meant_before(conn, "news-bad-item")
+    measures = risks["measures"] if risks else {}
+    pledged = measures.get("encumbered_pct_of_promoter")
+    if pledged is not None and pledged["status"] == "ok" and pledged["value"] is not None:
+        if pledged["value"] >= 25:
+            return meant_before(conn, "shp-pledge-heavy")
+        if pledged["value"] >= 10:
+            return meant_before(conn, "shp-pledge-band")
+    stages = measures.get("surveillance")
+    if stages is not None and stages["status"] == "ok" and stages["text"] not in (None, "none"):
+        return meant_before(
+            conn, None,
+            none_because="the studies did not measure what being on NSE's surveillance lists has meant",
+        )
+    if window_code == "nothing flagged":
+        return meant_before(conn, "news-bad-item")
+    return meant_before(conn, CARD_LINES["risks_news"] if risks is None else "news-coverage")
 
 
 def report(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:

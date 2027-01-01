@@ -18,6 +18,7 @@ from types import SimpleNamespace
 import pytest
 
 from sidecartest import ROOT, SEED_DIR
+from tipcheckchecks.nsearchive import archive_file_ok
 from tipcheckstore import connect, read
 from tipcheckstore.loadseed import load_seed
 from tipchecksidecar.checks import NO_NSEFILINGS, CheckRuns
@@ -138,7 +139,8 @@ def test_before_a_run_the_checks_are_listed_with_no_progress(served):
     assert status == 200
     assert body["cards"][0] == "results_quality" and len(body["cards"]) == 8
     assert body["registered"] == [{"check_id": "results_quality", "title": "How good the latest quarter really is",
-                                   "card_order": 1, "version": "1.0.0"}]
+                                   "card_order": 1, "version": "1.0.0"},
+                                  {"check_id": "risks_news", "title": "Risks and news", "card_order": 8, "version": "1.0.0"}]
     assert body["progress"] is None
     assert body["latest_runs"]["results_quality"]["origin"] == "study_import"
 
@@ -146,13 +148,16 @@ def test_before_a_run_the_checks_are_listed_with_no_progress(served):
 def test_a_run_is_started_followed_and_lands_in_the_report(served):
     status, body = served.call(f"/companies/{served.nazara}/checks/run", "POST")
     assert status == 200
-    assert [s["check_id"] for s in body["progress"]["steps"]] == ["results_quality"]
+    assert [s["check_id"] for s in body["progress"]["steps"]] == ["results_quality", "risks_news"]
     done = served.wait(served.nazara)
-    (step,) = done["progress"]["steps"]
+    step, risks = done["progress"]["steps"]
     assert step["state"] == "partial" and step["said"].startswith("1 of 23 quarters since 2018 read.")
     assert done["latest_runs"]["results_quality"]["origin"] == "app"
-    assert len(served.nse.asked) == 23
-    assert all(url.startswith(PREFIX) for url in served.nse.urls)  # NSE's public archive, never its /api/
+    assert done["latest_runs"]["risks_news"]["origin"] == "app" and risks["state"] == "partial"
+    assert len(served.nse.asked) == 23 + 3  # the results filings, then risks and news' three files
+    # NSE's public archive, never its /api/
+    assert all(url.startswith(PREFIX) for url in served.nse.urls[:23])
+    assert all(archive_file_ok(url) for url in served.nse.urls[23:])
     assert (served.db.parent / "raw/nse/results-xbrl/NAZARA").is_dir()  # the data folder beside the store
 
     status, report = served.call(f"/companies/{served.nazara}/report")
@@ -160,7 +165,7 @@ def test_a_run_is_started_followed_and_lands_in_the_report(served):
     assert card["run"]["version"] == "1.0.0"
     answered = next(a for a in card["releases"] if a["result"]["subject"] == "release/2025-09-30/C")
     assert answered["result"]["version"] == "1.0.0"
-    assert served.log and "results_quality partial" in served.log[-1]
+    assert served.log and "results_quality partial, risks_news partial" in served.log[-1]
 
 
 def test_a_second_run_while_one_goes_is_turned_away(served):
@@ -187,8 +192,9 @@ def test_without_nsefilings_the_run_says_so(tmp_path, template):
     served = Served(tmp_path, template, None)
     try:
         served.call(f"/companies/{served.nazara}/checks/run", "POST")
-        (step,) = served.wait(served.nazara)["progress"]["steps"]
+        step, risks = served.wait(served.nazara)["progress"]["steps"]
         assert step["state"] == "cant_run" and NO_NSEFILINGS in step["said"]
+        assert risks["state"] == "partial" and NO_NSEFILINGS in risks["reason"]
     finally:
         served.close()
 

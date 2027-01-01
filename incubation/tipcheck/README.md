@@ -7,8 +7,8 @@ client. Pick a company from the seeded store (and, if you like, say what you wer
 held for it and pull its day prices from Upstox ([Pull the data](#pull-the-data)), run the checks
 ([Run the checks](#run-the-checks)), and read its report: the tip against the record, then eight
 cards, each with its history. The Upstox sign-in lives in main and the OS keychain
-([Upstox sign-in](#upstox-sign-in)). One check runs in the app so far, results quality, and it reads
-filings, not prices, so a pull still changes no answer. **No live pull has ever been made:** every
+([Upstox sign-in](#upstox-sign-in)). Two checks run in the app so far, results quality and risks and
+news, and they read filings and NSE's archive files, not prices, so a pull still changes no answer. **No live pull has ever been made:** every
 pull so far was a test's, against a fake Upstox.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
@@ -148,7 +148,7 @@ A gap is named where it appears, from a fact in the store or in the app. Shown t
 | A month has not passed | cards 2 and 5: answers stored as `too_recent`, with their reason |
 | A filing with only half-year figures | card 1: the filing is stored as 6 months, with the quarter's figures `not_in_filing`. Profit and revenue are shown worked out from the quarter before, labelled so, where it is on file; the quarter is not judged |
 | Failed a data check | card 6: figures stored as `held_back`, with their reason |
-| No news archive | the news row and card 8: the dates the stored news check covers, or that there is none |
+| No news archive | the news row and card 8: the dates the stored news check covers, or that there is none. A release before 22 Sep 2026 is stored `unavailable`, with its window's start |
 | Not computed | card 5, against the average stock: nothing computes it, and it needs every NSE stock's prices |
 | Nothing held, or listed with no file | the filings, actions and news rows, and the cards that read them |
 
@@ -161,10 +161,14 @@ Not shown, because nothing can detect it yet:
 
 One row per card, in the report's order (`GET /companies/<id>/checks`). A check the app runs has a
 **Run the checks** button under the rows; the rest say the app does not run them yet and show the
-latest stored run, so their card is the studies' answer. Today that is results quality alone
-(`libraries/tipcheckchecks/README.md`): it fetches the company's results filings since 2017 that the
-store lists and this computer lacks, from NSE's public archive through nsefilings, then reads step 1
-and step 5 for every quarter since 2018.
+latest stored run, so their card is the studies' answer. Today that is two
+(`libraries/tipcheckchecks/README.md`). Results quality fetches the company's results filings since
+2017 that the store lists and this computer lacks, from NSE's public archive through nsefilings, then
+reads step 1 and step 5 for every quarter since 2018. Risks and news reads the pledges in the store's
+shareholding filings and fetches NSE's surveillance file and announcements feed from the same archive,
+then reads each release's news window since 2018; card 8 leads with a surveillance stage, a bad item
+before the latest results or a pledge, and lists the pledge and the surveillance reading with their
+dates.
 
 It fetches only the results filings the store already lists — the seed's harvest, up to the Jul–Sep
 2026 quarter. A company with none listed since 2018 cannot be run, and later quarters are not
@@ -184,6 +188,7 @@ checks passed.
 | Files that did not come | the row and card 1's run line: how many quarters were not read, and each reason with its count |
 | Nothing to read | the row, could not run: no results filing since 2018 is listed for the company in this store |
 | A quarter with no quarterly figure | card 1: written with why, and not judged |
+| News not covered | card 8's run line: how many releases since 22 Sep 2026 have a window the announcements feed copies held do not cover; NSE's feed holds only its latest announcements, so those stay as they were |
 
 The app's answers are `origin = app`, version `1.0.0`; the study's answer each one replaced is kept in
 the card's History.
@@ -200,8 +205,8 @@ saving a check is not built yet.
 **Every card has the same parts** (call 1): one plain finding, the facts behind it, **what this has
 meant before** — the evidence pack's line for that finding, with the number of cases behind it, the
 pack's version and the date it was measured (call 7; `docs/store.md`, "The evidence pack") — and a
-count of what the card rests on. Results quality picks its line by what it found and says why none
-applies where the studies measured nothing like it. No card, and nothing above them, adds up to a
+count of what the card rests on. Results quality and risks and news pick their line by what they found
+and say why none applies where the studies measured nothing like it. No card, and nothing above them, adds up to a
 verdict.
 
 

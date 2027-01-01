@@ -1,0 +1,266 @@
+"""Risks and news, live: step 6's pledges, NSE's surveillance file, the announcements feed, each
+release's news window, and that nothing is asked of NSE but its public archive files."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+from checkstest import NOW, Got, Refused, company, evening, needs_seed, working_hours
+from checkstest import data_dir, no_network, nse, seeded_template, store  # noqa: F401  (pytest fixtures)
+from tipcheckchecks import announcements, nsearchive, registered, run_checks, surveillance
+from tipcheckchecks.announcements import IST
+from tipcheckchecks.checks.risks_news import VERSION, window
+from tipcheckstore import read
+
+pytestmark = needs_seed
+
+FIXTURES = Path(__file__).parent / "fixtures" / "nse"
+REG1 = "REG1_IND291226.csv"  # NOW is 29 Dec 2026 at 22:00, after that evening's file is out
+FEED = "Online_announcements.xml"
+
+
+def _files(nse, feed="Online_announcements.20261229.xml"):
+    nse.answers.update({
+        REG1: Got((FIXTURES / REG1).read_bytes()),
+        "EQUITY_L.csv": Got((FIXTURES / "EQUITY_L.csv").read_bytes()),
+        FEED: Got((FIXTURES / feed).read_bytes()),
+    })
+    return nse
+
+
+def _run(store, data_dir, nse, symbol="NAZARA", **kw):
+    kw.setdefault("clock", evening)
+    return run_checks(store, company(store, symbol), data_dir, checks=[registered()["risks_news"]],
+                      now=lambda: NOW, nse=nse, nse_cli=nse, **kw)
+
+
+def _answer(store, company_id, subject):
+    return next((a for a in read.answers(store, company_id, "risks_news") if a["result"]["subject"] == subject), None)
+
+
+def _step(progress):
+    (step,) = progress.snapshot()["steps"]
+    return step
+
+
+def test_it_asks_only_for_the_three_public_archive_files(store, data_dir, nse):
+    _run(store, data_dir, _files(nse))
+    assert nse.urls == [
+        "https://nsearchives.nseindia.com/content/cm/REG1_IND291226.csv",
+        "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
+        "https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml",
+    ]
+    assert all(nsearchive.archive_file_ok(url) and "/api/" not in url for url in nse.urls)  # never NSE's /api/
+    assert not nsearchive.archive_file_ok("https://www.nseindia.com/api/corporate-announcements?index=equities")
+    assert not nsearchive.archive_file_ok("https://nsearchives.nseindia.com/content/cm/REG1_IND291226.csv?x=1")
+    assert (data_dir / "raw/nse/reg1-ind/REG1_IND291226.csv").is_file()
+    assert (data_dir / "raw/nse/equity-list/EQUITY_L.2026-12-29.csv").is_file()
+    assert (data_dir / "raw/nse/announcements/Online_announcements.20261229T220000.xml").is_file()
+
+    nse.urls.clear()
+    _run(store, data_dir, nse)
+    # What is held is not asked for again; the feed, which holds only the latest, always is.
+    assert nse.urls == ["https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml"]
+
+
+def test_the_risks_now_are_step_6s_pledge_and_the_surveillance_file(store, data_dir, nse):
+    progress = _run(store, data_dir, _files(nse))
+    nazara = company(store, "NAZARA")
+    risks = _answer(store, nazara, "company")
+    result, measures = risks["result"], risks["measures"]
+    assert (result["version"], result["code"], result["status"]) == (VERSION, "flagged", "ok")
+    # Step 6 over the 30 Sep 2026 filing: 114,699,640 of the promoters' 130,727,212 shares.
+    assert round(measures["encumbered_pct_of_promoter"]["value"], 2) == 87.74
+    assert measures["pledge_as_of"]["text"] == "2026-09-30"
+    assert measures["surveillance"]["text"] == "none"
+    assert measures["surveillance_as_of"]["text"] == "2026-12-29"
+    assert "Pledged: 87.7% of the promoters' shares (30 Sep 2026 filing)." in _step(progress)["said"]
+
+    run = read.latest_run(store, nazara, "risks_news")
+    assert (run["origin"], run["version"], run["study_id"]) == ("app", VERSION, None)
+    inputs = {(r["kind"], r["source_kind"]) for r in read.lineage(store, result["result_id"])}
+    assert ("source", nsearchive.REG1_KIND) in inputs and ("filing", "nse_shp_xbrl") in {
+        (r["kind"], r["source_kind"]) for r in read.lineage(store, result["result_id"]) if r["kind"] == "filing"}
+
+
+def test_a_surveillance_stage_flags_the_company(store, data_dir, nse):
+    _run(store, data_dir, _files(nse), symbol="PVRINOX")
+    pvr = company(store, "PVRINOX")
+    measures = _answer(store, pvr, "company")["measures"]
+    assert measures["surveillance"]["text"] == "long-term ASM stage 4"
+    card = read.card_risks_news(store, pvr)
+    # Its 11.1% pledge is in the study's 10-25% band, and the card's line comes from that first.
+    assert card["risks"]["result"]["code"] == "flagged"
+    assert card["meant_before"]["line"]["evidence_id"] == "shp-pledge-band"
+    assert card["meant_before"]["line"]["n"] == 119
+
+
+def test_releases_before_22_sep_2026_have_no_news_archive(store, data_dir, nse):
+    progress = _run(store, data_dir, _files(nse))
+    nazara = company(store, "NAZARA")
+    early = _answer(store, nazara, "release/2026-06-30/C")["result"]
+    assert (early["status"], early["code"]) == ("unavailable", None)
+    assert early["reason"] == "no news archive before 22 Sep 2026: this release's window starts 2026-07-20"
+    assert "News: 1 of 23 releases since 2018 read; 22 with no news archive (before 22 Sep 2026)." in _step(progress)["said"]
+
+
+def test_a_bad_item_in_the_window_flags_the_release(store, data_dir, nse):
+    _run(store, data_dir, _files(nse))
+    nazara = company(store, "NAZARA")
+    answer = _answer(store, nazara, "release/2026-09-30/C")
+    result, measures = answer["result"], answer["measures"]
+    # The CFO's and a director's exits on 12-13 Oct, from the studies' import, are in 12-26 Oct.
+    assert (result["version"], result["code"]) == (VERSION, "flagged")
+    assert (measures["window_from"]["text"], measures["window_to"]["text"]) == ("2026-10-12", "2026-10-26")
+    assert measures["categories"]["text"] == "management exit: CEO/MD/CFO; management exit: other director/KMP"
+    assert measures["news_items"]["value"] == 3 and measures["coverage"]["text"] == "partial"
+    assert measures["deal_coverage"]["status"] == "not_computed"
+    # The study's answer moved into the trail, as a new check version does.
+    kept = store.execute("SELECT why, version FROM result_superseded WHERE result_id = ?",
+                         (result["result_id"],)).fetchone()
+    assert tuple(kept) == ("check_version", "study:results-reaction-18-v4-forward")
+    assert read.card_risks_news(store, nazara)["meant_before"]["line"]["evidence_id"] == "news-bad-item"
+
+
+def test_a_window_the_feed_does_not_cover_is_not_written(store, data_dir, nse):
+    progress = _run(store, data_dir, _files(nse), symbol="PVRINOX")
+    pvr = company(store, "PVRINOX")
+    kept = _answer(store, pvr, "release/2026-09-30/C")["result"]
+    assert kept["version"].startswith("study:") and kept["code"] == "nothing flagged"  # the study's, as it was
+    step = _step(progress)
+    assert step["state"] == "partial"
+    assert "not written: 1 release since 22 Sep 2026 whose news window the announcements held do not cover" in step["reason"]
+
+
+def test_a_window_the_copies_held_cover_reads_nothing_flagged(store, data_dir, nse):
+    # A copy of the feed fetched on 30 Oct 2026 reaching back to 1 Oct, with nothing of PVR INOX's in it.
+    copy = "raw/nse/announcements/Online_announcements.20261030T200000.xml"
+    (data_dir / copy).parent.mkdir(parents=True)
+    body = (FIXTURES / "Online_announcements.20260921.xml").read_bytes().replace(b"21-Sep-2026", b"01-Oct-2026")
+    (data_dir / copy).write_bytes(body)
+    with store:
+        store.execute("INSERT INTO source (kind, locator, sha256, fetched_at, outcome) VALUES (?,?,?,?,?)",
+                      (nsearchive.ANNOUNCEMENTS_KIND, copy, "x", "2026-10-30T20:00:00+05:30", "content"))
+    _run(store, data_dir, _files(nse), symbol="PVRINOX")
+    answer = _answer(store, company(store, "PVRINOX"), "release/2026-09-30/C")
+    assert (answer["result"]["version"], answer["result"]["code"]) == (VERSION, "nothing flagged")
+    assert answer["measures"]["coverage"]["text"] == "full" and answer["measures"]["news_items"]["value"] == 0
+
+
+def test_the_feeds_items_for_the_company_are_kept_once(store, data_dir, nse):
+    _run(store, data_dir, _files(nse))
+    nazara = company(store, "NAZARA")
+    rows = store.execute("SELECT published_at, subject, title, categories FROM news_item WHERE company_id = ?"
+                         " AND published_at > '2026-12-01' ORDER BY published_at", (nazara,)).fetchall()
+    # By the symbol in the attachment's name, and by its name as NSE lists it; PVR INOX's is not its.
+    assert [(r["published_at"], json.loads(r["categories"])) for r in rows] == [
+        ("2026-12-28T18:30:00+05:30", ["management exit: CEO/MD/CFO"]),
+        ("2026-12-28T19:00:00+05:30", ["management exit: other director/KMP"]),
+        ("2026-12-29T10:00:00+05:30", []),
+    ]
+    assert rows[0]["title"].startswith("Nazara Technologies Limited has informed the Exchange regarding Resignation")
+    assert rows[0]["subject"] == "Resignation"
+    _run(store, data_dir, nse)
+    assert store.execute("SELECT count(*) FROM news_item WHERE company_id = ?", (nazara,)).fetchone()[0] == 3 + 3
+
+
+def test_in_the_quiet_hours_nothing_is_asked(store, data_dir, nse):
+    progress = _run(store, data_dir, _files(nse), clock=working_hours)
+    assert nse.urls == []
+    step = _step(progress)
+    assert step["state"] == "partial" and step["reason"].count("08:00-16:30 IST on a weekday") == 1
+    assert step["reason"].startswith("NSE's archive was not asked (08:00-16:30 IST on a weekday")
+    risks = _answer(store, company(store, "NAZARA"), "company")
+    measures = risks["measures"]
+    assert measures["surveillance"]["status"] == "unavailable"
+    assert "none fetched: 08:00-16:30 IST" in measures["surveillance"]["reason"]
+    assert risks["result"]["code"] == "flagged"  # the pledge is known, and flags it on its own
+    assert measures["encumbered_pct_of_promoter"]["status"] == "ok"  # the store's own filings need no fetch
+
+
+def test_nses_refusal_stops_every_fetch(store, data_dir, nse):
+    _files(nse).answers[REG1] = Refused("http 403")
+    progress = _run(store, data_dir, nse)
+    assert nse.urls == ["https://nsearchives.nseindia.com/content/cm/REG1_IND291226.csv"]
+    assert "NSE refused" in _step(progress)["reason"]
+    assert store.execute("SELECT outcome FROM source WHERE kind = ?", (nsearchive.REG1_KIND,)).fetchone()[0] == "refused"
+
+
+def test_a_page_where_the_file_should_be_is_a_refusal(store, data_dir, nse):
+    _files(nse).answers[REG1] = Got(b"<html><body>Access Denied</body></html>")
+    _run(store, data_dir, nse)
+    assert len(nse.urls) == 1 and not (data_dir / "raw/nse/reg1-ind/REG1_IND291226.csv").exists()
+
+
+def test_a_second_run_with_nothing_new_writes_no_answer(store, data_dir, nse):
+    _run(store, data_dir, _files(nse))
+    step = _step(_run(store, data_dir, nse))
+    assert (step["added"], step["overwritten"], step["kept"]) == (0, 0, 0)
+
+
+# --- the pieces ----------------------------------------------------------------------------------
+
+
+def test_the_window_is_the_ten_weekdays_before_the_release_through_its_day():
+    assert window("2026-10-26T23:46:00+05:30") == (datetime(2026, 10, 12).date(), datetime(2026, 10, 26).date())
+    # A Saturday release: its session is the Monday after, and the window ends on the day itself.
+    assert window("2026-10-24T10:00:00+05:30") == (datetime(2026, 10, 12).date(), datetime(2026, 10, 24).date())
+
+
+def test_the_surveillance_file_is_read_by_column_name():
+    body = (FIXTURES / "REG1_IND020926.csv").read_bytes()  # an excerpt of NSE's own file, byte for byte
+    tbz = surveillance.read(body, ["TBZ"])
+    assert tbz.stages == (("long-term ASM", 2),) and tbz.series == "EQ"
+    assert surveillance.read(body, ["AGSTRA"]).stage_words == "GSM stage 0; insolvency resolution stage 0"
+    assert surveillance.read(body, ["RELIANCE"]).stage_words == "none"
+    assert surveillance.read(body, ["NOSUCH"]) is None
+    assert surveillance.read(b"Symbol,Series\nTBZ,EQ\n", ["TBZ"]) == "the file has no column 'GSM'"
+    # NSE's file of 31 Dec 2026, in which one filler column had become a named one: read the same.
+    latest = (FIXTURES / "REG1_IND311226.csv").read_bytes()
+    assert surveillance.read(latest, ["TBZ"]).stage_words == "long-term ASM stage 4"
+    assert surveillance.read(latest, ["PVRINOX", "NAZARA"]).symbol == "PVRINOX"
+    assert surveillance.read(latest, ["NAZARA"]).stage_words == "none"
+
+
+def test_the_feed_is_read_and_each_item_placed_in_ist():
+    items = announcements.parse_feed((FIXTURES / "Online_announcements.20260921.xml").read_bytes())
+    assert len(items) == 16  # NSE's own feed, trimmed
+    first = items[0]
+    assert first.published_at == "2026-09-21T18:35:37+05:30" and first.company == "Saraswati Saree Depot Limited"
+    assert first.subject == "Trading Window"
+    assert announcements.symbol_in_link(first.url) == "SARASWATI"
+    assert announcements.parse_feed(b"<html>").startswith("not XML")
+
+
+def test_what_an_item_is_about_is_the_studys_reading():
+    assert announcements.categorize("Resignation", "Nazara Technologies Limited",
+                                    "Resignation of Mr X as Chief Financial Officer |SUBJECT: Resignation") == [
+        "management exit: CEO/MD/CFO"]
+    assert announcements.categorize("Outcome of Board Meeting", "X Limited", "Financial results |SUBJECT: Outcome") == []
+    assert announcements.categorize("Disclosure under SEBI Takeover Regulations", "X Limited",
+                                    "creation of pledge on shares") == ["pledge / encumbrance"]
+    assert "management exit: other director/KMP" not in announcements.BAD
+
+
+def test_copies_that_meet_cover_one_stretch_and_a_gap_is_left_a_gap():
+    def copy(oldest, fetched):
+        item = announcements.Item(oldest, "X", "", "", "")
+        return announcements.Copy(1, fetched, (item,))
+    spans = announcements.coverage([
+        copy("2026-10-01T09:00:00+05:30", "2026-10-03T20:00:00+05:30"),
+        copy("2026-10-03T12:00:00+05:30", "2026-10-06T20:00:00+05:30"),
+        copy("2026-10-09T12:00:00+05:30", "2026-10-10T20:00:00+05:30"),
+    ])
+    assert spans == [("2026-10-01T09:00:00+05:30", "2026-10-06T20:00:00+05:30"),
+                     ("2026-10-09T12:00:00+05:30", "2026-10-10T20:00:00+05:30")]
+    day = lambda d, h: datetime(2026, 10, d, h, tzinfo=IST)  # noqa: E731
+    assert announcements.covered(spans, day(2, 0), day(5, 23))
+    assert not announcements.covered(spans, day(5, 0), day(9, 23))
+
+
+def test_the_check_is_registered_after_results_quality():
+    checks = registered()
+    assert list(checks)[-1] == "risks_news" and checks["risks_news"].card_order == 8
+

@@ -108,3 +108,32 @@ def test_every_card_carries_its_line(empty):
         assert "meant_before" in report[card], card
     assert report["price_reaction"]["meant_before"]["line"]["n"] == 3152
     assert report["breakouts"]["meant_before"]["line"]["evidence_id"] == "bo-held"
+
+
+def _risks(pledged=None, stages=None):
+    measures = {}
+    if pledged is not None:
+        measures["encumbered_pct_of_promoter"] = {"value": pledged, "text": None, "status": "ok", "reason": None}
+    if stages is not None:
+        measures["surveillance"] = {"value": None, "text": stages, "status": "ok", "reason": None}
+    return {"result": {"code": None, "status": "ok", "reason": None}, "measures": measures}
+
+
+@pytest.mark.parametrize("risks, latest, line", [
+    (_risks(87.7), _latest("flagged"), "news-bad-item"),        # a bad item before the results comes first
+    (_risks(87.7, "none"), _latest("nothing flagged"), "shp-pledge-heavy"),
+    (_risks(11.1, "long-term ASM stage 2"), None, "shp-pledge-band"),
+    (_risks(0.0, "none"), _latest("nothing flagged"), "news-bad-item"),
+    (_risks(0.0, "none"), _latest(None, status="unavailable"), "news-coverage"),
+    (None, None, "news-bad-item"),                              # not run here: the card's plain line
+])
+def test_risks_and_news_shows_the_line_for_its_finding(empty, risks, latest, line):
+    evidence.load_pack(empty, evidence.read_pack(SEED_DIR))
+    shown = read.risks_news_meant_before(empty, risks, latest)
+    assert shown["line"]["evidence_id"] == line and shown["line"]["n"] is not None
+
+
+def test_risks_and_news_says_no_study_measured_a_surveillance_stage(empty):
+    evidence.load_pack(empty, evidence.read_pack(SEED_DIR))
+    shown = read.risks_news_meant_before(empty, _risks(0.0, "GSM stage 1"), _latest("nothing flagged"))
+    assert shown["line"] is None and "surveillance lists" in shown["none_because"]

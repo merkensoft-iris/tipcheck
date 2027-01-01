@@ -156,7 +156,7 @@ test("a claim whose card has nothing stored says so, rather than calling it the 
   assert.equal($("section.tip"), null);
 });
 
-test("Run the checks lists the eight in order, runs results quality live, and the card then shows the app's run", async () => {
+test("Run the checks lists the eight in order, runs results quality and risks and news live, and the cards then show the app's runs", async () => {
   await pick("NAZARA", "NAZARA");
   await waitFor(() => $$("#checks .stp").length === 8, 10_000, "the checks");
   assert.deepEqual($$("#checks .stp").map((r) => r.dataset.check), ["results_quality", "price_reaction", "shareholding", "breakouts", "vs_market", "valuation", "balance_sheet", "risks_news"]);
@@ -167,7 +167,7 @@ test("Run the checks lists the eight in order, runs results quality live, and th
   button.click();
   await waitFor(async () => {
     await app.idle();
-    return /partial/.test(row("results_quality").querySelector(".s").textContent);
+    return /partial/.test(row("results_quality").querySelector(".s").textContent) && /done/.test(row("risks_news").querySelector(".s").textContent);
   }, 120_000, "the run to end");
   await app.idle();
   const said = row("results_quality").textContent;
@@ -180,10 +180,26 @@ test("Run the checks lists the eight in order, runs results quality live, and th
   assert.match(card("results_quality").querySelector("p.run").textContent, /^partial .* · run in the app, 1\.0\.0 · data to 30 Sep 2026 · added 0, overwrote 0, kept 1 · 22 of 23 releases not answered/);
   // The rest were not run and still say what they show.
   assert.match(card("valuation").querySelector("p.run").textContent, /imported from the study/);
+  // Risks and news ran after it: the pledge from the store, the surveillance file and the feed from NSE's archive.
+  assert.match(row("risks_news").textContent, /Pledged: 87\.7% of the promoters' shares \(30 Sep 2026 filing\)\. Surveillance: no stage in NSE's file of 29 Dec 2026\./);
+  const risks = card("risks_news");
+  assert.equal(risks.querySelector("p.finding").textContent, "Bad news before the latest results: management exit: CEO/MD/CFO; management exit: other director/KMP.");
+  const facts = Object.fromEntries([...risks.querySelectorAll("dl.facts > div")].map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent]));
+  assert.equal(facts["Pledged, of the promoters' shares"], "87.7% (30 Sep 2026)");
+  assert.equal(facts["NSE surveillance"], "none (29 Dec 2026)");
+  assert.match(risks.querySelector("p.meant").textContent, /a bad item in the window went with price following 36% .* \(47 cases, 550 stocks, Sep-2026 quarter\)/);
+  // Its one release since 22 Sep 2026 holds a bad item, so nothing is left unread: done.
+  assert.match(risks.querySelector("p.run").textContent, /^done .* · run in the app, 1\.0\.0/);
   const asked = readFileSync(join(userData, "nse-asked.txt"), "utf8").trim().split("\n");
-  assert.equal(new Set(asked).size, 23, "each of NAZARA's listed files was asked for once");
-  assert.equal(asked.length, 23);
-  for (const url of asked) assert.ok(url.startsWith("https://nsearchives.nseindia.in/corporate/xbrl/"), `${url}: NSE's public archive only, never its /api/`);
+  const xbrl = asked.filter((url) => url.startsWith("https://nsearchives.nseindia.in/corporate/xbrl/"));
+  assert.equal(new Set(xbrl).size, 23, "each of NAZARA's listed files was asked for once");
+  assert.equal(xbrl.length, 23);
+  // NSE's public archive only, never its /api/: the results filings, then risks and news' three files.
+  assert.deepEqual(asked.slice(23), [
+    "https://nsearchives.nseindia.com/content/cm/REG1_IND291226.csv",
+    "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
+    "https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml",
+  ]);
   assert.ok(existsSync(join(userData, "raw", "nse", "results-xbrl", "NAZARA")), "fetched files land in the data folder");
 });
 
