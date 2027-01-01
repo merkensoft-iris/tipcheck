@@ -5,6 +5,7 @@
 // app's README, not written here.
 
 import type { Answered, CardId, Held, HeldKind, ReportView } from "../shared/api.js";
+import { breakoutGaps } from "./breakouts.js";
 import { date, statusWords, subject } from "./format.js";
 import { marketGaps } from "./market.js";
 import { reactionGaps } from "./reaction.js";
@@ -86,10 +87,8 @@ export function cardGaps(view: ReportView, held: Held | null, card: CardId): str
     }
     case "price_reaction":
       return [...reactionGaps(r.price_reaction), ...beforePrices(view)];
-    case "breakouts": {
-      const { count } = r.breakouts;
-      return count > 0 && count < TOO_FEW ? [`${plural(count, "breakout")} — too few to say anything about this stock's habit.`] : [];
-    }
+    case "breakouts":
+      return breakoutGaps(r.breakouts);
     case "vs_market":
       return marketGaps(r.vs_market);
     case "valuation":

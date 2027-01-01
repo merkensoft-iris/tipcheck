@@ -92,7 +92,7 @@ export function mountPull(doc: Document, bridge: Bridge, { el, track, reload }: 
       el(
         "p",
         "banner",
-        "New prices do not change the report below by themselves. How price took past results (card 2) and against the market (card 5) read them the next time you run the checks; the other cards' answers stay as they were stored. A refreshed price is not a refreshed report.",
+        "New prices do not change the report below by themselves. How price took past results (card 2), breakouts and base (card 4) and against the market (card 5) read them the next time you run the checks; the other cards' answers stay as they were stored. A refreshed price is not a refreshed report.",
       ),
     );
     if (!held.ok) {

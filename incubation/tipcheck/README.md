@@ -7,9 +7,10 @@ client. Pick a company from the seeded store (and, if you like, say what you wer
 held for it and pull its day prices from Upstox ([Pull the data](#pull-the-data)), run the checks
 ([Run the checks](#run-the-checks)), and read its report: the tip against the record, then eight
 cards, each with its history. The Upstox sign-in lives in main and the OS keychain
-([Upstox sign-in](#upstox-sign-in)). Three checks run in the app so far: results quality, which reads
-filings, and how price took past results and against the market, which read the prices held the next time the checks are run. **No live pull has ever been made:** every
-pull so far was a test's, against a fake Upstox.
+([Upstox sign-in](#upstox-sign-in)). Four checks run in the app so far: results quality, which reads
+filings, and how price took past results, breakouts and base, and against the market, which read the
+prices held the next time the checks are run. **No live pull has ever been made:** every pull so far
+was a test's, against a fake Upstox.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
 toolchain: electron-vite 5 with a main / preload / renderer split, a plain TypeScript page with no
@@ -47,7 +48,7 @@ sidecar (Python)      the store's read queries and the Upstox price refresh; the
 | `src/main/pull.ts` | The price pull: the one place the sign-in meets the sidecar |
 | `src/main/bridge.ts`, `paths.ts` | What main answers the renderer; where the store, the log and the seed are |
 | `src/preload/index.ts` | `window.tipcheck` |
-| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search, the tip and the report), `checks.ts` ("Run the checks"), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `reaction.ts` and `market.ts` (the words of cards 2 and 5), `signin.ts` (the Upstox indicator and keys panel), `format.ts` (how a value or a status reads) |
+| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search, the tip and the report), `checks.ts` ("Run the checks"), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `reaction.ts` and `market.ts` (the words of cards 2 and 5), `breakouts.ts` (card 4's words and chart), `signin.ts` (the Upstox indicator and keys panel), `format.ts` (how a value or a status reads) |
 | `src/shared/api.ts` | The channels and the shapes that cross the bridge |
 | `scripts/build-sidecar.sh`, `electron-builder.yml` | Packaging |
 
@@ -168,11 +169,11 @@ Not shown, because nothing can detect it yet:
 
 One row per card, in the report's order (`GET /companies/<id>/checks`). A check the app runs has a
 **Run the checks** button under the rows; the rest say the app does not run them yet and show the
-latest stored run, so their card is the studies' answer. Today three run
-(`libraries/tipcheckchecks/README.md`): how price took past results and against the market, which read
-the prices held and fetch nothing, and results quality. Results quality fetches the company's results filings since 2017 that the
-store lists and this computer lacks, from NSE's public archive through nsefilings, then reads step 1
-and step 5 for every quarter since 2018.
+latest stored run, so their card is the studies' answer. Today four run
+(`libraries/tipcheckchecks/README.md`): how price took past results, breakouts and base, and against
+the market, which read the prices held and fetch nothing, and results quality. Results quality
+fetches the company's results filings since 2017 that the store lists and this computer lacks, from
+NSE's public archive through nsefilings, then reads step 1 and step 5 for every quarter since 2018.
 
 Results quality fetches only the results filings the store already lists — the seed's harvest, up to the Jul–Sep
 2026 quarter. A company with none listed since 2018 cannot be run, and later quarters are not
@@ -194,6 +195,8 @@ checks passed.
 | A quarter with no quarterly figure | card 1: written with why, and not judged |
 | No prices for the company or the Nifty, or a split since they were pulled | the run lines and rows of cards 2 and 5, could not run; the stored answers stay |
 | Part of the market missing | the rows of cards 2 and 5, partial: no market file, no prices for the sector index, or releases that keep the studies' answer |
+| No prices, or a split since they were pulled | card 4 and its row, could not run: what to pull, and the day it stood at before |
+| Too few prices, or too little traded | card 4: where it stands is not read, and why; a thinly traded stock gets no line from the studies |
 
 The app's answers are `origin = app`, version `1.0.0`; the study's answer each one replaced is kept in
 the card's History.
@@ -218,6 +221,11 @@ verdict.
 followed, ignored and went against, then shows the latest result with a move: the stock on its reaction
 session, beside the Nifty, its sector, the average stock and the median stock over the same days. Its line from the
 studies is the one for what the sector did that day, where one fits.
+
+**Breakouts and base** (`src/renderer/breakouts.ts`) says where the stock stood at its last stored
+close and draws it: the closes, the base's top dashed and its bottom dotted, the breakout a ring and
+the close that fell back a cross, each labelled, so nothing rests on colour. Beside it stands the
+studies' finding that buying breakouts had no edge. It is a state, not a signal.
 
 **Against the market** (`src/renderer/market.ts`) shows the latest result followed for a full month: the
 stock, then the Nifty, its sector, the average stock and the median stock over the same days, and how
@@ -287,6 +295,8 @@ embeddable zip on Windows. Build on the platform you are packaging for.
   the app's run, and a second start turned away; and cards 2 and 5 over made-up prices and a made-up
   market file (`tests/fixtures/made_up_market.py`).
 - `reaction.test.mjs`, `market.test.mjs` — the sentences, facts, counts and gaps of cards 2 and 5 on made-up cards.
+- `breakouts.test.mjs` — card 4's sentence, facts and gaps for every state, and its chart's marks and
+  labels, on made-up cards; `checks.test.mjs` runs the check itself over made-up prices.
 - `screen.test.mjs` — the screen in jsdom, with the page's own `fetch` made to throw, its bridge
   answered by main's handlers through the real manager and the real Python sidecar on a fresh
   user-data directory: the first run builds the store

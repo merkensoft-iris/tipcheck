@@ -141,6 +141,8 @@ def test_before_a_run_the_checks_are_listed_with_no_progress(served):
                                    "card_order": 1, "version": "1.0.0"},
                                   {"check_id": "price_reaction", "title": "How price took past results",
                                    "card_order": 2, "version": "1.0.0"},
+                                  {"check_id": "breakouts", "title": "Breakouts out of a base, and whether they held",
+                                   "card_order": 4, "version": "1.0.0"},
                                   {"check_id": "vs_market", "title": "How it has done against the market",
                                    "card_order": 5, "version": "1.0.0"}]
     assert body["progress"] is None
@@ -150,7 +152,7 @@ def test_before_a_run_the_checks_are_listed_with_no_progress(served):
 def test_a_run_is_started_followed_and_lands_in_the_report(served):
     status, body = served.call(f"/companies/{served.nazara}/checks/run", "POST")
     assert status == 200
-    assert [s["check_id"] for s in body["progress"]["steps"]] == ["results_quality", "price_reaction", "vs_market"]
+    assert [s["check_id"] for s in body["progress"]["steps"]] == ["results_quality", "price_reaction", "breakouts", "vs_market"]
     done = served.wait(served.nazara)
     step, *priced = done["progress"]["steps"]
     for check in priced:
@@ -166,7 +168,7 @@ def test_a_run_is_started_followed_and_lands_in_the_report(served):
     assert card["run"]["version"] == "1.0.0"
     answered = next(a for a in card["releases"] if a["result"]["subject"] == "release/2025-09-30/C")
     assert answered["result"]["version"] == "1.0.0"
-    assert served.log and "results_quality partial, price_reaction cant_run, vs_market cant_run" in served.log[-1]
+    assert served.log and "results_quality partial, price_reaction cant_run, breakouts cant_run, vs_market cant_run" in served.log[-1]
 
 
 def test_a_second_run_while_one_goes_is_turned_away(served):

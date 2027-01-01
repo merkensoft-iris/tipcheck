@@ -186,6 +186,33 @@ export interface MarketCard {
   meant_before: MeantBefore;
 }
 
+/** What card 4 draws: closes, the base on them and the days to mark. */
+export interface BreakoutChart {
+  closes: { day: string; close: number }[];
+  base: { start: string; end: string; top: number; bottom: number } | null;
+  breakout: string | null;
+  fell_back: string | null;
+}
+
+/** Card 4. Until the app has run the check, `state` is null and the counts are over the studies' answers. */
+export interface BreakoutsCard {
+  breakouts: Answered[];
+  count: number;
+  held: number;
+  /** Those whose 20 sessions are in, which alone can have held or not. */
+  finished: number;
+  open: number;
+  /** The studies' answers the app's run did not write over. */
+  earlier: { count: number; held: number };
+  /** Where the stock stood at its last stored close, or why that is not read. */
+  state: Answered | null;
+  chart: BreakoutChart | null;
+  run: Run | null;
+  meant_before: MeantBefore;
+  /** The studies' answer on buying breakouts; null when they do not cover this stock. */
+  no_edge: EvidenceLine | null;
+}
+
 /** The eight cards, as the store's read.report assembles them. Each carries its meant-before line. */
 export interface Report {
   company: Company;
@@ -201,7 +228,7 @@ export interface Report {
     run: Run | null;
     meant_before: MeantBefore;
   };
-  breakouts: { breakouts: Answered[]; count: number; held: number; run: Run | null; meant_before: MeantBefore };
+  breakouts: BreakoutsCard;
   vs_market: MarketCard;
   valuation: { latest: Answered | null; releases: Answered[]; with_a_pe: number; of: number; run: Run | null; meant_before: MeantBefore };
   balance_sheet: { latest: Answered | null; releases: Answered[]; run: Run | null; meant_before: MeantBefore };

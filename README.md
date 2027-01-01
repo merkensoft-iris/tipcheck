@@ -19,13 +19,15 @@ the first steps of the **recompute** of the 550's releases: results direction fr
 the store, both written through the store's save routine; and step 5, quality, balance sheet,
 shares and valuation read from the results XBRL files, fetched from NSE through `nsefilings` (built
 and tested on fixture files; the full fetch has not been run). And the first of the **checks**:
-the runner every check plugs into, and results quality, run from the app for the company picked,
-which fetches only the results filings the store already lists; and how price took past results and against
-the market, which read the day prices held and fetch nothing (see `libraries/tipcheckchecks/README.md`). One pull in
-the app brings the company's prices, then NIFTYBEES's (the Nifty 50 fund) and its sector index's. No live pull has been made yet; the tests use a fake
-Upstox. `bin/tipcheck-bhavcopy`, run by hand, fetches NSE's
-daily price files, and `bin/tipcheck-market` loads a folder of them already held, back to 2018, and works
-out the average and the median stock bought on any day, which those two checks read when they are there.
+the runner every check plugs into, and results quality, run from
+the app for the company picked, which fetches only the results filings the store already lists;
+and how price took past results, breakouts and base, and against the market, which read the day
+prices held and fetch nothing (see `libraries/tipcheckchecks/README.md`). One pull in the app
+brings the company's prices, then NIFTYBEES's (the Nifty 50 fund) and its sector index's. No live
+pull has been made yet; the tests use a fake Upstox. `bin/tipcheck-bhavcopy`, run by hand,
+fetches NSE's daily price files, and `bin/tipcheck-market` loads a folder of them already held,
+back to 2018, and works out the average and the median stock bought on any day, which cards 2 and
+5 read when they are there.
 See `docs/store.md` for the store's rules and [Layout](#layout) for where everything lives.
 
 | Package | What it is |
@@ -37,7 +39,7 @@ See `docs/store.md` for the store's rules and [Layout](#layout) for where everyt
 | `libraries/tipcheckmarket/` | The average and the median stock bought on any day, from a folder of NSE's daily files, with splits and bonuses from NSE's own list; kept in `market.sqlite`, apart from the store |
 | `libraries/tipcheckrecompute/` | The recompute of the 550 companies' releases, one module per step, writing through the store's save routine; so far step 1 (results direction from `financials.csv`, read from a path given on the command line, never fetched) and the pledge step. Its `README.md` names every difference from the study's own answers |
 | `libraries/tipcheckxbrl/` | Step 5 of the recompute: fetches the results XBRL files the store lists, reads them with v4's method, and saves the answers as `recomputed` (`bin/tipcheck-xbrl`; see its `README.md`) |
-| `libraries/tipcheckchecks/` | The checks as the app runs them for one company: the runner (one `check_run` per check, the progress the screen reads), what a stock is measured against, and, so far, results quality, how price took past results and against the market (see its `README.md`) |
+| `libraries/tipcheckchecks/` | The checks as the app runs them for one company: the runner (one `check_run` per check, the progress the screen reads), what a stock is measured against, and, so far, results quality, how price took past results, breakouts and against the market (see its `README.md`) |
 | `sidecar/` | The sidecar: the store's read queries, the Upstox price refresh and the run of the checks, over loopback HTTP, behind a per-launch token, for the app's main process only |
 | `incubation/tipcheck/` | The desktop app: Electron main, preload and renderer; the SidecarManager and its three launch modes; packaging |
 

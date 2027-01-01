@@ -13,7 +13,7 @@ days_to_reaction,Days from release to the reaction session,count,price_reaction,
 de,Borrowings over equity,x,balance_sheet,
 de_change,"Borrowings over equity, change over a year",pp,balance_sheet,
 deal_coverage,Block and bulk deal coverage,text,risks_news,
-depth,Depth of the base,pct,breakouts,"Top to bottom, as a share of the top"
+depth,Depth of the base,pct,breakouts,"Top to bottom, as a share of the bottom"
 direction,Direction,text,results_quality,"up, down or about the same, inside the 5% band"
 dist_250d_high,Distance from the 250-session high,pct,price_reaction,
 encumbered_change,"Encumbered share of all shares, change on the previous filing",pp,shareholding,"The change in encumbered_pct_of_all: pledged, non-disposal undertaking and other encumbrance together"

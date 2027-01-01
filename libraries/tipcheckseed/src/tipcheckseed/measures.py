@@ -160,7 +160,7 @@ _add("breakouts", "INR", {
     "breakout_close": ("Close on the breakout session", ""),
 })
 _add("breakouts", "pct", {
-    "depth": ("Depth of the base", "Top to bottom, as a share of the top"),
+    "depth": ("Depth of the base", "Top to bottom, as a share of the bottom"),
     "gain_10s": ("Gain by session 10", ""),
     "gain_20s": ("Gain by session 20", ""),
     "max_gain_20s": ("Best gain within 20 sessions", ""),

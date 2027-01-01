@@ -55,7 +55,7 @@ const STATE_MARK: Record<CheckStep["state"], Mark> = {
 };
 
 /** Checks that only read prices already held on this computer and fetch nothing. */
-const READS_HELD_PRICES: ReadonlySet<CardId> = new Set(["vs_market", "price_reaction"]);
+const READS_HELD_PRICES: ReadonlySet<CardId> = new Set(["price_reaction", "breakouts", "vs_market"]);
 
 export function mountChecks(doc: Document, bridge: Bridge, { el, track, reload, titles, runLine, registered }: ChecksHooks): Checks {
   const box = doc.getElementById("checks") as HTMLElement;

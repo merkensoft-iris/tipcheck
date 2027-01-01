@@ -2,7 +2,7 @@
 
 TipCheck's checks as the app runs them for the company the user picks: the runner every check plugs
 into, and the checks themselves. So far: **results quality** (card 1), **how price took past results**
-(card 2) and **against the market** (card 5).
+(card 2), **breakouts and base** (card 4) and **against the market** (card 5).
 The app's sidecar starts a run and relays its progress (`sidecar/README.md`); this package writes
 every answer and run through `tipcheckstore.save_run`, the only writer (`docs/store.md`).
 
@@ -21,6 +21,7 @@ progress.snapshot()   # {"running": False, "steps": [{"check_id": "results_quali
 | `releases.py` | What the checks that follow the price after a release share: which releases, what stops them, and the studies' answers they must not write over with a gap |
 | `checks/results_quality.py` | Card 1, live: fetch, step 1, step 5, one answer per release since 2018 |
 | `checks/price_reaction.py` | Card 2, live from the prices held: one answer per release since 2018 |
+| `checks/breakouts.py` | Card 4, live from the day prices held: one answer per breakout since 2018, and one for where the stock stands |
 | `checks/vs_market.py` | Card 5, live from the prices held: one answer per release since 2018 |
 
 ## The runner
@@ -181,6 +182,50 @@ has names of its own so the two are never taken for each other.
 
 **A demerger is not a split.** NSE lists no ratio for one. If the vendor's prices leave it in, a demerger that
 goes ex on a reaction session reads as a fall.
+
+## Breakouts and base
+
+Labelled `origin = app`, version `1.0.0`. It reads the company's current Upstox series from the store
+and fetches nothing: new prices come from "Pull the data", which needs the Upstox sign-in.
+
+The rule is the one both breakout studies used, so the evidence pack's lines describe what it finds:
+
+| | |
+|---|---|
+| Base | the **longest** run of 15 to 60 sessions, ending the session before, whose highest high is at most 12% above its lowest low and whose closes drift at most 4% of their mean (least-squares slope times length less one). It may not start before the last breakout |
+| Breakout | a close above the base's top, the close before at or under it; median traded value over the 50 sessions before (30 at least) of Rs 10 crore or more |
+| Held | no close at or under the old top in the 20 sessions after. Until all 20 are in it is `open`, never not held, even when it has already fallen back. A 5% rise is its own fact |
+
+**Answers.** `breakout/<date>` for each since 2018: `held`, `not_held`, `open`, or `series_ended` when
+the prices break off first. And `company`, where it stands at the last stored close:
+
+| `company` | When |
+|---|---|
+| `holding` | its latest breakout is under 20 sessions old, with no close back at or under the top |
+| `in_base` | a base ends at the last close |
+| `fell_back` | its latest breakout is under 20 sessions old and fell back, with no new base yet |
+| `none` | none of these |
+| no code, `before_price_history` | under 30 sessions of unbroken prices |
+| no code, `not_applicable` | it trades under Rs 10 crore a session: the studies' finding does not cover it |
+
+With no prices, or a split or bonus gone ex since they were pulled, the run is `cant_run` and the
+stored answers stay. A session not yet final is never read.
+
+**Where it differs from the studies**, because Upstox's bars do:
+
+- They carry no traded value, so close times volume stands in for it.
+- They are already adjusted for splits, so nothing is adjusted here. An opening 25% down or 60% up on
+  the close before starts a new series, where the studies took some of those for a split.
+- The studies started a new series after any missed session. A day bar does not say which days were
+  sessions, so here it takes more than a week without one.
+
+**The studies' answers.** One for a day this check also finds is superseded by version and kept in the
+history; the 2026 scan had called a breakout held only if it also rose 5%, and the long study stored
+unfinished ones as not held. The rest stay and are counted apart on the card. A breakout of this
+check's own that prices pulled again no longer show becomes `not_applicable`, with why.
+
+**Not computed here:** the return against the sector (`from_breakout_*_x_sec`), and against the Nifty
+(`_x_nb`, from the stored NIFTYBEES series) while the store holds none.
 
 ```sh
 python -m pytest libraries/tipcheckchecks
