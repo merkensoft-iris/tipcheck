@@ -4,6 +4,7 @@ release's news window, and that nothing is asked of NSE but its public archive f
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import date, timedelta
 from datetime import datetime
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 from checkstest import NOW, Got, Refused, company, evening, needs_seed, working_hours
 from checkstest import data_dir, no_network, nse, seeded_template, store  # noqa: F401  (pytest fixtures)
 from tipcheckchecks import announcements, nsearchive, registered, run_checks, surveillance
+from tipcheckchecks.runner import Finished
 from tipcheckchecks.announcements import IST
 from tipcheckchecks.checks.risks_news import VERSION, Sessions, window
 from tipcheckstore import read
@@ -244,6 +246,35 @@ def test_nses_refusal_stops_every_fetch(store, data_dir, nse):
     assert nse.urls == ["https://nsearchives.nseindia.com/content/cm/REG1_IND291226.csv"]
     assert "NSE refused" in _step(progress)["reason"]
     assert store.execute("SELECT outcome FROM source WHERE kind = ?", (nsearchive.REG1_KIND,)).fetchone()[0] == "refused"
+
+
+def test_a_refusal_whose_row_cannot_be_written_still_stops_the_later_checks(store, data_dir, nse, monkeypatch):
+    # The store locked by another writer just as NSE refuses: the check raises, with no Finished to hand
+    # back, and the runner must still know of the refusal so no later check in the run asks NSE.
+    _files(nse).answers[REG1] = Refused("http 403")
+    record = nsearchive.Session._record
+
+    def locked(self, want, outcome, sha, detail):
+        if outcome == "refused":
+            raise sqlite3.OperationalError("database is locked")
+        return record(self, want, outcome, sha, detail)
+
+    monkeypatch.setattr(nsearchive.Session, "_record", locked)
+    seen = {}
+
+    class Later:
+        check_id, version, title, card_order, params = "balance_sheet", "test/1", "A later check", 9, "{}"
+
+        def run(self, ctx):
+            seen.update(nse=ctx.nse, cli=ctx.nse_cli, missing=ctx.nse_missing)
+            return Finished("cant_run", "Looked.", "test")
+
+    progress = run_checks(store, company(store, "NAZARA"), data_dir, checks=[registered()["risks_news"], Later()],
+                          now=lambda: NOW, clock=evening, nse=nse, nse_cli=nse)
+    assert progress.snapshot()["steps"][0]["state"] == "failed"
+    assert (seen["nse"], seen["cli"]) == (None, None)
+    assert seen["missing"].startswith("NSE refused a request earlier in this run (http 403")
+    assert nse.urls == ["https://nsearchives.nseindia.com/content/cm/REG1_IND291226.csv"]
 
 
 def test_a_page_where_the_file_should_be_is_a_refusal(store, data_dir, nse):

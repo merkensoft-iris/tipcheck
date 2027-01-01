@@ -111,8 +111,11 @@ class RisksNews:
                 "so there is nothing to look up.",
                 "no current NSE symbol and no results filing since 2018 listed for this company",
             )
+        def refused(why: str) -> None:
+            ctx.nse_refused = why  # kept even if this check raises after it
+
         with nsearchive.session(conn, ctx.data_dir, ctx.nse, cli=ctx.nse_cli, nse_missing=ctx.nse_missing,
-                                now=ctx.now, clock=ctx.clock) as fetch:
+                                now=ctx.now, clock=ctx.clock, on_refused=refused) as fetch:
             ctx.say("Reading NSE's surveillance file")
             watch = _surveillance(ctx, fetch, symbols)
             ctx.say("Reading NSE's announcements feed")
@@ -314,7 +317,7 @@ class Pledge:
 
 def _pledge(conn: sqlite3.Connection, company_id: int) -> Pledge:
     """Step 6's answer for the latest quarter-end shareholding filing it can answer."""
-    found = pledges._company_answers(conn, company_id)  # step 6 itself, unchanged; nothing is saved here
+    found = pledges.company_answers(conn, company_id)  # step 6 itself, unchanged; nothing is saved here
     if not found or not found[0]:
         why = "no quarter-end shareholding filing with an encumbrance section in the store"
         return Pledge([Measure(n, status="unavailable", reason=why) for n in

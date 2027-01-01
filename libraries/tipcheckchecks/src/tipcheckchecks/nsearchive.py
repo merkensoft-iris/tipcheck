@@ -82,6 +82,14 @@ class Session:
     now: Callable[[], str]
     not_asked: str | None = None  # why nothing is asked, when nothing is
     refused: str | None = None
+    on_refused: Callable[[str], None] | None = None
+    """Told of NSE's refusal the moment it comes, before its `source` row is written, so the refusal
+    is kept (`Context.nse_refused`) even when that write, or anything after it, raises."""
+
+    def _refuse(self, why: str) -> None:
+        self.refused = why
+        if self.on_refused is not None:
+            self.on_refused(why)
 
     def get(self, want: Want) -> Fetched:
         """Ask for one file, unless this session may not ask; record the answer."""
@@ -94,14 +102,14 @@ class Session:
         try:
             res = self.cli.get(want.url, REFERER)
         except nse.client.Refused as exc:
-            self.refused = str(exc)
+            self._refuse(str(exc))
             return Fetched("refused", self._record(want, "refused", None, f"NSE refused: {exc}"), f"NSE refused: {exc}")
         except nse.client.MarketHours as exc:
             self.not_asked = str(exc)
             return Fetched("not_asked", detail=str(exc))
         if isinstance(res, nse.client.Got):
             if not want.looks_right(res.body):
-                self.refused = f"{want.url}: a 200 answer that is not the file asked for (a block page?)"
+                self._refuse(f"{want.url}: a 200 answer that is not the file asked for (a block page?)")
                 return Fetched("refused", self._record(want, "refused", None, f"NSE refused: {self.refused}"),
                                f"NSE refused: {self.refused}")
             path = self.data_dir / want.locator
@@ -141,6 +149,7 @@ def session(
     nse_missing: str | None,
     now: Callable[[], str],
     clock: Callable[[], datetime],
+    on_refused: Callable[[str], None] | None = None,
 ) -> Iterator[Session]:
     """A fetch session holding nsefilings' run lock, or one that asks nothing and says why."""
     if nse is None:
@@ -162,7 +171,7 @@ def session(
                           not_asked=f"another nsefilings run on this host holds {lock_path}")
             return
         try:
-            yield Session(conn, data_dir, nse, cli, now)
+            yield Session(conn, data_dir, nse, cli, now, on_refused=on_refused)
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
 

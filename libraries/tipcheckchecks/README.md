@@ -362,7 +362,9 @@ announcement is about, and what counts as a bad item, are the study's own rules,
 (`deal_coverage` says so); NSE's announcements before the feed copies held, which only its `/api/`
 lists and which is not asked. The three files are fetched as the results XBRL is: **NSE's public
 archive only**, through nsefilings' client, its host-wide pacing, its quiet hours and its stop at the
-first refusal, with nsefilings' run lock held.
+first refusal, with nsefilings' run lock held. A refusal stops the fetch even when its `refused` row
+cannot be written (a store locked by another writer): it is kept on the context (`Context.nse_refused`)
+the moment it comes, so no later check in the run asks NSE.
 
 The card's "what this has meant before" line is picked by what the check found
 (`tipcheckstore.read.risks_news_meant_before`): a bad item before the latest results, a pledge in the
