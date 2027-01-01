@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -193,8 +194,10 @@ class Sessions:
     days: tuple[date, ...]
 
 
-def _sessions(conn: sqlite3.Connection, isins: list[str]) -> Sessions | None:
-    """The sessions of the first series held of the Nifty, NIFTYBEES or the company, newest pull first."""
+def _sessions(conn: sqlite3.Connection, isins: list[str]) -> list[Sessions]:
+    """The sessions of each series held of the Nifty, NIFTYBEES and the company, in that order, newest
+    pull first."""
+    held = []
     for key in (*SESSION_SERIES, *(f"NSE_EQ|{isin}" for isin in isins)):
         row = conn.execute(
             "SELECT series_id FROM price_series WHERE instrument_key = ? AND interval = 'day'"
@@ -206,17 +209,17 @@ def _sessions(conn: sqlite3.Connection, isins: list[str]) -> Sessions | None:
         days = tuple(date.fromisoformat(r[0]) for r in conn.execute(
             "SELECT session_date FROM price_bar WHERE series_id = ? ORDER BY session_date", (row[0],)))
         if days:
-            return Sessions(row[0], key, days)
-    return None
+            held.append(Sessions(row[0], key, days))
+    return held
 
 
-def window(released_at: str, sessions: Sessions | None = None) -> tuple[date, date, Sessions | None]:
+def window(released_at: str, held: Sequence[Sessions] = ()) -> tuple[date, date, Sessions | None]:
     """The study's window: from the 10th session before the release session to the release day, and
-    the sessions it was counted from. Those are NSE's own, from day bars held, when they reach from
-    before the window to the release day; else weekdays stand in for them, and the window is one
-    session short for each exchange holiday in it."""
+    the sessions it was counted from. Those are NSE's own, from the first series held whose day bars
+    reach from before the window to the release day; when none does, weekdays stand in for them, and
+    the window is one session short for each exchange holiday in it."""
     day = datetime.fromisoformat(released_at).astimezone(IST).date()
-    if sessions is not None:
+    for sessions in held:
         at = next((i for i, d in enumerate(sessions.days) if d >= day), None)
         if at is not None and at >= WINDOW_SESSIONS:
             return sessions.days[at - WINDOW_SESSIONS], day, sessions
@@ -232,7 +235,7 @@ def window(released_at: str, sessions: Sessions | None = None) -> tuple[date, da
 
 
 def _release_answer(conn: sqlite3.Connection, company_id: int, release: Release, news: "News",
-                    sessions: Sessions | None = None) -> Answer | None:
+                    sessions: Sequence[Sessions] = ()) -> Answer | None:
     base = dict(company_id=company_id, check_id=CHECK_ID, subject=release.subject,
                 subject_date=release.period_end)
     inputs: list[tuple[str, int]] = [("filing", release.filing_id)]

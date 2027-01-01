@@ -221,15 +221,17 @@ HOLIDAY = date(2026, 10, 20)  # a holiday in these made-up bars, inside NAZARA's
 def test_the_window_counts_nses_sessions_not_weekdays():
     nifty = Sessions(1, "NSE_INDEX|Nifty 50", _weekdays(date(2026, 9, 1), date(2026, 10, 30), HOLIDAY))
     # Ten sessions before Monday 26 Oct, with no session on the 20th, reach back to Friday 9 Oct.
-    assert window("2026-10-26T23:46:00+05:30", nifty) == (date(2026, 10, 9), date(2026, 10, 26), nifty)
+    assert window("2026-10-26T23:46:00+05:30", [nifty]) == (date(2026, 10, 9), date(2026, 10, 26), nifty)
     # A Saturday release: its session is the Monday after, and the window ends on the day itself.
-    assert window("2026-10-24T10:00:00+05:30", nifty)[:2] == (date(2026, 10, 9), date(2026, 10, 24))
+    assert window("2026-10-24T10:00:00+05:30", [nifty])[:2] == (date(2026, 10, 9), date(2026, 10, 24))
 
 
 def test_without_day_bars_that_reach_the_window_weekdays_stand_in_and_say_so():
     assert window("2026-10-26T23:46:00+05:30") == (date(2026, 10, 12), date(2026, 10, 26), None)
     short = Sessions(1, "NSE_INDEX|Nifty 50", _weekdays(date(2026, 10, 19), date(2026, 10, 30)))
-    assert window("2026-10-26T23:46:00+05:30", short)[2] is None  # bars begin inside the window
+    assert window("2026-10-26T23:46:00+05:30", [short])[2] is None  # bars begin inside the window
+    stale = Sessions(1, "NSE_INDEX|Nifty 50", _weekdays(date(2026, 9, 1), date(2026, 10, 16)))
+    assert window("2026-10-26T23:46:00+05:30", [stale, short])[2] is None  # neither reaches it
 
 
 def test_a_release_window_is_counted_from_the_nifty_bars_the_store_holds(store, data_dir, nse):
@@ -244,6 +246,25 @@ def test_a_release_window_is_counted_from_the_nifty_bars_the_store_holds(store, 
     measures = _answer(store, company(store, "NAZARA"), "release/2026-09-30/C")["measures"]
     assert measures["window_from"]["text"] == "2026-10-09"
     assert measures["window_basis"]["text"] == "NSE sessions, from the day bars held for NSE_INDEX|Nifty 50"
+
+
+def test_a_nifty_series_that_stops_short_gives_way_to_niftybees(store, data_dir, nse):
+    held = {}
+    with store:
+        for key, last in (("NSE_INDEX|Nifty 50", date(2026, 10, 16)), ("NSE_EQ|INF204KB14I2", date(2026, 10, 30))):
+            held[key] = store.execute(
+                "INSERT INTO price_series (instrument_key, vendor, adjustment, first_date, last_date, fetched_at)"
+                " VALUES (?, 'upstox', 'vendor_adjusted', '2026-09-01', ?, '2026-10-31T18:00:00+05:30')",
+                (key, last.isoformat())).lastrowid
+            store.executemany("INSERT INTO price_bar (series_id, session_date, close) VALUES (?,?,?)",
+                              [(held[key], d.isoformat(), 100.0) for d in _weekdays(date(2026, 9, 1), last, HOLIDAY)])
+    _run(store, data_dir, _files(nse))
+    answer = _answer(store, company(store, "NAZARA"), "release/2026-09-30/C")
+    assert answer["measures"]["window_from"]["text"] == "2026-10-09"
+    assert answer["measures"]["window_basis"]["text"] == "NSE sessions, from the day bars held for NSE_EQ|INF204KB14I2"
+    series = [r[0] for r in store.execute("SELECT ref FROM result_input WHERE result_id = ? AND kind = 'series'",
+                                          (answer["result"]["result_id"],))]
+    assert series == [held["NSE_EQ|INF204KB14I2"]]
 
 
 def test_the_surveillance_file_is_read_by_column_name():
