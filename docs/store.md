@@ -156,8 +156,8 @@ new measurement is a new header with its own version, date and lines; a pack is 
 Each card shows one line, with its `n` and the pack's version and date (`read.meant_before`). Results
 quality picks its line by what it found, and says why none applies where the studies measured
 nothing like it. Breakouts shows two, how many held and how they did against the average stock, and
-says why neither applies to a stock that trades too thinly for the study; the other cards show the studies' plain answer for the card until their own check
-picks one.
+says why neither applies to a stock that trades too thinly for the study; the other cards show the
+studies' plain answer for the card until their own check picks one.
 
 **Computed at read time, never stored:** the tallies ("with 1, barely 5, against 2 of 8", "beat the
 Nifty 3 of 6"), the latest-quarter pick, rupee-crore display, pledged share from shares held, the
