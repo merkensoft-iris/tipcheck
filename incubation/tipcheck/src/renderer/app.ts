@@ -492,16 +492,17 @@ const beforeResults = (w: Answered | string): string =>
 const windowSaid = (w: Answered): string => {
   if (w.result.code === "flagged") return `Bad news ${beforeResults(w)}: ${w.measures.categories?.text ?? "flagged"}.`;
   if (w.result.code === "nothing flagged") return `Nothing flagged ${beforeResults(w)}.`;
+  if (w.result.status !== "ok") return `News ${beforeResults(w)} is not available${w.result.reason ? `: ${w.result.reason}` : ""}.`;
   return `News ${beforeResults(w)}: ${w.result.code ?? statusWords(w.result.status, w.result.reason)}.`;
 };
 
 /** Card 8's news windows: the newest results release's when it is answered, else the last one answered
- * (an older release's) and which newest release's window is missing. */
+ * (an older release's, if any) and the newest release whose window is missing. */
 function newsWindows(k: Report["risks_news"]): { latest: Answered | null; older: Answered | null; gap: string | null } {
   const flag = k.flags.filter((f) => f.result.subject.startsWith("release/")).at(-1) ?? null;
   const newest = k.newest_release;
   if (flag && newest && flag.result.subject_date === newest.period_end) return { latest: flag, older: null, gap: null };
-  return { latest: null, older: flag, gap: flag && newest ? beforeResults(newest.period_end) : null };
+  return { latest: null, older: flag, gap: newest ? beforeResults(newest.period_end) : null };
 }
 
 /** The one plain sentence at the top of a card: what the stored answers say, with no verdict. */
@@ -567,8 +568,15 @@ export function cardFinding(r: Report, card: CardId, held: Held | null = null): 
       const stages = risks?.measures.surveillance;
       const pledged = risks?.measures.encumbered_pct_of_promoter;
       const pledge = pledged?.status === "ok" && pledged.value ? pledged.value : null;
+      // Each part read says what it found; each part not read is named, so the line never reads as
+      // all clear over a part nobody looked at.
+      const newsRead = latest?.result.status === "ok";
+      const unread = [
+        pledged?.status === "ok" ? null : "promoter pledges",
+        stages?.status === "ok" ? null : "NSE's surveillance list",
+      ].filter((w): w is string => w !== null);
       let lead: string | null = null;
-      if (latest?.result.code === "flagged") lead = windowSaid(latest);
+      if (newsRead && latest?.result.code === "flagged") lead = windowSaid(latest);
       else if (pledge !== null && pledge >= 10) lead = `Promoters have pledged ${pct(pledge, { signed: false })} of their shares.`;
       else if (stages?.status === "ok" && stages.text && stages.text !== "none") lead = `On NSE's surveillance list: ${stages.text}.`;
       else if (pledge !== null) lead = `Promoters have pledged ${pct(pledge, { signed: false })} of their shares.`;
@@ -576,12 +584,21 @@ export function cardFinding(r: Report, card: CardId, held: Held | null = null): 
         const clear = [
           pledged?.status === "ok" ? "no promoter shares pledged" : null,
           stages?.status === "ok" ? "no surveillance stage" : null,
-          latest?.result.code === "nothing flagged" ? `nothing flagged ${beforeResults(latest)}` : null,
+          newsRead && latest?.result.code === "nothing flagged" ? `nothing flagged ${beforeResults(latest)}` : null,
         ].filter((w): w is string => w !== null);
-        lead = clear.length ? `${clear.join("; ").replace(/^./, (c) => c.toUpperCase())}.` : latest ? windowSaid(latest) : null;
+        lead = clear.length ? `${clear.join("; ").replace(/^./, (c) => c.toUpperCase())}.` : null;
       }
-      const parts = [lead, gap ? `News ${gap} is not available.` : null, older ? windowSaid(older) : null].filter((w): w is string => w !== null);
-      return parts.length ? text(parts.join(" "), gap !== null) : text("No news window checked for this company.", true);
+      const news = newsRead ? null
+        : latest ? windowSaid(latest)
+        : gap ? `News ${gap} is not available.`
+        : "No results release to read news against.";
+      const parts = [
+        lead,
+        unread.length ? `Not read: ${unread.join("; ")}.` : null,
+        news,
+        older ? windowSaid(older) : null,
+      ].filter((w): w is string => w !== null);
+      return text(parts.join(" "), unread.length > 0 || !newsRead);
     }
   }
 }

@@ -12,7 +12,8 @@ It is `flagged` when the company is at a surveillance stage or its promoters hav
 their shares.
 
 **News**, one answer per results release since 2018, subject `release/<period_end>/<basis>`: the
-study's window (results-reaction-18-v4: the 10 sessions before the release through the release day),
+study's window (results-reaction-18-v4: the 10 sessions before the release through the release day,
+counted from the day bars held, or weekdays when none reach it, `window_basis` saying which),
 read by the study's rules for a bad item (`..announcements`). A release whose window starts before
 22 Sep 2026 has no news archive (Phase 1 call 6 (a)), and says so. A later one is read from the
 announcements the store holds: the studies' import, and the items of NSE's announcements feed that
@@ -57,7 +58,8 @@ PARAMS = json.dumps(
         "surveillance": {"file": "REG1_IND", "stages": sorted(surveillance.STAGES.values())},
         "news": {
             "from": NEWS_FROM,
-            "window": f"{WINDOW_SESSIONS} weekdays before the release through the release day",
+            "window": f"{WINDOW_SESSIONS} NSE sessions before the release session through the release day",
+            "sessions": "the day bars held for the Nifty 50, NIFTYBEES or the company; else weekdays, said so",
             "rules": "results-reaction-18-v4 scripts/news.py, v4tab.py BAD",
             "sources": ["the studies' import", "NSE's announcements feed, as fetched"],
         },
@@ -74,7 +76,12 @@ NEW_MEASURES = (
     ("surveillance_as_of", "Surveillance file of", "date", CHECK_ID,
      "The session the surveillance file is named for; it carries the next session's state"),
     ("pledge_as_of", "Shareholding filing of", "date", CHECK_ID, "The quarter end of the shareholding filing read"),
+    ("window_basis", "Sessions counted from", "text", CHECK_ID,
+     "The day bars the news window's sessions were counted from, or that weekdays stood in for them"),
 )
+SESSION_SERIES = ("NSE_INDEX|Nifty 50", "NSE_EQ|INF204KB14I2")
+"""The market's own sessions: the benchmarks the app pulls from Upstox (`upstoxday.BENCHMARKS`), the
+Nifty 50 and NIFTYBEES. The company's own day bars come after them; a suspended day is not in those."""
 DEALS_NOT_READ = "block and bulk deals are not read by this version"
 
 
@@ -105,10 +112,11 @@ class RisksNews:
 
         ctx.say("Reading the pledges and each release's news window")
         pledge = _pledge(conn, ctx.company_id)
+        sessions = _sessions(conn, isins)
         answers = [_risks_answer(ctx.company_id, pledge, watch)]
         read, early, untimed, uncovered = 0, 0, 0, 0
         for release in releases:
-            answer = _release_answer(conn, ctx.company_id, release, news)
+            answer = _release_answer(conn, ctx.company_id, release, news, sessions)
             if answer is None:
                 uncovered += 1
                 continue
@@ -176,10 +184,42 @@ def _releases(conn: sqlite3.Connection, company_id: int) -> list[Release]:
     return list(out.values())
 
 
-def window(released_at: str) -> tuple[date, date]:
-    """The study's window: from the 10th session before the release session to the release day.
-    Weekdays stand in for sessions, so an exchange holiday in it reaches one day further back."""
+@dataclass(frozen=True)
+class Sessions:
+    """NSE's sessions, as the day bars of one series held in the store record them."""
+
+    series_id: int
+    instrument_key: str
+    days: tuple[date, ...]
+
+
+def _sessions(conn: sqlite3.Connection, isins: list[str]) -> Sessions | None:
+    """The sessions of the first series held of the Nifty, NIFTYBEES or the company, newest pull first."""
+    for key in (*SESSION_SERIES, *(f"NSE_EQ|{isin}" for isin in isins)):
+        row = conn.execute(
+            "SELECT series_id FROM price_series WHERE instrument_key = ? AND interval = 'day'"
+            " AND superseded_by IS NULL ORDER BY ifnull(last_date, '') DESC, series_id DESC LIMIT 1",
+            (key,),
+        ).fetchone()
+        if row is None:
+            continue
+        days = tuple(date.fromisoformat(r[0]) for r in conn.execute(
+            "SELECT session_date FROM price_bar WHERE series_id = ? ORDER BY session_date", (row[0],)))
+        if days:
+            return Sessions(row[0], key, days)
+    return None
+
+
+def window(released_at: str, sessions: Sessions | None = None) -> tuple[date, date, Sessions | None]:
+    """The study's window: from the 10th session before the release session to the release day, and
+    the sessions it was counted from. Those are NSE's own, from day bars held, when they reach from
+    before the window to the release day; else weekdays stand in for them, and the window is one
+    session short for each exchange holiday in it."""
     day = datetime.fromisoformat(released_at).astimezone(IST).date()
+    if sessions is not None:
+        at = next((i for i, d in enumerate(sessions.days) if d >= day), None)
+        if at is not None and at >= WINDOW_SESSIONS:
+            return sessions.days[at - WINDOW_SESSIONS], day, sessions
     session = day
     while session.weekday() >= 5:
         session += timedelta(days=1)
@@ -188,17 +228,20 @@ def window(released_at: str) -> tuple[date, date]:
         start -= timedelta(days=1)
         if start.weekday() < 5:
             back += 1
-    return start, day
+    return start, day, None
 
 
-def _release_answer(conn: sqlite3.Connection, company_id: int, release: Release, news: "News") -> Answer | None:
+def _release_answer(conn: sqlite3.Connection, company_id: int, release: Release, news: "News",
+                    sessions: Sessions | None = None) -> Answer | None:
     base = dict(company_id=company_id, check_id=CHECK_ID, subject=release.subject,
                 subject_date=release.period_end)
     inputs: list[tuple[str, int]] = [("filing", release.filing_id)]
     if not release.released_at:
         return Answer(**base, status="unavailable", inputs=inputs,
                       reason="the release time is not in the store, so its news window cannot be placed")
-    start, end = window(release.released_at)
+    start, end, basis = window(release.released_at, sessions)
+    if basis is not None:
+        inputs.append(("series", basis.series_id))
     if start.isoformat() < NEWS_FROM:
         return Answer(**base, status="unavailable", inputs=inputs,
                       reason=f"no news archive before 22 Sep 2026: this release's window starts {start.isoformat()}")
@@ -223,10 +266,13 @@ def _release_answer(conn: sqlite3.Connection, company_id: int, release: Release,
         return None
     inputs += [("source", c.source_id) for c in news.copies
                if c.covers_from and datetime.fromisoformat(c.covers_from) <= closes
-               and datetime.fromisoformat(c.fetched_at) >= opens]
+               and datetime.fromisoformat(c.covers_to) >= opens]
     measures = [
         Measure("window_from", text=start.isoformat()),
         Measure("window_to", text=end.isoformat()),
+        Measure("window_basis", text=f"NSE sessions, from the day bars held for {basis.instrument_key}"
+                if basis is not None else "weekdays: no day bars held reach this window, so an exchange "
+                "holiday in it leaves it one session short"),
         Measure("news_items", value=float(counted)),
         Measure("coverage", text="full" if full else "partial"),
         Measure("deal_coverage", status="not_computed", reason=DEALS_NOT_READ),
@@ -425,11 +471,12 @@ def _announcements(ctx: Context, fetch: nsearchive.Session, symbols: list[str], 
         path = ctx.data_dir / source["locator"]
         if not path.is_file():
             continue
-        items = announcements.parse_feed(path.read_bytes())
-        if isinstance(items, str):
+        feed = announcements.parse_feed(path.read_bytes())
+        if isinstance(feed, str):
             continue
-        news.copies.append(announcements.Copy(source["source_id"], source["fetched_at"], tuple(items)))
-        for item in items:
+        news.copies.append(announcements.Copy(source["source_id"], source["fetched_at"], feed.items,
+                                              feed.built, feed.unplaced))
+        for item in feed.items:
             if announcements.is_company(item, mine, names):
                 added += _keep(conn, ctx.company_id, item, source["source_id"])
     conn.commit()

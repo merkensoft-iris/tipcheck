@@ -1,7 +1,9 @@
 """NSE's corporate announcements feed, read for one company, and the study's reading of an item.
 
 The feed (`Online_announcements.xml`) holds NSE's latest announcements only: each copy fetched covers
-from its oldest item to the moment it was fetched, and nothing before. So what this computer knows
+from its oldest item to when it was built (its `lastBuildDate`, or the moment it was fetched if that
+is earlier or the feed gives none), and nothing before. A copy with an item whose time cannot be read
+covers nothing: that item could belong anywhere in it. So what this computer knows
 about a company's announcements is the copies it holds, and the stretches of time they cover
 (`coverage`) — a stretch between two copies that do not meet is not known.
 
@@ -19,6 +21,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -37,16 +40,38 @@ class Item:
 
 
 @dataclass(frozen=True)
+class Feed:
+    """One copy of the feed as read: its items, when NSE built it, and how many items had no
+    readable time."""
+
+    items: tuple[Item, ...]
+    built: str | None = None
+    unplaced: int = 0
+
+
+@dataclass(frozen=True)
 class Copy:
     """One fetched copy of the feed: its items and the stretch of time it covers."""
 
     source_id: int
     fetched_at: str
     items: tuple[Item, ...]
+    built: str | None = None
+    unplaced: int = 0
 
     @property
     def covers_from(self) -> str | None:
+        """None when the copy covers nothing: no items, or one it could not place in time."""
+        if self.unplaced:
+            return None
         return min((i.published_at for i in self.items), default=None)
+
+    @property
+    def covers_to(self) -> str:
+        """When the copy was built, or fetched if that is earlier or it gives no build time."""
+        if self.built is not None and _at(self.built) < _at(self.fetched_at):
+            return self.built
+        return self.fetched_at
 
 
 def looks_right(body: bytes) -> bool:
@@ -58,26 +83,36 @@ def equity_looks_right(body: bytes) -> bool:
     return body.lstrip(b"\xef\xbb\xbf").lstrip().upper().startswith(b"SYMBOL,NAME OF COMPANY")
 
 
-def parse_feed(body: bytes) -> list[Item] | str:
-    """The feed's items, or a string saying why it could not be read."""
+def parse_feed(body: bytes) -> Feed | str:
+    """The feed's items and build time, or a string saying why it could not be read."""
     if len(body) > MAX_BYTES:
         return "larger than any announcements feed"
     try:
         root = ET.fromstring(body)
     except ET.ParseError as exc:
         return f"not XML ({exc})"
-    items = []
+    items, unplaced = [], 0
     for node in root.iter("item"):
         when = (node.findtext("pubDate") or "").strip()
         try:
             published = datetime.strptime(when, "%d-%b-%Y %H:%M:%S").replace(tzinfo=IST)
         except ValueError:
-            continue  # an item with no readable time cannot be placed in any window
+            unplaced += 1  # cannot be placed in any window, so the copy covers nothing
+            continue
         text = " ".join((node.findtext("description") or "").split())
         subject = text.split("|SUBJECT:")[-1].strip() if "|SUBJECT:" in text else ""
         items.append(Item(published.isoformat(), " ".join((node.findtext("title") or "").split()),
                           subject, text, (node.findtext("link") or "").strip()))
-    return items
+    return Feed(tuple(items), _built(root.findtext("channel/lastBuildDate")), unplaced)
+
+
+def _built(text: str | None) -> str | None:
+    """The feed's `lastBuildDate` ("Mon, 21 Sep 2026 18:36:14 +0530") in IST; None when unreadable."""
+    try:
+        when = parsedate_to_datetime((text or "").strip())
+    except (TypeError, ValueError):
+        return None
+    return when.astimezone(IST).isoformat() if when.tzinfo else None
 
 
 def norm(name: str) -> str:
@@ -167,9 +202,9 @@ def categorize(subject: str, title: str, text: str) -> list[str]:
 def coverage(copies: list[Copy]) -> list[tuple[str, str]]:
     """The stretches of time the copies held cover, merged where one copy reaches back to the last.
 
-    A copy covers from its oldest item to when it was fetched. Two stretches that do not meet leave a
-    gap between them that nothing here knows about."""
-    spans = sorted((c.covers_from, c.fetched_at) for c in copies if c.covers_from is not None)
+    A copy covers from its oldest item to when it was built (`Copy.covers_to`). Two stretches that do
+    not meet leave a gap between them that nothing here knows about."""
+    spans = sorted((c.covers_from, c.covers_to) for c in copies if c.covers_from is not None)
     merged: list[list[str]] = []
     for start, end in spans:
         if merged and _at(start) <= _at(merged[-1][1]):

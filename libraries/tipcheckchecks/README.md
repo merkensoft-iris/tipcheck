@@ -90,14 +90,17 @@ Labelled `origin = app`, version `1.0.0`, no study. Two kinds of answer:
   evening of a session, for the next one): whether the company is at a GSM, long- or short-term ASM,
   ESM or insolvency stage, and NSE's other indicators on it (a default, encumbrance over 50%, loss
   making and so on), said beside the stages and not counted as a flag. A file already here is not
-  asked for again.
+  asked for again. A company row with a cell read here cut short or not a whole number is read as
+  nothing, with the reason, never as "no stage".
 
 The answer is `flagged` when the company is at a surveillance stage or its promoters have pledged any
 of their shares.
 
 **News**, one answer per results release since 2018 (subject `release/<period_end>/<basis>`), over the
-window results-reaction-18-v4 read: the 10 sessions before the release through the release day
-(weekdays stand in for sessions, so an exchange holiday reaches one day further back). What an
+window results-reaction-18-v4 read: the 10 sessions before the release through the release day. The
+sessions are NSE's own, from the day bars the store holds for the Nifty 50, NIFTYBEES or the company,
+when they reach back past the window; otherwise weekdays stand in for them (an exchange holiday in the
+window then leaves it one session short), and the answer's `window_basis` says which. What an
 announcement is about, and what counts as a bad item, are the study's own rules, unchanged, so a
 `flagged` window is what the evidence pack's line counted.
 
@@ -106,8 +109,9 @@ announcement is about, and what counts as a bad item, are the study's own rules,
 - A later one is read from the announcements the store holds: the studies' import, and the company's
   items from **NSE's announcements feed** (`Online_announcements.xml`), fetched at every run and kept
   as `news_item` rows. The feed holds NSE's latest announcements only, so each copy covers from its
-  oldest item to when it was fetched, and the copies held cover only the stretches where one reaches
-  back to the last. A window with a bad item is `flagged` whatever else it holds; one with none is
+  oldest item to when NSE built it (its `lastBuildDate`, or when it was fetched if that is earlier),
+  and the copies held cover only the stretches where one reaches back to the last. A copy with an
+  item whose time cannot be read covers nothing. A window with a bad item is `flagged` whatever else it holds; one with none is
   `nothing flagged` only when the copies held cover the whole of it. A window that is neither is not
   written, so its answer (the study's, for the Sep-2026 quarter) stays as it was, and the run is
   `partial` with the count.

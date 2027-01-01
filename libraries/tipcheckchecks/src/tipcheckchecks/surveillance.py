@@ -7,7 +7,9 @@ next session's state (the layout and that mapping were read off 191 of these fil
 trader-essence's `news/edge/sources/nse_reference`, 1 Jan - 12 Oct 2026).
 
 Columns are found by name. A file without the symbol column, or without one of the surveillance
-stages read here, is not this file, and is read as nothing rather than guessed past.
+stages read here, is not this file, and is read as nothing rather than guessed past. So is the
+company's own row when a cell read here is missing (a row cut short) or is not a whole number: the
+reason is said, and no stage is read as "none" from it.
 """
 
 from __future__ import annotations
@@ -67,20 +69,29 @@ def looks_right(body: bytes) -> bool:
     return body.lstrip(b"\xef\xbb\xbf").lstrip().startswith(b"ScripCode,Symbol")
 
 
-def _stage(raw: str | None) -> int | None:
-    text = (raw or "").strip()
+class Unreadable(ValueError):
+    """A cell read here that is missing, or is not a whole number."""
+
+
+def _stage(raw: str | None, column: str) -> int | None:
+    """The stage a cell holds; None for not applicable (100, or blank)."""
+    if raw is None:
+        raise Unreadable(f"the row is cut short before {column!r}")
+    text = raw.strip()
     if not text:
         return None
     try:
-        value = int(float(text))
+        value = float(text)
     except ValueError:
-        return None
-    return None if value == NOT_APPLICABLE else value
+        raise Unreadable(f"{column!r} holds {text[:40]!r}, not a number") from None
+    if value != int(value):
+        raise Unreadable(f"{column!r} holds {text[:40]!r}, not a whole number")
+    return None if int(value) == NOT_APPLICABLE else int(value)
 
 
 def read(body: bytes, symbols: list[str]) -> Reading | None | str:
     """The first of `symbols` the file lists; None when it lists none of them; a string saying why
-    when the file is not the surveillance file."""
+    when the file is not the surveillance file, or the company's row in it cannot be read."""
     text = body.decode("utf-8-sig", "replace")
     rows = csv.DictReader(io.StringIO(text))
     header = [h.strip() for h in rows.fieldnames or []]
@@ -94,7 +105,11 @@ def read(body: bytes, symbols: list[str]) -> Reading | None | str:
         symbol = (row.get("Symbol") or "").strip().upper()
         if symbol not in wanted or symbol in found:
             continue
-        stages = tuple((name, s) for h, name in STAGES.items() if (s := _stage(row.get(h))) is not None)
-        indicators = tuple(words for h, words in INDICATORS.items() if h in header and _stage(row.get(h)) is not None)
+        try:
+            stages = tuple((name, s) for h, name in STAGES.items() if (s := _stage(row.get(h), h)) is not None)
+            indicators = tuple(words for h, words in INDICATORS.items()
+                               if h in header and _stage(row.get(h), h) is not None)
+        except Unreadable as exc:
+            return f"{symbol}'s row cannot be read: {exc}"
         found[symbol] = Reading(symbol, (row.get("Series") or "").strip(), stages, indicators)
     return next((found[s] for s in wanted if s in found), None)

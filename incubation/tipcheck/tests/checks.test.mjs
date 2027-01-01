@@ -226,8 +226,8 @@ test("card 8 leads with a bad item, then a pledge of 10% or more, then a surveil
     },
   }, "risks_news");
   assert.equal(finding({ pledged: 30, stage: "GSM stage 1", window: "flagged" }).text, "Bad news before the Jul–Sep 2026 results: management exit: CEO/MD/CFO.");
-  assert.match(finding({ pledged: 11.1, stage: "long-term ASM stage 2" }).text, /^Promoters have pledged 11\.1% of their shares\.$/);
-  assert.equal(finding({ pledged: 5, stage: "long-term ASM stage 2" }).text, "On NSE's surveillance list: long-term ASM stage 2.");
+  assert.match(finding({ pledged: 11.1, stage: "long-term ASM stage 2", window: "nothing flagged" }).text, /^Promoters have pledged 11\.1% of their shares\.$/);
+  assert.equal(finding({ pledged: 5, stage: "long-term ASM stage 2", window: "nothing flagged" }).text, "On NSE's surveillance list: long-term ASM stage 2.");
   assert.match(finding({ pledged: 5, stage: "none", window: "nothing flagged" }).text, /^Promoters have pledged 5\.0% of their shares\.$/);
   assert.equal(finding({ pledged: 0, stage: "none", window: "nothing flagged" }).text, "No promoter shares pledged; no surveillance stage; nothing flagged before the Jul–Sep 2026 results.");
   // A newer release whose window is not answered: the older window is named by its quarter, never as the latest.
@@ -235,4 +235,33 @@ test("card 8 leads with a bad item, then a pledge of 10% or more, then a surveil
   assert.equal(stale.text, "No promoter shares pledged; no surveillance stage. News before the Oct–Dec 2026 results is not available. Bad news before the Jul–Sep 2026 results: management exit: CEO/MD/CFO.");
   assert.equal(stale.missing, true);
   assert.equal(finding({ pledged: 0, stage: "none", window: "nothing flagged", newest: "2026-12-31" }).text, "No promoter shares pledged; no surveillance stage. News before the Oct–Dec 2026 results is not available. Nothing flagged before the Jul–Sep 2026 results.");
+});
+
+test("card 8 never reads all clear over a part it did not read: it names each one", () => {
+  const ok = (m) => ({ value: null, text: null, status: "ok", reason: null, ...m });
+  const unknown = { value: null, text: null, status: "unavailable", reason: "NSE refused the file" };
+  const window = (status, code, reason = null) => ({ result: { subject: "release/2026-09-30/C", subject_date: "2026-09-30", code, status, reason }, measures: {} });
+  const finding = ({ pledged = unknown, stage = unknown, flags = [], risks = true }) => cardFinding({
+    risks_news: {
+      flags,
+      risks: risks ? { result: { subject: "company", code: null, status: "ok", reason: null }, measures: { encumbered_pct_of_promoter: pledged, surveillance: stage } } : null,
+      newest_release: { subject: "release/2026-09-30/C", period_end: "2026-09-30" },
+    },
+  }, "risks_news");
+  // The surveillance file was not read: no pledge and nothing flagged is not all clear.
+  const noStage = finding({ pledged: ok({ value: 0 }), flags: [window("ok", "nothing flagged")] });
+  assert.equal(noStage.text, "No promoter shares pledged; nothing flagged before the Jul–Sep 2026 results. Not read: NSE's surveillance list.");
+  assert.equal(noStage.missing, true);
+  // The newest release's window was not read: the news is said to be missing, not left out.
+  const noNews = finding({ pledged: ok({ value: 0 }), stage: ok({ text: "none" }), flags: [window("unavailable", null, "no news archive before 22 Sep 2026")] });
+  assert.equal(noNews.text, "No promoter shares pledged; no surveillance stage. News before the Jul–Sep 2026 results is not available: no news archive before 22 Sep 2026.");
+  assert.equal(noNews.missing, true);
+  // Nothing read at all: each part is named.
+  assert.equal(finding({ risks: false }).text, "Not read: promoter pledges; NSE's surveillance list. News before the Jul–Sep 2026 results is not available.");
+  // A pledge leads, and the unread surveillance list is still named.
+  assert.equal(finding({ pledged: ok({ value: 30 }), flags: [window("ok", "nothing flagged")] }).text, "Promoters have pledged 30.0% of their shares. Not read: NSE's surveillance list.");
+  // Every part read and clear: the only all-clear line, and not marked missing.
+  const clear = finding({ pledged: ok({ value: 0 }), stage: ok({ text: "none" }), flags: [window("ok", "nothing flagged")] });
+  assert.equal(clear.text, "No promoter shares pledged; no surveillance stage; nothing flagged before the Jul–Sep 2026 results.");
+  assert.equal(clear.missing, false);
 });

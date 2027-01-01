@@ -4,6 +4,7 @@ release's news window, and that nothing is asked of NSE but its public archive f
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
 from datetime import datetime
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from checkstest import NOW, Got, Refused, company, evening, needs_seed, working_
 from checkstest import data_dir, no_network, nse, seeded_template, store  # noqa: F401  (pytest fixtures)
 from tipcheckchecks import announcements, nsearchive, registered, run_checks, surveillance
 from tipcheckchecks.announcements import IST
-from tipcheckchecks.checks.risks_news import VERSION, window
+from tipcheckchecks.checks.risks_news import VERSION, Sessions, window
 from tipcheckstore import read
 
 pytestmark = needs_seed
@@ -117,6 +118,7 @@ def test_a_bad_item_in_the_window_flags_the_release(store, data_dir, nse):
     assert measures["categories"]["text"] == "management exit: CEO/MD/CFO; management exit: other director/KMP"
     assert measures["news_items"]["value"] == 3 and measures["coverage"]["text"] == "partial"
     assert measures["deal_coverage"]["status"] == "not_computed"
+    assert measures["window_basis"]["text"].startswith("weekdays: no day bars held reach this window")
     # The study's answer moved into the trail, as a new check version does.
     kept = store.execute("SELECT why, version FROM result_superseded WHERE result_id = ?",
                          (result["result_id"],)).fetchone()
@@ -139,6 +141,7 @@ def test_a_window_the_copies_held_cover_reads_nothing_flagged(store, data_dir, n
     copy = "raw/nse/announcements/Online_announcements.20261030T200000.xml"
     (data_dir / copy).parent.mkdir(parents=True)
     body = (FIXTURES / "Online_announcements.20260921.xml").read_bytes().replace(b"21-Sep-2026", b"01-Oct-2026")
+    body = body.replace(b"Mon, 21 Sep 2026 18:36:14", b"Fri, 30 Oct 2026 19:55:00")  # built just before the fetch
     (data_dir / copy).write_bytes(body)
     with store:
         store.execute("INSERT INTO source (kind, locator, sha256, fetched_at, outcome) VALUES (?,?,?,?,?)",
@@ -203,10 +206,44 @@ def test_a_second_run_with_nothing_new_writes_no_answer(store, data_dir, nse):
 # --- the pieces ----------------------------------------------------------------------------------
 
 
-def test_the_window_is_the_ten_weekdays_before_the_release_through_its_day():
-    assert window("2026-10-26T23:46:00+05:30") == (datetime(2026, 10, 12).date(), datetime(2026, 10, 26).date())
+def _weekdays(first, last, *holidays):
+    day, out = first, []
+    while day <= last:
+        if day.weekday() < 5 and day not in holidays:
+            out.append(day)
+        day += timedelta(days=1)
+    return tuple(out)
+
+
+HOLIDAY = date(2026, 10, 20)  # a holiday in these made-up bars, inside NAZARA's Sep-2026 window
+
+
+def test_the_window_counts_nses_sessions_not_weekdays():
+    nifty = Sessions(1, "NSE_INDEX|Nifty 50", _weekdays(date(2026, 9, 1), date(2026, 10, 30), HOLIDAY))
+    # Ten sessions before Monday 26 Oct, with no session on the 20th, reach back to Friday 9 Oct.
+    assert window("2026-10-26T23:46:00+05:30", nifty) == (date(2026, 10, 9), date(2026, 10, 26), nifty)
     # A Saturday release: its session is the Monday after, and the window ends on the day itself.
-    assert window("2026-10-24T10:00:00+05:30") == (datetime(2026, 10, 12).date(), datetime(2026, 10, 24).date())
+    assert window("2026-10-24T10:00:00+05:30", nifty)[:2] == (date(2026, 10, 9), date(2026, 10, 24))
+
+
+def test_without_day_bars_that_reach_the_window_weekdays_stand_in_and_say_so():
+    assert window("2026-10-26T23:46:00+05:30") == (date(2026, 10, 12), date(2026, 10, 26), None)
+    short = Sessions(1, "NSE_INDEX|Nifty 50", _weekdays(date(2026, 10, 19), date(2026, 10, 30)))
+    assert window("2026-10-26T23:46:00+05:30", short)[2] is None  # bars begin inside the window
+
+
+def test_a_release_window_is_counted_from_the_nifty_bars_the_store_holds(store, data_dir, nse):
+    with store:
+        series = store.execute(
+            "INSERT INTO price_series (instrument_key, vendor, adjustment, first_date, last_date, fetched_at)"
+            " VALUES ('NSE_INDEX|Nifty 50', 'upstox', 'vendor_adjusted', '2026-09-01', '2026-10-30',"
+            " '2026-10-31T18:00:00+05:30')").lastrowid
+        store.executemany("INSERT INTO price_bar (series_id, session_date, close) VALUES (?,?,?)",
+                          [(series, d.isoformat(), 100.0) for d in _weekdays(date(2026, 9, 1), date(2026, 10, 30), HOLIDAY)])
+    _run(store, data_dir, _files(nse))
+    measures = _answer(store, company(store, "NAZARA"), "release/2026-09-30/C")["measures"]
+    assert measures["window_from"]["text"] == "2026-10-09"
+    assert measures["window_basis"]["text"] == "NSE sessions, from the day bars held for NSE_INDEX|Nifty 50"
 
 
 def test_the_surveillance_file_is_read_by_column_name():
@@ -224,9 +261,21 @@ def test_the_surveillance_file_is_read_by_column_name():
     assert surveillance.read(latest, ["NAZARA"]).stage_words == "none"
 
 
+def test_a_cell_that_is_not_a_number_or_a_row_cut_short_is_unreadable_not_none():
+    header, nazara = (FIXTURES / "REG1_IND311226.csv").read_bytes().split(b"\n")[:2]
+    garbled = nazara.replace(b",EQ,100,", b",EQ,II,", 1)  # the GSM cell
+    assert surveillance.read(header + b"\n" + garbled + b"\n", ["NAZARA"]) == (
+        "NAZARA's row cannot be read: 'GSM' holds 'II', not a number")
+    short = b",".join(nazara.split(b",")[:7])  # ends after the long-term ASM cell
+    said = surveillance.read(header + b"\n" + short + b"\n", ["NAZARA"])
+    assert said == "NAZARA's row cannot be read: the row is cut short before 'Short_Term_Additional_Surveillance_Measure (Short Term ASM)'"
+
+
 def test_the_feed_is_read_and_each_item_placed_in_ist():
-    items = announcements.parse_feed((FIXTURES / "Online_announcements.20260921.xml").read_bytes())
-    assert len(items) == 16  # NSE's own feed, trimmed
+    feed = announcements.parse_feed((FIXTURES / "Online_announcements.20260921.xml").read_bytes())
+    items = feed.items
+    assert len(items) == 16 and feed.unplaced == 0  # NSE's own feed, trimmed
+    assert feed.built == "2026-09-21T18:36:14+05:30"  # its lastBuildDate, "Mon, 21 Sep 2026 18:36:14 +0530"
     first = items[0]
     assert first.published_at == "2026-09-21T18:35:37+05:30" and first.company == "Saraswati Saree Depot Limited"
     assert first.subject == "Trading Window"
@@ -258,6 +307,25 @@ def test_copies_that_meet_cover_one_stretch_and_a_gap_is_left_a_gap():
     day = lambda d, h: datetime(2026, 10, d, h, tzinfo=IST)  # noqa: E731
     assert announcements.covered(spans, day(2, 0), day(5, 23))
     assert not announcements.covered(spans, day(5, 0), day(9, 23))
+
+
+def test_a_copy_with_an_item_it_cannot_place_in_time_covers_nothing():
+    body = (FIXTURES / "Online_announcements.20260921.xml").read_bytes()
+    garbled = body.replace(b"<pubDate>21-Sep-2026 18:35:34</pubDate>", b"<pubDate>sometime</pubDate>", 1)
+    feed = announcements.parse_feed(garbled)
+    assert (len(feed.items), feed.unplaced) == (15, 1)
+    copy = announcements.Copy(1, "2026-09-21T18:40:00+05:30", feed.items, feed.built, feed.unplaced)
+    assert copy.covers_from is None and announcements.coverage([copy]) == []
+
+
+def test_a_copy_covers_only_to_when_nse_built_it():
+    feed = announcements.parse_feed((FIXTURES / "Online_announcements.20260921.xml").read_bytes())
+    # Fetched three hours after NSE built it: the three hours between are not covered.
+    late = announcements.Copy(1, "2026-09-21T21:36:14+05:30", feed.items, feed.built, feed.unplaced)
+    assert announcements.coverage([late]) == [("2026-09-21T18:18:47+05:30", "2026-09-21T18:36:14+05:30")]
+    # Built after it was fetched (a clock ahead of this one): the fetch time bounds it.
+    early = announcements.Copy(1, "2026-09-21T18:30:00+05:30", feed.items, feed.built, feed.unplaced)
+    assert early.covers_to == "2026-09-21T18:30:00+05:30"
 
 
 def test_the_check_is_registered_after_results_quality():
