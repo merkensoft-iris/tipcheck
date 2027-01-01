@@ -25,18 +25,18 @@ from __future__ import annotations
 import json
 
 from tipcheckxbrl import method
-from tipcheckxbrl.run import Label, recompute_company
+from tipcheckxbrl.run import BALANCE_SHEET_VERSION, Label, recompute_company
 
 from ..runner import ORIGIN, Context, Finished
 from ..xbrlfetch import FETCH_SINCE, fetch_missing
 
 CHECK_ID = "balance_sheet"
 VERSION = "1.0.0"
-"""The app's own version: step 5's balance sheet (`recompute-v3v4/2`), for releases from 2018."""
+"""The app's own version: step 5's balance sheet (`BALANCE_SHEET_VERSION`), for releases from 2018."""
 SINCE = "2018-01-01"
 
 PARAMS = json.dumps(
-    {"since": SINCE, "fetch_since": FETCH_SINCE, "step5": {"method": "recompute-v3v4/2", **method.PARAMS}},
+    {"since": SINCE, "fetch_since": FETCH_SINCE, "step5": {"method": BALANCE_SHEET_VERSION, **method.PARAMS}},
     sort_keys=True,
     separators=(",", ":"),
 )
