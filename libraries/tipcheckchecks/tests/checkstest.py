@@ -21,7 +21,9 @@ from types import SimpleNamespace
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-for package in ("tipcheckstore", "tipcheckrecompute", "tipcheckxbrl", "tipcheckchecks"):
+for package in (
+    "tipcheckstore", "tipcheckrecompute", "tipcheckxbrl", "upstoxday", "nsebhavcopy", "tipcheckmarket", "tipcheckchecks",
+):
     sys.path.insert(0, str(ROOT / "libraries" / package / "src"))
 
 from tipcheckstore import connect, read  # noqa: E402

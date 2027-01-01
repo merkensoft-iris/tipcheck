@@ -360,29 +360,50 @@ def card_breakouts(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
     }
 
 
+MARKETS = ("nb", "sec", "avg", "med")
+"""What a stock is read against, as the measures spell it: the Nifty, its sector's index, the average
+stock and the median stock bought the same day."""
+
+
 def card_vs_market(conn: sqlite3.Connection, company_id: int, windows=(21, 63)) -> dict[str, Any]:
-    """Card 5: "beat the Nifty 3 of 6" — one tally per forward window, over complete windows only."""
-    out: dict[str, Any] = {
-        "windows": {},
+    """Card 5: "beat the Nifty 3 of 6" — one tally per forward window, over complete windows only, and
+    the same for the sector, the average stock and the median one (`against`).
+
+    `followed` is the latest release with a complete first window, whose figures the card shows, and
+    `latest` the latest release of all. `app` counts the releases the app answered and `studies` those
+    that are still the studies' own, which know no average stock.
+    """
+    rule = "complete windows only; a window that is not over yet is too recent and is not counted"
+    rows = answers(conn, company_id, "vs_market", subject_like="release/%")
+
+    def tally(window: int, market: str) -> Tally:
+        found = [row["measures"].get(f"fwd{window}_x_{market}") for row in rows]
+        complete = [m["value"] for m in found if m is not None and m["status"] == "ok" and m["value"] is not None]
+        return Tally({"beat": sum(1 for value in complete if value > 0)}, len(complete), rule)
+
+    def followed(row: dict[str, Any]) -> bool:
+        stock = row["measures"].get(f"fwd{windows[0]}_ret")
+        return stock is not None and stock["status"] == "ok"
+
+    imported = {row["run_id"] for row in conn.execute(
+        "SELECT run_id FROM check_run WHERE company_id = ? AND check_id = 'vs_market' AND origin = 'study_import'",
+        (company_id,))}
+    studies = sum(1 for row in rows if row["result"]["run_id"] in imported)
+    return {
+        "windows": {window: tally(window, "nb") for window in windows},
+        "against": {window: {market: tally(window, market) for market in MARKETS} for window in windows},
+        "latest": rows[-1] if rows else None,
+        "followed": next((row for row in reversed(rows) if followed(row)), None),
+        "app": len(rows) - studies,
+        "studies": studies,
+        # The releases with no window to count, each with which kind of gap it is and why.
+        "gaps": [
+            {key: row["result"][key] for key in ("subject", "subject_date", "status", "reason")}
+            for row in rows if row["result"]["status"] != "ok"
+        ],
         "run": latest_run(conn, company_id, "vs_market"),
         "meant_before": meant_before(conn, CARD_LINES["vs_market"]),
     }
-    for window in windows:
-        rows = measure_values(conn, company_id, "vs_market", f"fwd{window}_x_nb")
-        complete = [r for r in rows if r["status"] == "ok" and r["value"] is not None]
-        out["windows"][window] = Tally(
-            {"beat": sum(1 for r in complete if r["value"] > 0)},
-            len(complete),
-            "complete windows only; a window the seal cut is too_recent and is not counted",
-        )
-    # The releases with no window to count, each with which kind of gap it is and why.
-    out["gaps"] = conn.execute(
-        "SELECT subject, subject_date, status, reason FROM result"
-        " WHERE company_id = ? AND check_id = 'vs_market' AND status <> 'ok'"
-        " ORDER BY ifnull(subject_date, ''), subject",
-        (company_id,),
-    ).fetchall()
-    return out
 
 
 def card_valuation(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:

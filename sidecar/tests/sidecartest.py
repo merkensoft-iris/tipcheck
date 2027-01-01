@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "libraries" / "tipcheckstore" / "src"))
 sys.path.insert(0, str(ROOT / "libraries" / "upstoxday" / "src"))
-for package in ("tipcheckrecompute", "tipcheckxbrl", "tipcheckchecks"):
+for package in ("nsebhavcopy", "tipcheckmarket", "tipcheckrecompute", "tipcheckxbrl", "tipcheckchecks"):
     sys.path.insert(0, str(ROOT / "libraries" / package / "src"))
 sys.path.insert(0, str(ROOT / "sidecar" / "src"))
 

@@ -152,6 +152,27 @@ export interface MeantBefore {
   pack: { version: string | null; dated: string | null };
 }
 
+/** What a stock is read against: the Nifty, its sector's index, the average stock and the median stock. */
+export type MarketId = "nb" | "sec" | "avg" | "med";
+
+/** Card 5. Windows are keyed by their length in sessions: 21 is about a month, 63 about a quarter. */
+export interface MarketCard {
+  /** How often it beat the Nifty. */
+  windows: Record<string, Tally>;
+  /** How often it beat each of the four. */
+  against: Record<string, Record<MarketId, Tally>>;
+  latest: Answered | null;
+  /** The latest release followed for a full month: the one whose figures the card shows. */
+  followed: Answered | null;
+  /** How many releases the app answered, and how many still have the studies' answer. */
+  app: number;
+  studies: number;
+  /** The releases with no window to count, and which kind of gap each is. */
+  gaps: { subject: string; subject_date: string | null; status: string; reason: string | null }[];
+  run: Run | null;
+  meant_before: MeantBefore;
+}
+
 /** The eight cards, as the store's read.report assembles them. Each carries its meant-before line. */
 export interface Report {
   company: Company;
@@ -168,13 +189,7 @@ export interface Report {
     meant_before: MeantBefore;
   };
   breakouts: { breakouts: Answered[]; count: number; held: number; run: Run | null; meant_before: MeantBefore };
-  vs_market: {
-    windows: Record<string, Tally>;
-    /** The releases with no window to count, and which kind of gap each is. */
-    gaps: { subject: string; subject_date: string | null; status: string; reason: string | null }[];
-    run: Run | null;
-    meant_before: MeantBefore;
-  };
+  vs_market: MarketCard;
   valuation: { latest: Answered | null; releases: Answered[]; with_a_pe: number; of: number; run: Run | null; meant_before: MeantBefore };
   balance_sheet: { latest: Answered | null; releases: Answered[]; run: Run | null; meant_before: MeantBefore };
   risks_news: {
@@ -270,6 +285,15 @@ export interface Held {
     others: (HeldSpan & { instrument_key: string; vendor: string })[];
   };
   benchmarks: Record<string, HeldSpan>;
+  /** What a pull brings after the company's own prices, in order, by its key in `benchmarks`. */
+  pulls: PulledWith[];
+  /** Why there is no sector index among them; null when there is one. */
+  no_sector_index: string | null;
+}
+
+export interface PulledWith {
+  route: string;
+  name: string;
 }
 
 /** One check's line on "Run the checks", as the sidecar's runner reports it. */
@@ -334,6 +358,15 @@ export interface PriceRefresh {
   requests: number;
 }
 
+/** How one of the prices pulled after the company's own ended. */
+export type BenchmarkPull = PulledWith &
+  ({ state: "came"; result: PriceRefresh } | { state: "failed"; error: string; reason: string | null } | { state: "not_asked" });
+
+/** What one press of "Pull prices" did: the company's own prices, then what came after them. */
+export interface Pulled extends PriceRefresh {
+  benchmarks: BenchmarkPull[];
+}
+
 /**
  * Upstox sign-in, as main tells the renderer about it. Main holds the app's keys and the access token
  * (in the OS keychain) and never sends either here: this is the whole of what the renderer learns.
@@ -383,8 +416,8 @@ export interface Bridge {
   history(companyId: number, checkId: string): Promise<Answer<HistoryView>>;
   /** What the store holds for the company. Reads only. */
   held(companyId: number): Promise<Answer<Held>>;
-  /** Bring the company's day prices up to date from Upstox: over a minute at worst. */
-  pullPrices(companyId: number): Promise<Answer<PriceRefresh>>;
+  /** Bring up to date from Upstox the company's day prices, then the Nifty fund's and its sector index's: minutes at worst. */
+  pullPrices(companyId: number): Promise<Answer<Pulled>>;
   /** The checks the app runs for the company, and how far its latest run got. Reads only. */
   checks(companyId: number): Promise<Answer<ChecksView>>;
   /** Start the checks for the company; answered at once, then followed with `checks`. */

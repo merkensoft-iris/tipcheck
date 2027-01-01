@@ -1,7 +1,7 @@
 # tipcheckchecks
 
 TipCheck's checks as the app runs them for the company the user picks: the runner every check plugs
-into, and the checks themselves. The first, and so far the only, is **results quality** (card 1).
+into, and the checks themselves. So far: **results quality** (card 1) and **against the market** (card 5).
 The app's sidecar starts a run and relays its progress (`sidecar/README.md`); this package writes
 every answer and run through `tipcheckstore.save_run`, the only writer (`docs/store.md`).
 
@@ -16,13 +16,15 @@ progress.snapshot()   # {"running": False, "steps": [{"check_id": "results_quali
 | Module | What it is |
 |---|---|
 | `runner.py` | Finds the checks, runs them in card order, and keeps the one-`check_run`-per-check rule and the progress the screen reads |
+| `benchmarks.py` | What a stock is measured against over the same days, for any check to import: the Nifty, its sector's index, the average and the median stock |
 | `checks/results_quality.py` | Card 1, live: fetch, step 1, step 5, one answer per release since 2018 |
+| `checks/vs_market.py` | Card 5, live from the prices held: one answer per release since 2018 |
 
 ## The runner
 
 A check is a module in `checks/` that defines `CHECK`, an object with `check_id`, `version`, `title`,
 `card_order`, `params` (JSON text) and `run(ctx) -> Finished`. The runner finds every such module by
-itself, so a later check (T14-T20) is one new module and nothing else changes.
+itself, so a later check is one new module and nothing else changes.
 
 For every check, whatever it does, the runner:
 
@@ -73,6 +75,50 @@ Step 1 from the store agrees with the studies' direction on every NAZARA, PVRINO
 NSE (its listing API) is not part of this version, so a filing after the seed's harvest, or a company
 the harvest did not cover, has nothing to fetch, and the run says so. Prices are not read: this card
 takes none.
+
+## Against the market
+
+Labelled `origin = app`, version `1.0.0`. It reads prices already on this computer and fetches nothing.
+
+**Each results release since 2018 is one answer.** The stock is bought at the close of the first session
+it traded on once the release was out (before 15:30 IST, that day's; otherwise the next), and held for 5,
+10, 21, 42 and 63 sessions. Over the very same days stand:
+
+| Measure | What it is |
+|---|---|
+| `fwd<w>_ret` | the stock |
+| `fwd<w>_nb`, `_x_nb` | the Nifty, as NIFTYBEES (the Nifty 50 fund), the studies' stand-in for it; and the stock less it |
+| `fwd<w>_sec`, `_x_sec` | NSE's index of the company's sector (`upstoxday.SECTOR_INDICES`); `sector_index` names it |
+| `fwd<w>_avg`, `_x_avg` | the average NSE stock bought the same day, by `libraries/tipcheckmarket`'s rule |
+| `fwd<w>_med`, `_x_med` | the median stock: half did better, half worse |
+| `fwd<w>_avg_stocks`, `_avg_unexplained`, `_avg_under_1` | how many were averaged, and left out for a price jump NSE's lists do not explain or for a price under 1 rupee |
+
+`fwd_bought` and `fwd<w>_end` are the two days. Sessions are counted over every day any of the held prices
+knows. NIFTYBEES keeps its dividends and the other three leave them out, as the stock's own prices do.
+
+**What is not there says so:**
+
+| | |
+|---|---|
+| A window not over | `too_recent`, with how many sessions are in |
+| No `market.sqlite` in the data folder, or one that ends too early | the average and the median are `unavailable`, and why. The Nifty and the sector stand |
+| The store has no sector for the company; its sector has no index; the index has no prices here | `unavailable`; `not_applicable`; `not_computed` |
+| The stock has no price on the last day | its last price, as in the average. If its prices held end before that day there is no number: a stock that stopped trading and an old pull look the same from here |
+| It did not trade in the 5 sessions after the release | `unavailable` |
+| The prices start after the release | `before_price_history` |
+
+The run is `partial` when the market file or the sector index's prices are missing, or when a release keeps
+a study's answer because these prices cannot follow it. With no prices for the company or for the Nifty, or
+a split or bonus gone ex since the pull, it is `cant_run` and the stored answers stay.
+
+**The studies' answers** are superseded by version and kept in the history. Where these prices cannot
+follow a release a study measured, the study's answer stays and the run says how many: a number is never
+written over with a gap. Two things differ from theirs: their sector was the plain average of the sector's
+stocks, not an index, and they also stored whether the price got back to where it was (`fwd<w>_back`) and
+the ten sessions before, which this check does not.
+
+`benchmarks.py` computes no answer and knows nothing of releases beyond the day one is bought, so the
+reaction check can use it as it is.
 
 ```sh
 python -m pytest libraries/tipcheckchecks
