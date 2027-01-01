@@ -244,6 +244,10 @@ export interface Report {
       detail: string | null;
     }[];
     flags: Answered[];
+    /** The check's answer for the company now: pledges and NSE's surveillance file. */
+    risks: Answered | null;
+    /** The company's newest results release in the store, whether or not its news window is answered. */
+    newest_release: { subject: string; period_end: string } | null;
     run: Run | null;
     meant_before: MeantBefore;
   };

@@ -3,7 +3,7 @@
 TipCheck's checks as the app runs them for the company the user picks: the runner every check plugs
 into, and the checks themselves. So far: **results quality** (card 1), **how price took past results**
 (card 2), **shareholding and pledges** (card 3), **breakouts and base** (card 4), **against the market**
-(card 5) and **the balance sheet** (card 7).
+(card 5), **the balance sheet** (card 7) and **risks and news** (card 8).
 The app's sidecar starts a run and relays its progress (`sidecar/README.md`); this package writes
 every answer and run through `tipcheckstore.save_run`, the only writer (`docs/store.md`).
 
@@ -27,6 +27,9 @@ progress.snapshot()   # {"running": False, "steps": [{"check_id": "results_quali
 | `checks/breakouts.py` | Card 4, live from the day prices held: one answer per breakout since 2018, and one for where the stock stands |
 | `checks/vs_market.py` | Card 5, live from the prices held: one answer per release since 2018 |
 | `checks/balance_sheet.py` | Card 7, live: the same fetch, step 5's balance sheet, one answer per release since 2018 |
+| `checks/risks_news.py` | Card 8, live: step 6's pledges and NSE's surveillance file for the company now, and each release's news window since 2018 |
+| `nsearchive.py` | NSE's public archive files that are not XBRL, fetched through nsefilings' client: the surveillance file, the list of equities and the announcements feed |
+| `surveillance.py`, `announcements.py` | Reading those files for one company; the announcements read by results-reaction-18-v4's own rules |
 
 ## The runner
 
@@ -311,12 +314,70 @@ line, `shp-promoter-no-signal` (n 3,152).
 
 **What it does not do.** As for results quality, it reads only the filings the store lists: a
 shareholding filing after the seed's harvest has nothing to fetch, and the run cannot say it exists.
+## Risks and news
+
+Labelled `origin = app`, version `1.0.0`, no study. Two kinds of answer:
+
+**The risks now**, subject `company`:
+
+- **Pledges**: step 6, the v5 pledge method (`tipcheckrecompute.pledges`), over the shareholding
+  filings the store holds — pledged, non-disposal undertaking and other encumbrance together, as a
+  share of the promoters' holding and of all shares, for the latest quarter-end filing it answers.
+- **Surveillance**: NSE's surveillance file, `REG1_IND<DDMMYY>.csv`, the newest one published (the
+  evening of a session, for the next one): whether the company is at a GSM, long- or short-term ASM,
+  ESM or insolvency stage, and NSE's other indicators on it (a default, encumbrance over 50%, loss
+  making and so on), said beside the stages and not counted as a flag. A file already here is not
+  asked for again. A company row with a cell read here cut short or not a whole number is read as
+  nothing, with the reason, never as "no stage".
+
+The answer is `flagged` when the company is at a surveillance stage or its promoters have pledged any
+of their shares.
+
+**News**, one answer per results release since 2018 (subject `release/<period_end>/<basis>`), over the
+window results-reaction-18-v4 read: the 10 sessions before the release through the release day. The
+sessions are NSE's own, from the first of the Nifty 50, NIFTYBEES and the company whose day bars held
+reach back past the window to the release day; when none does, weekdays stand in for them (an exchange holiday in the
+window then leaves it one session short), and the answer's `window_basis` says which. What an
+announcement is about, and what counts as a bad item, are the study's own rules, unchanged, so a
+`flagged` window is what the evidence pack's line counted.
+
+- A window that starts **before 22 Sep 2026** has no news archive (Phase 1 call 6 (a)): written
+  `unavailable`, with the date. Back-filling it from NSE's announcements archive is the next piece.
+- A later one is read from the announcements the store holds: the studies' import, and the company's
+  items from **NSE's announcements feed** (`Online_announcements.xml`), fetched at every run and kept
+  as `news_item` rows. The feed holds NSE's latest announcements only, so each copy covers from its
+  oldest item to when NSE built it (its `lastBuildDate`, or when it was fetched if that is earlier),
+  and the copies held cover only the stretches where one reaches back to the last. A copy with an
+  item whose time cannot be read covers nothing. A window with a bad item is `flagged` whatever else it holds; one with none is
+  `nothing flagged` only when the copies held cover the whole of it and its sessions were counted from
+  day bars held: a weekday count can end a holiday short, with a bad item just outside it. A window
+  that is neither is not written, so its answer (the study's, for the Sep-2026 quarter) stays as it
+  was, and the run is `partial` with the count and why (not covered, or no day prices).
+- An item names its company, not its symbol: it is matched by the symbol at the front of its
+  attachment's file name, or by its name against NSE's list of equities (`EQUITY_L.csv`, fetched
+  once a day) for the company's current symbols and ISINs. Without that list no stretch is taken as
+  covered.
+
+**What it does not read.** Block and bulk deals and Upstox headlines, the study's other two sources
+(`deal_coverage` says so); NSE's announcements before the feed copies held, which only its `/api/`
+lists and which is not asked. The three files are fetched as the results XBRL is: **NSE's public
+archive only**, through nsefilings' client, its host-wide pacing, its quiet hours and its stop at the
+first refusal, with nsefilings' run lock held. A refusal stops the fetch even when its `refused` row
+cannot be written (a store locked by another writer): it is kept on the context (`Context.nse_refused`)
+the moment it comes, so no later check in the run asks NSE.
+
+The card's "what this has meant before" line is picked by what the check found
+(`tipcheckstore.read.risks_news_meant_before`): a bad item before the latest results, a pledge in the
+study's 25%-and-over or 10-25% band, a surveillance stage (which no study measured, and the card says
+so), a pledge below 10% (which the studies did not measure either), the latest window read, or else that only one quarter's news could be read. "The latest" is the
+window of the company's newest results release in the store; an older release's window, when the
+newest one's is not written, has no line of its own.
 
 ```sh
 python -m pytest libraries/tipcheckchecks
 ```
 
 The tests load the committed seed pack and hand the fetch a stand-in for nsefilings' client that
-serves `libraries/tipcheckxbrl/tests/fixtures` and `libraries/tipcheckrecompute/tests/fixtures` and
-records every URL asked, each of which must be under the public archive; a test that opens a
-connection fails.
+serves `libraries/tipcheckxbrl/tests/fixtures`, `libraries/tipcheckrecompute/tests/fixtures` and
+`tests/fixtures/nse` and records every URL asked, each of which must be under the public archive; a
+test that opens a connection fails.

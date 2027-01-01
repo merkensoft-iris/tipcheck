@@ -207,6 +207,12 @@ XBRL = (
     ROOT / "libraries" / "tipcheckrecompute" / "tests" / "fixtures" / "raw",
 )
 ARCHIVE = "https://nsearchives.nseindia.in/corporate/xbrl/"
+FILES = ROOT / "libraries" / "tipcheckchecks" / "tests" / "fixtures" / "nse"
+SERVED = {  # risks and news' archive files, by name: the checks' own test copies
+    "REG1_IND291226.csv": FILES / "REG1_IND291226.csv",
+    "EQUITY_L.csv": FILES / "EQUITY_L.csv",
+    "Online_announcements.xml": FILES / "Online_announcements.20261229.xml",
+}
 
 
 class _Got:
@@ -220,12 +226,16 @@ class _Failed:
 
 
 class _Cli:
-    """nsefilings' `Client.get`, answering from the fixture filings; every URL asked is logged."""
+    """nsefilings' `Client.get`, answering from the fixture filings and risks and news' archive
+    files; every URL asked is logged."""
 
     def get(self, url, referer):
         with open(FAKE / "nse-asked.txt", "a") as asked:
             asked.write(url + "\n")
-        found = [path for root in XBRL for path in root.rglob(url.rsplit("/", 1)[-1])]
+        name = url.rsplit("/", 1)[-1]
+        if name in SERVED:
+            return _Got(SERVED[name].read_bytes())
+        found = [path for root in XBRL for path in root.rglob(name)]
         return _Got(found[0].read_bytes()) if found else _Failed("not among the fixtures")
 
 

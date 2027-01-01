@@ -550,20 +550,76 @@ def card_balance_sheet(conn: sqlite3.Connection, company_id: int) -> dict[str, A
 
 
 def card_risks_news(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
-    """Card 8: the dated flags — news items, corporate actions and what the checks flagged."""
+    """Card 8: the dated flags — news items, corporate actions and what the checks flagged.
+
+    `risks` is the check's answer for the company now (pledges and NSE's surveillance file), when it
+    has run; `flags` holds every answer, the releases' news windows included, oldest first.
+    `newest_release` is the company's newest results release in the store, picked here at read time,
+    so the card can tell whether the last window answered is that release's or an older one's."""
     news = conn.execute(
         "SELECT * FROM news_item WHERE company_id = ? ORDER BY published_at DESC", (company_id,)
     ).fetchall()
     actions = conn.execute(
         "SELECT * FROM corporate_action WHERE company_id = ? ORDER BY ex_date DESC", (company_id,)
     ).fetchall()
+    flags = answers(conn, company_id, "risks_news")
+    risks = next((a for a in flags if a["result"]["subject"] == "company"), None)
+    windows = [a for a in flags if a["result"]["subject"].startswith("release/")]
+    newest = conn.execute(
+        "SELECT 'release/' || period_end || '/' || basis AS subject, period_end FROM filing"
+        " WHERE company_id = ? AND kind = 'results' AND basis IS NOT NULL"
+        " ORDER BY period_end DESC, basis DESC LIMIT 1",
+        (company_id,),
+    ).fetchone()
+    latest = (
+        windows[-1]
+        if windows and newest is not None and windows[-1]["result"]["subject_date"] == newest["period_end"]
+        else None
+    )
     return {
         "news": news,
         "corporate_actions": actions,
-        "flags": answers(conn, company_id, "risks_news"),
+        "flags": flags,
+        "risks": risks,
+        "newest_release": dict(newest) if newest is not None else None,
         "run": latest_run(conn, company_id, "risks_news"),
-        "meant_before": meant_before(conn, CARD_LINES["risks_news"]),
+        "meant_before": risks_news_meant_before(conn, risks, latest),
     }
+
+
+def risks_news_meant_before(
+    conn: sqlite3.Connection, risks: dict[str, Any] | None, latest: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The line for the card's finding, in the order the card picks its finding: a bad item before
+    the latest results, a pledge in one of the study's bands (10% or more), a surveillance stage
+    (which no study measured), a smaller pledge (which the studies did not measure either), nothing
+    flagged before the latest results, and otherwise the plain fact that news is readable for one
+    quarter only. `latest` is the newest results release's news window, None when that window is
+    not answered: an older release's window has no line of its own here."""
+    window_code = latest["result"]["code"] if latest and latest["result"]["status"] == "ok" else None
+    if window_code == "flagged":
+        return meant_before(conn, "news-bad-item")
+    measures = risks["measures"] if risks else {}
+    pledged = measures.get("encumbered_pct_of_promoter")
+    pledged = pledged["value"] if pledged is not None and pledged["status"] == "ok" else None
+    if pledged is not None and pledged >= 25:
+        return meant_before(conn, "shp-pledge-heavy")
+    if pledged is not None and pledged >= 10:
+        return meant_before(conn, "shp-pledge-band")
+    stages = measures.get("surveillance")
+    if stages is not None and stages["status"] == "ok" and stages["text"] not in (None, "none"):
+        return meant_before(
+            conn, None,
+            none_because="the studies did not measure what being on NSE's surveillance lists has meant",
+        )
+    if pledged:
+        return meant_before(
+            conn, None,
+            none_because="the studies measured pledges from 10% of the promoters' holding, not below",
+        )
+    if window_code == "nothing flagged":
+        return meant_before(conn, "news-bad-item")
+    return meant_before(conn, CARD_LINES["risks_news"] if risks is None else "news-coverage")
 
 
 def report(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:

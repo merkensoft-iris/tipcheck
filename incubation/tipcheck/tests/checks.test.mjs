@@ -17,7 +17,7 @@ const { SidecarLog } = await load("src/main/sidecar/log.js");
 const { resolveLaunch, sidecarEnv, latestSeedPack } = await load("src/main/sidecar/launch.js");
 const { makeHandlers } = await load("src/main/bridge.js");
 const { appPaths } = await load("src/main/paths.js");
-const { mountApp, meantWords } = await load("src/renderer/app.js");
+const { mountApp, meantWords, cardFinding } = await load("src/renderer/app.js");
 
 const userData = tempDir("checks");
 const paths = appPaths({ userData, packaged: false, resourcesPath: "/nowhere", appPath: ROOT });
@@ -160,7 +160,7 @@ test("a claim whose card has nothing stored says so, rather than calling it the 
   assert.equal($("section.tip"), null);
 });
 
-test("Run the checks lists the eight in order, runs results quality, shareholding and the balance sheet live, and their cards then show the app's runs", async () => {
+test("Run the checks lists the eight in order, runs results quality, shareholding, the balance sheet and risks and news live, and their cards then show the app's runs", async () => {
   await pick("NAZARA", "NAZARA");
   await waitFor(() => $$("#checks .stp").length === 8, 10_000, "the checks");
   assert.deepEqual($$("#checks .stp").map((r) => r.dataset.check), ["results_quality", "price_reaction", "shareholding", "breakouts", "vs_market", "valuation", "balance_sheet", "risks_news"]);
@@ -175,7 +175,8 @@ test("Run the checks lists the eight in order, runs results quality, shareholdin
   button.click();
   await waitFor(async () => {
     await app.idle();
-    return ["results_quality", "shareholding", "balance_sheet"].every((c) => /partial/.test(row(c).querySelector(".s").textContent));
+    return ["results_quality", "shareholding", "balance_sheet"].every((c) => /partial/.test(row(c).querySelector(".s").textContent))
+      && /done/.test(row("risks_news").querySelector(".s").textContent);
   }, 120_000, "the run to end");
   await app.idle();
   const said = row("results_quality").textContent;
@@ -196,10 +197,26 @@ test("Run the checks lists the eight in order, runs results quality, shareholdin
   assert.match(card("shareholding").querySelector("p.run").textContent, /^partial .* · run in the app, 1\.0\.0 · /);
   // The rest were not run and still say what they show.
   assert.match(card("valuation").querySelector("p.run").textContent, /imported from the study/);
+  // Risks and news ran after it: the pledge from the store, the surveillance file and the feed from NSE's archive.
+  assert.match(row("risks_news").textContent, /Pledged: 87\.7% of the promoters' shares \(30 Sep 2026 filing\)\. Surveillance: no stage in NSE's file of 29 Dec 2026\./);
+  const risks = card("risks_news");
+  assert.equal(risks.querySelector("p.finding").textContent, "Bad news before the Jul–Sep 2026 results: management exit: CEO/MD/CFO; management exit: other director/KMP.");
+  const facts = Object.fromEntries([...risks.querySelectorAll("dl.facts > div")].map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent]));
+  assert.equal(facts["Pledged, of the promoters' shares"], "87.7% (30 Sep 2026)");
+  assert.equal(facts["NSE surveillance"], "none (29 Dec 2026)");
+  assert.match(risks.querySelector("p.meant").textContent, /a bad item in the window went with price following 36% .* \(47 cases, 550 stocks, Sep-2026 quarter\)/);
+  // Its one release since 22 Sep 2026 holds a bad item, so nothing is left unread: done.
+  assert.match(risks.querySelector("p.run").textContent, /^done .* · run in the app, 1\.0\.0/);
   const asked = readFileSync(join(userData, "nse-asked.txt"), "utf8").trim().split("\n");
-  assert.equal(new Set(asked).size, 23 + 38, "each of NAZARA's listed files was asked for once: 23 results, 38 shareholding");
-  assert.equal(asked.length, 23 + 38);
-  for (const url of asked) assert.ok(url.startsWith("https://nsearchives.nseindia.in/corporate/xbrl/"), `${url}: NSE's public archive only, never its /api/`);
+  const xbrl = asked.filter((url) => url.startsWith("https://nsearchives.nseindia.in/corporate/xbrl/"));
+  assert.equal(new Set(xbrl).size, 23 + 38, "each of NAZARA's listed files was asked for once: 23 results, 38 shareholding");
+  assert.equal(xbrl.length, 23 + 38);
+  // NSE's public archive only, never its /api/: the filings, then risks and news' three files.
+  assert.deepEqual(asked.slice(23 + 38), [
+    "https://nsearchives.nseindia.com/content/cm/REG1_IND291226.csv",
+    "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
+    "https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml",
+  ]);
   assert.ok(existsSync(join(userData, "raw", "nse", "results-xbrl", "NAZARA")), "fetched files land in the data folder");
   assert.ok(existsSync(join(userData, "raw", "nse", "shp-xbrl", "NAZARA")));
 });
@@ -298,4 +315,54 @@ test("a second start while one runs is turned away in words", async () => {
     return answer.ok && !answer.data.progress.running;
   }, 120_000, "the run to end");
   assert.deepEqual(await handlers.runChecks(0), { ok: false, error: "bad_request", reason: "not a company id" });
+});
+
+test("card 8 leads with a bad item, then a pledge of 10% or more, then a surveillance stage, then a smaller pledge", () => {
+  const ok = (m) => ({ value: null, text: null, status: "ok", reason: null, ...m });
+  const finding = ({ pledged, stage, window, newest = "2026-09-30" }) => cardFinding({
+    risks_news: {
+      flags: window ? [{ result: { subject: "release/2026-09-30/C", subject_date: "2026-09-30", code: window, status: "ok", reason: null }, measures: { categories: ok({ text: "management exit: CEO/MD/CFO" }) } }] : [],
+      risks: { result: { subject: "company", code: null, status: "ok", reason: null }, measures: { encumbered_pct_of_promoter: ok({ value: pledged }), surveillance: ok({ text: stage }) } },
+      newest_release: { subject: `release/${newest}/C`, period_end: newest },
+    },
+  }, "risks_news");
+  assert.equal(finding({ pledged: 30, stage: "GSM stage 1", window: "flagged" }).text, "Bad news before the Jul–Sep 2026 results: management exit: CEO/MD/CFO.");
+  assert.match(finding({ pledged: 11.1, stage: "long-term ASM stage 2", window: "nothing flagged" }).text, /^Promoters have pledged 11\.1% of their shares\.$/);
+  assert.equal(finding({ pledged: 5, stage: "long-term ASM stage 2", window: "nothing flagged" }).text, "On NSE's surveillance list: long-term ASM stage 2.");
+  assert.match(finding({ pledged: 5, stage: "none", window: "nothing flagged" }).text, /^Promoters have pledged 5\.0% of their shares\.$/);
+  assert.equal(finding({ pledged: 0, stage: "none", window: "nothing flagged" }).text, "No promoter shares pledged; no surveillance stage; nothing flagged before the Jul–Sep 2026 results.");
+  // A newer release whose window is not answered: the older window is named by its quarter, never as the latest.
+  const stale = finding({ pledged: 0, stage: "none", window: "flagged", newest: "2026-12-31" });
+  assert.equal(stale.text, "No promoter shares pledged; no surveillance stage. News before the Oct–Dec 2026 results is not available. Bad news before the Jul–Sep 2026 results: management exit: CEO/MD/CFO.");
+  assert.equal(stale.missing, true);
+  assert.equal(finding({ pledged: 0, stage: "none", window: "nothing flagged", newest: "2026-12-31" }).text, "No promoter shares pledged; no surveillance stage. News before the Oct–Dec 2026 results is not available. Nothing flagged before the Jul–Sep 2026 results.");
+});
+
+test("card 8 never reads all clear over a part it did not read: it names each one", () => {
+  const ok = (m) => ({ value: null, text: null, status: "ok", reason: null, ...m });
+  const unknown = { value: null, text: null, status: "unavailable", reason: "NSE refused the file" };
+  const window = (status, code, reason = null) => ({ result: { subject: "release/2026-09-30/C", subject_date: "2026-09-30", code, status, reason }, measures: {} });
+  const finding = ({ pledged = unknown, stage = unknown, flags = [], risks = true }) => cardFinding({
+    risks_news: {
+      flags,
+      risks: risks ? { result: { subject: "company", code: null, status: "ok", reason: null }, measures: { encumbered_pct_of_promoter: pledged, surveillance: stage } } : null,
+      newest_release: { subject: "release/2026-09-30/C", period_end: "2026-09-30" },
+    },
+  }, "risks_news");
+  // The surveillance file was not read: no pledge and nothing flagged is not all clear.
+  const noStage = finding({ pledged: ok({ value: 0 }), flags: [window("ok", "nothing flagged")] });
+  assert.equal(noStage.text, "No promoter shares pledged; nothing flagged before the Jul–Sep 2026 results. Not read: NSE's surveillance list.");
+  assert.equal(noStage.missing, true);
+  // The newest release's window was not read: the news is said to be missing, not left out.
+  const noNews = finding({ pledged: ok({ value: 0 }), stage: ok({ text: "none" }), flags: [window("unavailable", null, "no news archive before 22 Sep 2026")] });
+  assert.equal(noNews.text, "No promoter shares pledged; no surveillance stage. News before the Jul–Sep 2026 results is not available: no news archive before 22 Sep 2026.");
+  assert.equal(noNews.missing, true);
+  // Nothing read at all: each part is named.
+  assert.equal(finding({ risks: false }).text, "Not read: promoter pledges; NSE's surveillance list. News before the Jul–Sep 2026 results is not available.");
+  // A pledge leads, and the unread surveillance list is still named.
+  assert.equal(finding({ pledged: ok({ value: 30 }), flags: [window("ok", "nothing flagged")] }).text, "Promoters have pledged 30.0% of their shares. Not read: NSE's surveillance list.");
+  // Every part read and clear: the only all-clear line, and not marked missing.
+  const clear = finding({ pledged: ok({ value: 0 }), stage: ok({ text: "none" }), flags: [window("ok", "nothing flagged")] });
+  assert.equal(clear.text, "No promoter shares pledged; no surveillance stage; nothing flagged before the Jul–Sep 2026 results.");
+  assert.equal(clear.missing, false);
 });

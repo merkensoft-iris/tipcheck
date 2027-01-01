@@ -62,8 +62,11 @@ run found nothing new, with `added`, `overwritten`, `kept`). The app reads it on
   With it, the fetch asks **NSE's public archive only, never its `/api/`**, through nsefilings'
   client and its terms: one request every 1.5 s or more host-wide, not during 08:00-16:30 IST on a
   weekday, and stopped at NSE's first refusal, after which no later check in the run asks NSE.
-- Fetched files land in `raw/nse/results-xbrl/<SYMBOL>/` and `raw/nse/shp-xbrl/<SYMBOL>/` beside
-  the store, each answer a `source` row. The run writes on a connection of its own; the read routes stay `query_only`.
+- Fetched files land beside the store, each answer a `source` row: the results and shareholding
+  filings in `raw/nse/results-xbrl/<SYMBOL>/` and `raw/nse/shp-xbrl/<SYMBOL>/`, and risks and news'
+  three archive files (NSE's surveillance file, its list of equities and its announcements feed) in
+  `raw/nse/reg1-ind/`, `raw/nse/equity-list/` and `raw/nse/announcements/`. The run writes on a
+  connection of its own; the read routes stay `query_only`.
 
 ### Refreshing prices
 

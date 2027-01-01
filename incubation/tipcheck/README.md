@@ -7,10 +7,11 @@ client. Pick a company from the seeded store (and, if you like, say what you wer
 held for it and pull its day prices from Upstox ([Pull the data](#pull-the-data)), run the checks
 ([Run the checks](#run-the-checks)), and read its report: the tip against the record, then eight
 cards, each with its history. The Upstox sign-in lives in main and the OS keychain
-([Upstox sign-in](#upstox-sign-in)). Six checks run in the app so far: results quality, shareholding
-and the balance sheet, which read filings, and how price took past results, breakouts and base, and
-against the market, which read the prices held the next time the checks are run. **No live pull has
-ever been made:** every pull so far was a test's, against a fake Upstox.
+([Upstox sign-in](#upstox-sign-in)). Seven checks run in the app so far: results quality, shareholding,
+the balance sheet and risks and news, which read filings (risks and news also NSE's surveillance file
+and announcements feed), and how price took past results, breakouts and base, and against the market,
+which read the prices held the next time the checks are run. **No live pull has ever been made:**
+every pull so far was a test's, against a fake Upstox.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
 toolchain: electron-vite 5 with a main / preload / renderer split, a plain TypeScript page with no
@@ -158,7 +159,7 @@ A gap is named where it appears, from a fact in the store or in the app. Shown t
 | The sessions after a result are not in yet | cards 2 and 5: answers stored as `too_recent`, with their reason |
 | A filing with only half-year figures | card 1: the filing is stored as 6 months, with the quarter's figures `not_in_filing`. Profit and revenue are shown worked out from the quarter before, labelled so, where it is on file; the quarter is not judged |
 | Failed a data check | card 6: figures stored as `held_back`, with their reason |
-| No news archive | the news row and card 8: the dates the stored news check covers, or that there is none |
+| No news archive | the news row and card 8: the dates the stored news check covers, or that there is none. A release before 22 Sep 2026 is stored `unavailable`, with its window's start |
 | No market file | cards 2 and 5, the average and the median stock: NSE's whole-market files are not loaded on this computer, or end before the window does; for card 2, also a file made before the one-session average |
 | A result not judged | card 2: it was flat, or results quality did not judge it, with why; its move is shown |
 | No sector index | cards 2 and 5, its sector: the store has none for the company, or none of NSE's indices is of that whole sector |
@@ -173,14 +174,26 @@ Not shown, because nothing can detect it yet:
 
 One row per card, in the report's order (`GET /companies/<id>/checks`). A check the app runs has a
 **Run the checks** button under the rows; the rest say the app does not run them yet and show the
-latest stored run, so their card is the studies' answer. Today six run
+latest stored run, so their card is the studies' answer. Today seven run
 (`libraries/tipcheckchecks/README.md`): how price took past results, breakouts and base, and against
-the market, which read the prices held and fetch nothing, and results quality, shareholding and the
-balance sheet. Results quality fetches the company's results filings since 2017 that the store lists
+the market, which read the prices held and fetch nothing, and results quality, shareholding, the
+balance sheet and risks and news. Results quality fetches the company's results filings since 2017 that the store lists
 and this computer lacks, from NSE's public archive through nsefilings, then reads step 1 and step 5
 for every quarter since 2018; the balance sheet reads step 5's balance sheet for every release since
 2018 from the same files, which a run fetches once; shareholding fetches its shareholding filings the
 same way, reads each file and runs step 6 for every quarter end since 2018.
+Risks and news reads the pledges in the store's
+shareholding filings and fetches NSE's surveillance file and announcements feed from the same archive,
+then reads each release's news window since 2018; card 8 leads with a bad item before the latest
+results, then a pledge of 10% or more, then a surveillance stage, then a smaller pledge, and lists the
+pledge and the surveillance reading with their dates. Its "what this has meant before" follows the
+same order: the bad-item line, the study's 25%+ or 10-25% pledge band, and for a surveillance stage or
+a pledge below 10% the plain fact that no study measured it. A news window is always named by its
+quarter ("before the Jul–Sep 2026 results"), and only the newest results release's window in the store
+counts as the latest: when that one is not answered, the card says its news is not available and names
+the older window's finding by its quarter, with no bad-item line. The card's first line never reads as
+all clear over a part it did not read: a pledge or surveillance reading that is missing is named
+("Not read: NSE's surveillance list."), and the line is shown as missing data.
 
 They fetch only the filings the store already lists — the seed's harvest, up to the Jul–Sep 2026
 quarter. A company with none listed since 2018 cannot be run, and later quarters are not
@@ -205,6 +218,8 @@ checks passed.
 | Part of the market missing | the rows of cards 2 and 5, partial: no market file, no prices for the sector index, or releases that keep the studies' answer |
 | No prices, or a split since they were pulled | card 4 and its row, could not run: what to pull, and the day it stood at before |
 | Too few prices, or too little traded | card 4: where it stands is not read, and why; a thinly traded stock gets no line from the studies |
+| News not covered | card 8's run line: how many releases since 22 Sep 2026 have a window the announcements feed copies held do not cover; NSE's feed holds only its latest announcements, so those stay as they were |
+| No day prices for a window | card 8's run line: how many releases since 22 Sep 2026 found nothing flagged but have no day prices held to count their window's sessions; a weekday count could miss a day, so those stay as they were |
 
 The app's answers are `origin = app`, version `1.0.0`; the study's answer each one replaced is kept in
 the card's History.
@@ -224,7 +239,8 @@ pack's version and the date it was measured (call 7; `docs/store.md`, "The evide
 count of what the card rests on. Results quality picks its line by what it found and says why none
 applies where the studies measured nothing like it; the balance sheet shows the line for its finding,
 borrowings over equity, and says why none applies where that is not known (a bank, say); shareholding
-picks its line by the latest quarter's pledge. No card, and nothing above them, adds up to a verdict.
+picks its line by the latest quarter's pledge; risks and news picks its line by what it found and says
+where no study measured it. No card, and nothing above them, adds up to a verdict.
 
 **How price took past results** (`src/renderer/reaction.ts`) says how many of the results judged the price
 followed, ignored and went against, then shows the latest result with a move: the stock on its reaction
