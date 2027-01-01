@@ -27,6 +27,7 @@ import {
 } from "./format.js";
 import { BREAKOUT_RULE, breakoutChart, breakoutCount, breakoutFacts, breakoutFinding, noEdge } from "./breakouts.js";
 import { mountChecks } from "./checks.js";
+import { mountExport } from "./export.js";
 import { BANK_FIGURE, cardGaps, coverage, isBank, n as count, noResults, noShareholding, notReported, plural } from "./gaps.js";
 import { marketFacts, marketFinding, marketRule } from "./market.js";
 import { mountPull } from "./pull.js";
@@ -129,6 +130,13 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     },
   });
 
+  const exporter = mountExport(doc, bridge, {
+    el,
+    track,
+    screen: reportBox,
+    shown: () => lastView && { view: lastView, held: lastHeld, seed: state?.store?.seed_version ?? null },
+  });
+
   // --- the tip: optional, asked here, answered at the top of the report ---------------------------
 
   for (const [code, claim] of Object.entries(CLAIMS)) {
@@ -164,7 +172,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     const box = el("section", "tip");
     const top = el("div", "card-top");
     top.append(el("h3", "", "Your tip, against the record"));
-    if (tip.saidBy) top.append(el("span", "badge", tip.saidBy));
+    if (tip.saidBy) top.append(el("span", "badge said-by", tip.saidBy));
     box.append(top);
     if (tip.words) box.append(el("p", "words", `“${tip.words}”`));
     const dl = el("dl", "facts");
@@ -368,6 +376,8 @@ export function mountApp(doc: Document, bridge: Bridge): App {
     if (held && held.prices.count > 0) {
       head.append(el("p", "note", `Prices are held to ${date(held.prices.last)}. ${readPrices(view.report)}`));
     }
+
+    head.append(exporter.control(view.company.company_id));
 
     const grid = el("div", "cards");
     view.cards.forEach((card, i) => grid.append(renderCard(view, held, card, i + 1)));

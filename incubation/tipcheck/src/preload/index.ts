@@ -1,5 +1,6 @@
-// The renderer's whole reach: `window.tipcheck`, eleven calls over IPC, all reads but the retry, the
-// price pull and starting the checks, which name a company and nothing else, and
+// The renderer's whole reach: `window.tipcheck`, twelve calls over IPC, all reads but the retry, the
+// price pull and starting the checks, which name a company and nothing else, and the export, which
+// hands main the finished file and never learns where it went; and
 // `window.tipcheck.upstox` for the sign-in. No port, no token and no HTTP pass through here - main asks the sidecar, and main alone
 // holds the Upstox keys and token.
 import { contextBridge, ipcRenderer } from "electron";
@@ -17,6 +18,7 @@ const bridge: Bridge = {
   pullPrices: (companyId: number) => ipcRenderer.invoke(CHANNELS.pullPrices, companyId),
   checks: (companyId: number) => ipcRenderer.invoke(CHANNELS.checks, companyId),
   runChecks: (companyId: number) => ipcRenderer.invoke(CHANNELS.runChecks, companyId),
+  exportCheck: (company: string, html: string) => ipcRenderer.invoke(CHANNELS.exportCheck, company, html),
   restartSidecar: () => ipcRenderer.invoke(CHANNELS.restart),
   logs: () => ipcRenderer.invoke(CHANNELS.logs),
   upstox: {

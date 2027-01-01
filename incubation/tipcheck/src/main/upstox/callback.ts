@@ -4,6 +4,7 @@
 // carries the authorization code).
 
 import { createServer, type Server } from "node:http";
+import { paletteCss } from "../../shared/palette.js";
 
 export interface CallbackPage {
   status: number;
@@ -66,7 +67,7 @@ const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)}
 
 function pageHtml(page: CallbackPage): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>TipCheck · ${escape(page.title)}</title>
-<style>body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:15vh auto;max-width:520px;padding:0 20px;color:#1f2328;background:#fff}
-h1{font-size:18px}@media (prefers-color-scheme:dark){body{color:#e6e8ee;background:#0f1115}}</style></head>
+<style>${paletteCss()}body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:15vh auto;max-width:520px;padding:0 20px;color:var(--ink);background:var(--bg)}
+h1{font-size:18px}</style></head>
 <body><h1>${escape(page.title)}</h1><p>${escape(page.message)}</p></body></html>`;
 }

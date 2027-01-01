@@ -20,6 +20,7 @@ framework, and a `node:test` suite over a second, test-only `tsc` compile.
 npm install                 # once
 npm run dev                 # a checkout: runs the sidecar from the repository (see Launch modes)
 npm test                    # typecheck, then the suite: no Electron process, the real sidecar on loopback
+npm run look                # a made-up company's screen and exported file, light beside dark: prints the page to open
 ```
 
 `TIPCHECK_USER_DATA=.dev-data npm run dev` keeps a development store out of your real user-data
@@ -28,7 +29,7 @@ directory; `TIPCHECK_PYTHON=/path/to/python3.12` picks the interpreter.
 ## How it fits together
 
 ```
-renderer (sandboxed, contextIsolation)   window.tipcheck: eleven IPC calls, no HTTP, no port, no token;
+renderer (sandboxed, contextIsolation)   window.tipcheck: twelve IPC calls, no HTTP, no port, no token;
    │                                     window.tipcheck.upstox: sign-in state and its actions
    │  ipcRenderer.invoke
 main ─ bridge.ts      checks every argument, turns each call into one sidecar request
@@ -46,10 +47,13 @@ sidecar (Python)      the store's read queries and the Upstox price refresh; the
 | `src/main/sidecar/handshake.ts`, `log.ts` | The ready-line parse; the log file and its replay ring |
 | `src/main/upstox/` | Upstox sign-in: `oauth.ts` (the flow's pure parts), `callback.ts` (the loopback redirect), `vault.ts` (the keychain), `session.ts` (the sign-in itself), `handlers.ts` (what the renderer may ask). No Electron import |
 | `src/main/pull.ts` | The price pull: the one place the sign-in meets the sidecar |
+| `src/main/export.ts` | "Export a check": writes the file the page made, only where the save dialog said |
+| `src/main/theme.ts` | The window's background, in the computer's light or dark setting |
 | `src/main/bridge.ts`, `paths.ts` | What main answers the renderer; where the store, the log and the seed are |
 | `src/preload/index.ts` | `window.tipcheck` |
-| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search, the tip and the report), `checks.ts` ("Run the checks"), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `reaction.ts` and `market.ts` (the words of cards 2 and 5), `breakouts.ts` (card 4's words and chart), `signin.ts` (the Upstox indicator and keys panel), `format.ts` (how a value or a status reads) |
+| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search, the tip and the report), `checks.ts` ("Run the checks"), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `reaction.ts` and `market.ts` (the words of cards 2 and 5), `breakouts.ts` (card 4's words and chart), `signin.ts` (the Upstox indicator and keys panel), `export.ts` (the exported file), `format.ts` (how a value or a status reads) |
 | `src/shared/api.ts` | The channels and the shapes that cross the bridge |
+| `src/shared/palette.ts` | Every colour in the app, each with a light and a dark value |
 | `scripts/build-sidecar.sh`, `electron-builder.yml` | Packaging |
 
 ### The data folder
@@ -211,8 +215,8 @@ the card's History.
 claims, who said it and their words. When anything is given, the report opens with "Your tip, against
 the record": each ticked claim answered with the finding of the card that checks it, marked where the
 app has not run that card for this company, saying whether an answer is stored and whether the app
-runs that check at all yet. It is kept in this window only and sent nowhere:
-saving a check is not built yet.
+runs that check at all yet. It is kept in this window only and sent nowhere,
+unless you export the check: saving a check is not built yet.
 
 **Every card has the same parts** (call 1): one plain finding, the facts behind it, **what this has
 meant before** — the evidence pack's line for that finding, with the number of cases behind it, the
@@ -236,6 +240,27 @@ studies' finding that buying breakouts had no edge. It is a state, not a signal.
 stock, then the Nifty, its sector, the average stock and the median stock over the same days, and how
 often it beat each since 2018. Under them one line counts the stocks averaged and left out.
 
+## Light and dark
+
+The app follows the computer's setting; there is no switch inside it. Every colour is one of the names
+in `src/shared/palette.ts`, and is written nowhere else: the build puts them into `index.html`, the
+window's own background and the sign-in page read them, and so does an exported check. The base is
+Zook's palette; the fill behind a notice in dark, which Zook has none of, is a sister app's.
+
+## Export a check
+
+What a company's report shows is already kept on this computer: its stored answers open again after a
+restart, signed in or not. **Export this check**, at the top of the report, writes the report on the
+screen as one HTML file, where the system's save dialog says. It opens in any browser with no network,
+no script and no other file, follows light and dark, and prints on white.
+
+| | |
+|---|---|
+| In it | the eight cards as drawn, with the chart, every gap and what such findings have meant before; each answer's version, when it was worked out and the date its data ends; where the data came from; the day the copy was made; that it is not advice; and, if you gave a tip, the claims ticked and the words typed |
+| Left out | who gave the tip, each card's History, and any path on the computer that a stored reason quotes. The page never has a token, a key or the log's lines to put in; main takes out any token it knows all the same |
+| How | `export.ts` copies the cards the page has drawn, under the page's own sheet, so the two cannot drift. `main/export.ts` writes it and tells the page only whether it was saved, or why not in words |
+
+An exported file cannot be opened in TipCheck again.
 
 ## Launch modes
 
@@ -302,6 +327,12 @@ embeddable zip on Windows. Build on the platform you are packaging for.
 - `reaction.test.mjs`, `market.test.mjs` — the sentences, facts, counts and gaps of cards 2 and 5 on made-up cards.
 - `breakouts.test.mjs` — card 4's sentence, facts and gaps for every state, and its chart's marks and
   labels, on made-up cards; `checks.test.mjs` runs the check itself over made-up prices.
+- `palette.test.mjs` — no colour outside the palette, the contrast of every text-on-background pair the styles use (4.5 to 1,
+  both modes), and the window and the sign-in page following the setting.
+- `export.test.mjs` — the exported file on a made-up company: the cards as the screen draws them, nothing outside the file,
+  hostile names and tip words as text, paths and who gave the tip left out; and main's end: cancelled, failed, refused.
+- `kept.test.mjs` — a run's answers open again after the sidecar and the window are started afresh with nobody signed in,
+  and export from there.
 - `screen.test.mjs` — the screen in jsdom, with the page's own `fetch` made to throw, its bridge
   answered by main's handlers through the real manager and the real Python sidecar on a fresh
   user-data directory: the first run builds the store
@@ -310,7 +341,7 @@ embeddable zip on Windows. Build on the platform you are packaging for.
   checked, the pull screen's rows and the missing states read against the seed, and the sidecar
   stopped.
 
-The two tests that run the real sidecar start it from `tests/fixtures/sidecar_fake_upstox.py`, never
+The tests that run the real sidecar start it from `tests/fixtures/sidecar_fake_upstox.py`, never
 from the shipped entry: that process refuses to look up or connect to anything but 127.0.0.1, and its
 refresh asks a fake Upstox. The shipped sidecar has no switch for this.
 

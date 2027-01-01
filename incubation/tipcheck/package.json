@@ -10,6 +10,7 @@
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "build": "npm run typecheck && electron-vite build",
+    "look": "tsc -p tsconfig.test.json && node scripts/mark-test-esm.js && node scripts/look.mjs",
     "start": "npm run build && electron-vite preview",
     "sidecar:pyinstaller": "bash scripts/build-sidecar.sh pyinstaller",
     "sidecar:embedded": "bash scripts/build-sidecar.sh embedded",

@@ -21,6 +21,8 @@
     "src/main/sidecar/*.ts",
     "src/main/upstox/*.ts",
     "src/main/bridge.ts",
+    "src/main/export.ts",
+    "src/main/theme.ts",
     "src/main/paths.ts",
     "src/main/pull.ts",
     "src/renderer/app.ts",
