@@ -107,9 +107,9 @@ knows. NIFTYBEES keeps its dividends and the other three leave them out, as the 
 | It did not trade in the 5 sessions after the release | `unavailable` |
 | The prices start after the release | `before_price_history` |
 
-The run is `partial` when the market file or the sector index's prices are missing. With no prices for the
-company or for the Nifty, or a split or bonus gone ex since the pull, it is `cant_run` and the stored
-answers stay.
+The run is `partial` when the market file or the sector index's prices are missing, or when a release keeps
+a study's answer because these prices cannot follow it. With no prices for the company or for the Nifty, or
+a split or bonus gone ex since the pull, it is `cant_run` and the stored answers stay.
 
 **The studies' answers** are superseded by version and kept in the history. Where these prices cannot
 follow a release a study measured, the study's answer stays and the run says how many: a number is never
