@@ -192,11 +192,10 @@ CARD_LINES = {
     "shareholding": "shp-promoter-no-signal",
     "breakouts": "bo-held",
     "vs_market": "vm-good-opposed-21",
-    "valuation": "val-pe",
     "risks_news": "news-bad-item",
 }
 """The line a card shows until its own check picks the one for its finding, as results quality,
-shareholding and the balance sheet do: the study's plain answer for the card as a whole."""
+shareholding, the valuation and the balance sheet do: the study's plain answer for the card as a whole."""
 
 
 def evidence_pack(conn: sqlite3.Connection) -> dict[str, str | None]:
@@ -280,6 +279,19 @@ def balance_sheet_meant_before(conn: sqlite3.Connection, latest: dict[str, Any] 
         return meant_before(
             conn, None, none_because=f"borrowings over equity is not known for the latest release: {why}")
     return meant_before(conn, "bs-de")
+
+
+def valuation_meant_before(conn: sqlite3.Connection, latest: dict[str, Any] | None) -> dict[str, Any]:
+    """The line for the card's finding, the trailing P/E at the latest release (`val-pe`, with the
+    cases behind it). The study bucketed positive P/Es only, so where the latest release has none (a
+    loss over the year, the price or a quarter missing, held back), no line applies, and it says why."""
+    if latest is None:
+        return meant_before(conn, None, none_because="there is no release to value")
+    pe = latest["measures"].get("pe")
+    if pe is None or pe["status"] != "ok" or pe["value"] is None:
+        why = (pe["reason"] if pe is not None and pe["reason"] else latest["result"]["reason"]) or "it was not measured"
+        return meant_before(conn, None, none_because=f"the latest release has no P/E: {why}")
+    return meant_before(conn, "val-pe")
 
 
 def shareholding_meant_before(conn: sqlite3.Connection, pledged_pct_of_promoter: float | None) -> dict[str, Any]:
@@ -527,13 +539,16 @@ def card_valuation(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
         for row in rows
         if "pe" in row["measures"] and row["measures"]["pe"]["status"] == "ok"
     )
+    studies = _still_the_studies(conn, company_id, "valuation", rows)
     return {
         "latest": latest,
         "releases": rows,
         "with_a_pe": with_pe,
         "of": len(rows),
+        "app": len(rows) - studies,
+        "studies": studies,
         "run": latest_run(conn, company_id, "valuation"),
-        "meant_before": meant_before(conn, CARD_LINES["valuation"]),
+        "meant_before": valuation_meant_before(conn, latest),
     }
 
 

@@ -3,7 +3,7 @@
 TipCheck's checks as the app runs them for the company the user picks: the runner every check plugs
 into, and the checks themselves. So far: **results quality** (card 1), **how price took past results**
 (card 2), **shareholding and pledges** (card 3), **breakouts and base** (card 4), **against the market**
-(card 5), **the balance sheet** (card 7) and **risks and news** (card 8).
+(card 5), **the valuation** (card 6), **the balance sheet** (card 7) and **risks and news** (card 8).
 The app's sidecar starts a run and relays its progress (`sidecar/README.md`); this package writes
 every answer and run through `tipcheckstore.save_run`, the only writer (`docs/store.md`).
 
@@ -20,12 +20,13 @@ progress.snapshot()   # {"running": False, "steps": [{"check_id": "results_quali
 | `runner.py` | Finds the checks, runs them in card order, and keeps the one-`check_run`-per-check rule and the progress the screen reads |
 | `benchmarks.py` | What a stock is measured against over the same days, for any check to import: the Nifty, its sector's index, the average and the median stock |
 | `releases.py` | What the checks that follow the price after a release share: which releases, what stops them, and the studies' answers they must not write over with a gap |
-| `xbrlfetch.py` | The results XBRL fetch results quality and the balance sheet read from, made once in a run whichever asks first |
+| `xbrlfetch.py` | The results XBRL fetch results quality, the valuation and the balance sheet read from, made once in a run whichever asks first |
 | `checks/results_quality.py` | Card 1, live: fetch, step 1, step 5, one answer per release since 2018 |
 | `checks/price_reaction.py` | Card 2, live from the prices held: one answer per release since 2018 |
 | `checks/shareholding.py` | Card 3, live: fetch, read each shareholding file, step 6, one answer per quarter end since 2018 |
 | `checks/breakouts.py` | Card 4, live from the day prices held: one answer per breakout since 2018, and one for where the stock stands |
 | `checks/vs_market.py` | Card 5, live from the prices held: one answer per release since 2018 |
+| `checks/valuation.py` | Card 6, live: the same fetch, step 5's valuation on the day prices held and the shareholding filing's count, one answer per release since 2018 |
 | `checks/balance_sheet.py` | Card 7, live: the same fetch, step 5's balance sheet, one answer per release since 2018 |
 | `checks/risks_news.py` | Card 8, live: step 6's pledges and NSE's surveillance file for the company now, and each release's news window since 2018 |
 | `nsearchive.py` | NSE's public archive files that are not XBRL, fetched through nsefilings' client: the surveillance file, the list of equities and the announcements feed |
@@ -269,6 +270,50 @@ flow, goodwill share and operating cash flow over profit as the study did
 (`tests/test_balance_sheet.py`); where step 5 differs from the study elsewhere it is for the reasons
 `libraries/tipcheckxbrl/README.md` lists. Prices are not read.
 
+## The valuation
+
+Labelled `origin = app`, version `1.0.0`, no study. For the company:
+
+1. **Prices.** The close each release is struck on comes from the day prices already in the store,
+   through `tipcheckxbrl.prices.StorePrices` (the company's `NSE_EQ|<ISIN>` series, across every ISIN
+   it has had). New prices come from "Pull the data", which needs the Upstox sign-in; this check asks
+   Upstox for nothing. With no prices held for the company it is `cant_run` ("No day prices are held
+   for this company. Sign in to Upstox, pull its prices, and run this again."), it fetches nothing,
+   and the stored answers stay.
+2. **Fetch** the same files as results quality, through `xbrlfetch`: after results quality in a run it
+   asks NSE for nothing. A 2018 release's trailing twelve months reach back into 2017.
+3. **Step 5**, the valuation, with `tipcheckxbrl.run.recompute_company(..., checks=("valuation",),
+   prices=..., label=<the app's>, since="2018-01-01")` and `tipcheckxbrl.method.valuation` unchanged:
+   each release since 2018 priced on the last close before its calendar day, on the share count of
+   the company's own shareholding filing (`tipcheckxbrl.shares`, `share_count_from_shp/1`, the rows
+   shareholding keeps, carried across any split or bonus up to the date Upstox's close is adjusted
+   to), over the four quarters to it and its balance-sheet filing: market value, P/E, P/E against
+   its own earlier P/Es of the same basis, P/B and EV/EBITDA. One answer per release.
+
+A release is not written, so its answer stays as it was, and the run is `partial` with each reason and
+its count (Phase 1 screen 19), when:
+
+| | |
+|---|---|
+| It came out before the first close held (state j) | "released before the day prices held begin (<day>), so there is no close before it" |
+| It came out after the prices were last pulled | "released after the day prices held were pulled (to <day>), so the close before it is not in: pull the prices again". `StorePrices` alone would take the last close held, however old |
+| Its share count fails its check (state f) | the count carried to the date the close is adjusted to and that date's own filing are more than 1.5 times apart: a split or bonus is missing from the store, so no valuation rather than one off by it |
+| No shareholding filing reports a count by the price date | said so |
+| A quarter it reads, or its balance-sheet filing, is not here yet | the file and why, as for the balance sheet |
+
+A bank's or an insurer's P/B, and a lender's or an insurer's EV/EBITDA, are `not_applicable` with why
+(state c); a loss over the year gives a P/E that is `not_applicable`. A company with no results filing
+since 2018 in the store gets a `cant_run` run saying so.
+
+**NAZARA's Jul-Sep 2025.** Phase 1 found the study's valuation about four times too low: it priced the
+close after the 4:1 bonus-and-split on an EPS-implied 79.9M shares and read a P/E of 29.0. Here it is
+struck on the shareholding filing's 370,465,024 shares and reads 134.4, the P/E the seed corrected the
+study's to (`tests/test_valuation.py`).
+
+The card's "what this has meant before" is the evidence pack's line for its finding, the trailing P/E
+(`val-pe`, with its `n`), and says why none applies where the latest release has no P/E: the study
+bucketed positive P/Es only (`tipcheckstore.read.valuation_meant_before`).
+
 ## Shareholding and pledges
 
 Labelled `origin = app`, version `1.0.0`, no study. For the company:
@@ -304,7 +349,7 @@ the store, or none for a quarter's end.
 `share_count_from_shp/1`), which `tipcheckxbrl.shares` reads from each filing's `shareholding` row:
 its `as_of` and `total_shares`. This check keeps that count: every filing since 2018, quarter end or
 not, is read from its file, the rows the studies could not read are filled, and a count that differs
-from its file is named in the run. The valuation (T18) reads it there; nothing is copied into this
+from its file is named in the run. The valuation reads it there; nothing is copied into this
 check's answers.
 
 **What this has meant before.** The card picks its line by the latest quarter's pledge

@@ -10,7 +10,7 @@ data (here now: Upstox's in `libraries/upstoxday` and the sidecar's refresh rout
 `libraries/nsebhavcopy`, and the average stock made from them in `libraries/tipcheckmarket`), then the recompute of the 550's releases (its first, price-free steps are
 here now, with step 5 in `libraries/tipcheckxbrl`), then the checks themselves (here now: the runner,
 results quality, how price took past results, shareholding, breakouts, against the market, the
-balance sheet and risks and news, in `libraries/tipcheckchecks`).
+valuation, the balance sheet and risks and news, in `libraries/tipcheckchecks`).
 
 ## Layout
 

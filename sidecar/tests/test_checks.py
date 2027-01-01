@@ -151,6 +151,8 @@ def test_before_a_run_the_checks_are_listed_with_no_progress(served):
                                    "card_order": 4, "version": "1.0.0"},
                                   {"check_id": "vs_market", "title": "How it has done against the market",
                                    "card_order": 5, "version": "1.0.0"},
+                                  {"check_id": "valuation", "title": "What it costs against what it earns",
+                                   "card_order": 6, "version": "1.0.0"},
                                   {"check_id": "balance_sheet", "title": "Borrowings, cash and receivables",
                                    "card_order": 7, "version": "1.0.0"},
                                   {"check_id": "risks_news", "title": "Risks and news", "card_order": 8, "version": "1.0.0"}]
@@ -161,10 +163,10 @@ def test_before_a_run_the_checks_are_listed_with_no_progress(served):
 def test_a_run_is_started_followed_and_lands_in_the_report(served):
     status, body = served.call(f"/companies/{served.nazara}/checks/run", "POST")
     assert status == 200
-    assert [s["check_id"] for s in body["progress"]["steps"]] == ["results_quality", "price_reaction", "shareholding", "breakouts", "vs_market", "balance_sheet", "risks_news"]
+    assert [s["check_id"] for s in body["progress"]["steps"]] == ["results_quality", "price_reaction", "shareholding", "breakouts", "vs_market", "valuation", "balance_sheet", "risks_news"]
     done = served.wait(served.nazara)
-    quality, reaction, shareholding, breakouts, market, balance, risks = done["progress"]["steps"]
-    for check in (reaction, breakouts, market):
+    quality, reaction, shareholding, breakouts, market, valuation, balance, risks = done["progress"]["steps"]
+    for check in (reaction, breakouts, market, valuation):
         assert check["state"] == "cant_run" and check["reason"] == "no day prices are held for this company"
     assert quality["state"] == "partial" and quality["said"].startswith("1 of 23 quarters since 2018 read.")
     assert shareholding["state"] == "partial"
@@ -187,7 +189,7 @@ def test_a_run_is_started_followed_and_lands_in_the_report(served):
     answered = next(a for a in card["releases"] if a["result"]["subject"] == "release/2025-09-30/C")
     assert answered["result"]["version"] == "1.0.0"
     assert served.log and ("results_quality partial, price_reaction cant_run, shareholding partial, breakouts cant_run,"
-                           " vs_market cant_run, balance_sheet partial, risks_news partial") in served.log[-1]
+                           " vs_market cant_run, valuation cant_run, balance_sheet partial, risks_news partial") in served.log[-1]
 
 
 def test_a_second_run_while_one_goes_is_turned_away(served):

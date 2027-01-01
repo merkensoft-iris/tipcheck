@@ -7,11 +7,12 @@ client. Pick a company from the seeded store (and, if you like, say what you wer
 held for it and pull its day prices from Upstox ([Pull the data](#pull-the-data)), run the checks
 ([Run the checks](#run-the-checks)), and read its report: the tip against the record, then eight
 cards, each with its history. The Upstox sign-in lives in main and the OS keychain
-([Upstox sign-in](#upstox-sign-in)). Seven checks run in the app so far: results quality, shareholding,
+([Upstox sign-in](#upstox-sign-in)). All eight checks run in the app: results quality, shareholding,
 the balance sheet and risks and news, which read filings (risks and news also NSE's surveillance file
-and announcements feed), and how price took past results, breakouts and base, and against the market,
-which read the prices held the next time the checks are run. **No live pull has ever been made:**
-every pull so far was a test's, against a fake Upstox.
+and announcements feed); the valuation, which reads filings and the prices held; and how price took
+past results, breakouts and base, and against the market, which read the prices held the next time
+the checks are run. **No live pull has ever been made:** every pull so far was a test's, against a
+fake Upstox.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
 toolchain: electron-vite 5 with a main / preload / renderer split, a plain TypeScript page with no
@@ -173,15 +174,18 @@ Not shown, because nothing can detect it yet:
 ## Run the checks
 
 One row per card, in the report's order (`GET /companies/<id>/checks`). A check the app runs has a
-**Run the checks** button under the rows; the rest say the app does not run them yet and show the
-latest stored run, so their card is the studies' answer. Today seven run
+**Run the checks** button under the rows; one it did not run would say the app does not run it yet and
+show the latest stored run, so its card would be the studies' answer. Today all eight run
 (`libraries/tipcheckchecks/README.md`): how price took past results, breakouts and base, and against
 the market, which read the prices held and fetch nothing, and results quality, shareholding, the
-balance sheet and risks and news. Results quality fetches the company's results filings since 2017 that the store lists
+valuation, the balance sheet and risks and news. Results quality fetches the company's results filings since 2017 that the store lists
 and this computer lacks, from NSE's public archive through nsefilings, then reads step 1 and step 5
 for every quarter since 2018; the balance sheet reads step 5's balance sheet for every release since
 2018 from the same files, which a run fetches once; shareholding fetches its shareholding filings the
-same way, reads each file and runs step 6 for every quarter end since 2018.
+same way, reads each file and runs step 6 for every quarter end since 2018; the valuation reads
+step 5's valuation for every release since 2018 from the results files, priced on the last close held
+before each release and the shareholding filing's share count. It asks Upstox for nothing: new prices
+come from "Pull the data".
 Risks and news reads the pledges in the store's
 shareholding filings and fetches NSE's surveillance file and announcements feed from the same archive,
 then reads each release's news window since 2018; card 8 leads with a bad item before the latest
@@ -215,6 +219,8 @@ checks passed.
 | A quarter with no quarterly figure | card 1: written with why, and not judged |
 | A bank, an NBFC or an insurer | card 7: each release written with every figure not applicable, and why; the row says so |
 | No prices for the company or the Nifty, or a split since they were pulled | the run lines and rows of cards 2 and 5, could not run; the stored answers stay |
+| No prices for the company | card 6's run line and row, could not run: sign in to Upstox and pull its prices; nothing is fetched, and the stored answers stay |
+| A release the prices held cannot price | card 6's run line and row, partial: released before the first close held, or after the last pull; or its share count fails its check against a later filing (a split missing from the store) |
 | Part of the market missing | the rows of cards 2 and 5, partial: no market file, no prices for the sector index, or releases that keep the studies' answer |
 | No prices, or a split since they were pulled | card 4 and its row, could not run: what to pull, and the day it stood at before |
 | Too few prices, or too little traded | card 4: where it stands is not read, and why; a thinly traded stock gets no line from the studies |
@@ -238,9 +244,11 @@ meant before** — the evidence pack's line for that finding, with the number of
 pack's version and the date it was measured (call 7; `docs/store.md`, "The evidence pack") — and a
 count of what the card rests on. Results quality picks its line by what it found and says why none
 applies where the studies measured nothing like it; the balance sheet shows the line for its finding,
-borrowings over equity, and says why none applies where that is not known (a bank, say); shareholding
-picks its line by the latest quarter's pledge; risks and news picks its line by what it found and says
-where no study measured it. No card, and nothing above them, adds up to a verdict.
+borrowings over equity, and says why none applies where that is not known (a bank, say); the valuation
+shows the trailing P/E's line, and says why none applies where the latest release has no P/E (a loss
+over the year, say); shareholding picks its line by the latest quarter's pledge; risks and news picks
+its line by what it found and says where no study measured it. No card, and nothing above them, adds
+up to a verdict.
 
 **How price took past results** (`src/renderer/reaction.ts`) says how many of the results judged the price
 followed, ignored and went against, then shows the latest result with a move: the stock on its reaction
