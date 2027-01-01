@@ -170,7 +170,8 @@ export function mountApp(doc: Document, bridge: Bridge): App {
       const n = view.cards.indexOf(claim.card) + 1;
       const finding = cardFinding(view.report, claim.card, lastHeld);
       const run = (view.report[claim.card] as { run: Run | null }).run;
-      const stored = run?.origin === "app" ? "" : !appRuns ? " — the stored answer" : appRuns.has(claim.card) ? " — the stored answer, not run in the app yet" : " — the stored answer; the app does not run this check yet";
+      const held = run ? "the stored answer" : "nothing stored";
+      const stored = run?.origin === "app" ? "" : !appRuns ? ` — ${held}` : appRuns.has(claim.card) ? ` — ${held}${run ? "," : ";"} not run in the app yet` : ` — ${held}; the app does not run this check yet`;
       const row = el("div");
       row.dataset.claim = code;
       row.append(el("dt", "", `“${claim.words}”`), el("dd", finding.missing ? "na" : "v", `${CARD_TITLES[claim.card]} (card ${n}): ${finding.text}${stored}`));

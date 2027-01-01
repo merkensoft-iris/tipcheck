@@ -143,6 +143,19 @@ test("the tip is optional, and once given is answered at the top of the report",
   assert.equal($("section.tip"), null);
 });
 
+test("a claim whose card has nothing stored says so, rather than calling it the stored answer", async () => {
+  await pick("ACC", "ACC");
+  await waitFor(() => $$("#checks .stp").length === 8, 10_000, "the checks");
+  for (const code of ["results_strong", "cheap"]) $$("#tip .claims input").find((b) => b.value === code).checked = true;
+  $("#tip").dispatchEvent(new dom.window.Event("input"));
+  const answered = Object.fromEntries([...$$("section.tip dl.facts > div")].map((r) => [r.dataset.claim, r.querySelector("dd").textContent]));
+  assert.match(answered.results_strong, /^Results quality \(card 1\): .* — nothing stored; not run in the app yet$/);
+  assert.match(answered.cheap, /^Valuation \(card 6\): .* — nothing stored; the app does not run this check yet$/);
+  for (const box of $$("#tip input")) box.checked = false;
+  $("#tip").dispatchEvent(new dom.window.Event("input"));
+  assert.equal($("section.tip"), null);
+});
+
 test("Run the checks lists the eight in order, runs results quality live, and the card then shows the app's run", async () => {
   await pick("NAZARA", "NAZARA");
   await waitFor(() => $$("#checks .stp").length === 8, 10_000, "the checks");
