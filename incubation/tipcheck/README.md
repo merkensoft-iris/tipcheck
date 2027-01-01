@@ -170,7 +170,10 @@ then reads each release's news window since 2018; card 8 leads with a bad item b
 results, then a pledge of 10% or more, then a surveillance stage, then a smaller pledge, and lists the
 pledge and the surveillance reading with their dates. Its "what this has meant before" follows the
 same order: the bad-item line, the study's 25%+ or 10-25% pledge band, and for a surveillance stage or
-a pledge below 10% the plain fact that no study measured it.
+a pledge below 10% the plain fact that no study measured it. A news window is always named by its
+quarter ("before the Jul–Sep 2026 results"), and only the newest results release's window in the store
+counts as the latest: when that one is not answered, the card says its news is not available and names
+the older window's finding by its quarter, with no bad-item line.
 
 It fetches only the results filings the store already lists — the seed's harvest, up to the Jul–Sep
 2026 quarter. A company with none listed since 2018 cannot be run, and later quarters are not

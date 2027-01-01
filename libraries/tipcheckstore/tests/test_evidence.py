@@ -9,7 +9,8 @@ import json
 import pytest
 
 from storetest import SEED_DIR
-from tipcheckstore import connect, evidence, read, schema_meta
+from tipcheckstore import connect, evidence, read, save, schema_meta
+from tipcheckstore.loadseed import load_seed
 
 pytestmark = pytest.mark.skipif(not SEED_DIR.exists(), reason=f"the committed seed pack is not at {SEED_DIR}")
 
@@ -147,3 +148,41 @@ def test_risks_and_news_says_no_study_measured_a_pledge_below_ten_percent(empty)
     for latest in (_latest("nothing flagged"), _latest(None, status="unavailable")):
         shown = read.risks_news_meant_before(empty, _risks(5.0, "none"), latest)
         assert shown["line"] is None and "from 10%" in shown["none_because"]
+
+
+def test_an_older_releases_news_window_is_not_read_as_the_newest_ones(tmp_path):
+    """NAZARA's imported window for Jul-Sep 2026 is flagged; a newer Oct-Dec 2026 filing whose window
+    the check left unwritten makes that the newest release, so the bad-item line does not apply."""
+    conn = connect(tmp_path / "tipcheck.sqlite")
+    load_seed(conn, SEED_DIR)
+    nazara = read.find_company(conn, "NAZARA")[0]["company_id"]
+    card = read.card_risks_news(conn, nazara)
+    assert card["newest_release"] == {"subject": "release/2026-09-30/C", "period_end": "2026-09-30"}
+    assert card["flags"][-1]["result"]["code"] == "flagged"
+    assert card["meant_before"]["line"]["evidence_id"] == "news-bad-item"
+
+    with conn:
+        source = conn.execute(
+            "INSERT INTO source (kind, locator, fetched_at) VALUES ('nse_results_xbrl', 'NAZARA-2026-12-31.xml', ?)",
+            ("2027-02-10T00:00:00+05:30",),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO filing (company_id, kind, period_end, period_months, basis, broadcast_at, source_id)"
+            " VALUES (?, 'results', '2026-12-31', 3, 'C', '2027-02-09T22:00:00+05:30', ?)",
+            (nazara, source),
+        )
+        conn.execute("INSERT INTO check_def (check_id, version, title, card_order) VALUES"
+                     " ('risks_news', '1.0.0', 'Risks and news', 8)")
+        conn.execute("INSERT OR IGNORE INTO measure_def (name, label, unit, check_id) VALUES"
+                     " ('surveillance', 'NSE surveillance stages', 'text', 'risks_news')")
+    save.save_run(
+        conn,
+        save.RunSpec(nazara, "risks_news", "1.0.0", "app", "2027-02-10T00:00:00+05:30", status="partial",
+                     reason="not written: 1 release since 22 Sep 2026 whose news window the feed does not cover"),
+        [save.Answer(nazara, "risks_news", "company", measures=[
+            save.Measure("encumbered_pct_of_promoter", 0.0), save.Measure("surveillance", text="none")])],
+    )
+    card = read.card_risks_news(conn, nazara)
+    assert card["newest_release"] == {"subject": "release/2026-12-31/C", "period_end": "2026-12-31"}
+    assert card["flags"][-1]["result"]["subject"] == "release/2026-09-30/C"
+    assert card["meant_before"]["line"]["evidence_id"] == "news-coverage"

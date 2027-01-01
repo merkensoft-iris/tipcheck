@@ -183,7 +183,7 @@ test("Run the checks lists the eight in order, runs results quality and risks an
   // Risks and news ran after it: the pledge from the store, the surveillance file and the feed from NSE's archive.
   assert.match(row("risks_news").textContent, /Pledged: 87\.7% of the promoters' shares \(30 Sep 2026 filing\)\. Surveillance: no stage in NSE's file of 29 Dec 2026\./);
   const risks = card("risks_news");
-  assert.equal(risks.querySelector("p.finding").textContent, "Bad news before the latest results: management exit: CEO/MD/CFO; management exit: other director/KMP.");
+  assert.equal(risks.querySelector("p.finding").textContent, "Bad news before the Jul–Sep 2026 results: management exit: CEO/MD/CFO; management exit: other director/KMP.");
   const facts = Object.fromEntries([...risks.querySelectorAll("dl.facts > div")].map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent]));
   assert.equal(facts["Pledged, of the promoters' shares"], "87.7% (30 Sep 2026)");
   assert.equal(facts["NSE surveillance"], "none (29 Dec 2026)");
@@ -218,15 +218,21 @@ test("a second start while one runs is turned away in words", async () => {
 
 test("card 8 leads with a bad item, then a pledge of 10% or more, then a surveillance stage, then a smaller pledge", () => {
   const ok = (m) => ({ value: null, text: null, status: "ok", reason: null, ...m });
-  const finding = ({ pledged, stage, window }) => cardFinding({
+  const finding = ({ pledged, stage, window, newest = "2026-09-30" }) => cardFinding({
     risks_news: {
-      flags: window ? [{ result: { subject: "release/1", code: window, status: "ok", reason: null }, measures: { categories: ok({ text: "management exit: CEO/MD/CFO" }) } }] : [],
+      flags: window ? [{ result: { subject: "release/2026-09-30/C", subject_date: "2026-09-30", code: window, status: "ok", reason: null }, measures: { categories: ok({ text: "management exit: CEO/MD/CFO" }) } }] : [],
       risks: { result: { subject: "company", code: null, status: "ok", reason: null }, measures: { encumbered_pct_of_promoter: ok({ value: pledged }), surveillance: ok({ text: stage }) } },
+      newest_release: { subject: `release/${newest}/C`, period_end: newest },
     },
-  }, "risks_news").text;
-  assert.equal(finding({ pledged: 30, stage: "GSM stage 1", window: "flagged" }), "Bad news before the latest results: management exit: CEO/MD/CFO.");
-  assert.match(finding({ pledged: 11.1, stage: "long-term ASM stage 2" }), /^Promoters have pledged 11\.1% of their shares\.$/);
-  assert.equal(finding({ pledged: 5, stage: "long-term ASM stage 2" }), "On NSE's surveillance list: long-term ASM stage 2.");
-  assert.match(finding({ pledged: 5, stage: "none", window: "nothing flagged" }), /^Promoters have pledged 5\.0% of their shares\.$/);
-  assert.equal(finding({ pledged: 0, stage: "none", window: "nothing flagged" }), "No promoter shares pledged; no surveillance stage; nothing flagged before the latest results.");
+  }, "risks_news");
+  assert.equal(finding({ pledged: 30, stage: "GSM stage 1", window: "flagged" }).text, "Bad news before the Jul–Sep 2026 results: management exit: CEO/MD/CFO.");
+  assert.match(finding({ pledged: 11.1, stage: "long-term ASM stage 2" }).text, /^Promoters have pledged 11\.1% of their shares\.$/);
+  assert.equal(finding({ pledged: 5, stage: "long-term ASM stage 2" }).text, "On NSE's surveillance list: long-term ASM stage 2.");
+  assert.match(finding({ pledged: 5, stage: "none", window: "nothing flagged" }).text, /^Promoters have pledged 5\.0% of their shares\.$/);
+  assert.equal(finding({ pledged: 0, stage: "none", window: "nothing flagged" }).text, "No promoter shares pledged; no surveillance stage; nothing flagged before the Jul–Sep 2026 results.");
+  // A newer release whose window is not answered: the older window is named by its quarter, never as the latest.
+  const stale = finding({ pledged: 0, stage: "none", window: "flagged", newest: "2026-12-31" });
+  assert.equal(stale.text, "No promoter shares pledged; no surveillance stage. News before the Oct–Dec 2026 results is not available. Bad news before the Jul–Sep 2026 results: management exit: CEO/MD/CFO.");
+  assert.equal(stale.missing, true);
+  assert.equal(finding({ pledged: 0, stage: "none", window: "nothing flagged", newest: "2026-12-31" }).text, "No promoter shares pledged; no surveillance stage. News before the Oct–Dec 2026 results is not available. Nothing flagged before the Jul–Sep 2026 results.");
 });

@@ -485,6 +485,25 @@ export function meantWords(mb: MeantBefore): Shown {
   return text(parts.join(" "));
 }
 
+/** "before the Jul–Sep 2026 results", from a release's period end or its news window's subject. */
+const beforeResults = (w: Answered | string): string =>
+  `before the ${quarter(typeof w === "string" ? w : w.result.subject_date ?? w.result.subject.split("/")[1])} results`;
+
+const windowSaid = (w: Answered): string => {
+  if (w.result.code === "flagged") return `Bad news ${beforeResults(w)}: ${w.measures.categories?.text ?? "flagged"}.`;
+  if (w.result.code === "nothing flagged") return `Nothing flagged ${beforeResults(w)}.`;
+  return `News ${beforeResults(w)}: ${w.result.code ?? statusWords(w.result.status, w.result.reason)}.`;
+};
+
+/** Card 8's news windows: the newest results release's when it is answered, else the last one answered
+ * (an older release's) and which newest release's window is missing. */
+function newsWindows(k: Report["risks_news"]): { latest: Answered | null; older: Answered | null; gap: string | null } {
+  const flag = k.flags.filter((f) => f.result.subject.startsWith("release/")).at(-1) ?? null;
+  const newest = k.newest_release;
+  if (flag && newest && flag.result.subject_date === newest.period_end) return { latest: flag, older: null, gap: null };
+  return { latest: null, older: flag, gap: flag && newest ? beforeResults(newest.period_end) : null };
+}
+
 /** The one plain sentence at the top of a card: what the stored answers say, with no verdict. */
 export function cardFinding(r: Report, card: CardId, held: Held | null = null): Shown {
   switch (card) {
@@ -543,22 +562,26 @@ export function cardFinding(r: Report, card: CardId, held: Held | null = null): 
     }
     case "risks_news": {
       const k = r.risks_news;
-      const flag = k.flags.filter((f) => f.result.subject.startsWith("release/")).at(-1);
+      const { latest, older, gap } = newsWindows(k);
       const risks = k.risks?.result.status === "ok" ? k.risks : null;
       const stages = risks?.measures.surveillance;
       const pledged = risks?.measures.encumbered_pct_of_promoter;
       const pledge = pledged?.status === "ok" && pledged.value ? pledged.value : null;
-      if (flag?.result.code === "flagged") return text(`Bad news before the latest results: ${flag.measures.categories?.text ?? "flagged"}.`);
-      if (pledge !== null && pledge >= 10) return text(`Promoters have pledged ${pct(pledge, { signed: false })} of their shares.`);
-      if (stages?.status === "ok" && stages.text && stages.text !== "none") return text(`On NSE's surveillance list: ${stages.text}.`);
-      if (pledge !== null) return text(`Promoters have pledged ${pct(pledge, { signed: false })} of their shares.`);
-      const clear = [
-        pledged?.status === "ok" ? "no promoter shares pledged" : null,
-        stages?.status === "ok" ? "no surveillance stage" : null,
-        flag?.result.code === "nothing flagged" ? "nothing flagged before the latest results" : null,
-      ].filter((w): w is string => w !== null);
-      if (clear.length) return text(`${clear.join("; ").replace(/^./, (c) => c.toUpperCase())}.`);
-      return flag ? text(`Latest window checked: ${flag.result.code ?? statusWords(flag.result.status, flag.result.reason)}.`) : text("No news window checked for this company.", true);
+      let lead: string | null = null;
+      if (latest?.result.code === "flagged") lead = windowSaid(latest);
+      else if (pledge !== null && pledge >= 10) lead = `Promoters have pledged ${pct(pledge, { signed: false })} of their shares.`;
+      else if (stages?.status === "ok" && stages.text && stages.text !== "none") lead = `On NSE's surveillance list: ${stages.text}.`;
+      else if (pledge !== null) lead = `Promoters have pledged ${pct(pledge, { signed: false })} of their shares.`;
+      else {
+        const clear = [
+          pledged?.status === "ok" ? "no promoter shares pledged" : null,
+          stages?.status === "ok" ? "no surveillance stage" : null,
+          latest?.result.code === "nothing flagged" ? `nothing flagged ${beforeResults(latest)}` : null,
+        ].filter((w): w is string => w !== null);
+        lead = clear.length ? `${clear.join("; ").replace(/^./, (c) => c.toUpperCase())}.` : latest ? windowSaid(latest) : null;
+      }
+      const parts = [lead, gap ? `News ${gap} is not available.` : null, older ? windowSaid(older) : null].filter((w): w is string => w !== null);
+      return parts.length ? text(parts.join(" "), gap !== null) : text("No news window checked for this company.", true);
     }
   }
 }
@@ -712,7 +735,8 @@ export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fa
     }
     case "risks_news": {
       const k = r.risks_news;
-      const flag = k.flags.filter((f) => f.result.subject.startsWith("release/")).at(-1);
+      const { latest, older, gap } = newsWindows(k);
+      const flag = latest ?? older;
       const risks = k.risks;
       const actions = k.corporate_actions.slice(0, 4).map((c) => {
         const ratio = c.ratio_num && c.ratio_den ? ` ${c.ratio_num}:${c.ratio_den}` : "";
@@ -723,7 +747,8 @@ export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fa
         ["NSE surveillance", risks ? joined(m(risks, "surveillance"), asOf(risks, "surveillance_as_of")) : text("not checked here yet", true)],
         ...(risks?.measures.surveillance_other?.text && risks.measures.surveillance_other.text !== "none"
           ? [["NSE's other indicators", m(risks, "surveillance_other")] as [string, Shown]] : []),
-        ["Latest window", flag && flag.result.status !== "ok" ? text(statusWords(flag.result.status, flag.result.reason), true) : flag ? joined(text(`${flag.result.code ?? statusWords(flag.result.status, flag.result.reason)} ·`), m(flag, "window_from", "date"), text("to"), m(flag, "window_to", "date")) : text("no window checked", true)],
+        ...(gap ? [[`News ${gap}`, text("not available", true)] as [string, Shown]] : []),
+        [flag ? `News window ${beforeResults(flag)}` : "News window", flag && flag.result.status !== "ok" ? text(statusWords(flag.result.status, flag.result.reason), true) : flag ? joined(text(`${flag.result.code ?? statusWords(flag.result.status, flag.result.reason)} ·`), m(flag, "window_from", "date"), text("to"), m(flag, "window_to", "date")) : text("no window checked", true)],
         ["News items stored", k.news.length ? text(String(k.news.length)) : text(held ? `none; ${coverage(held.news, held)}` : "none stored", true)],
         ["Corporate actions", actions.length ? text(actions.join("; ")) : text(held ? `none held; ${coverage(held.corporate_actions, held)}` : "none stored", true)],
       ];
