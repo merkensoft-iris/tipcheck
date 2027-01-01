@@ -39,8 +39,12 @@ def fetch_missing(ctx: Context) -> tuple[str | None, str | None]:
         done[0] += 0 if line.startswith("STOP") else 1
         ctx.say(f"Fetching results filings from NSE's archive: {done[0]} of {len(files)}")
 
-    fetch = fetching.fetch(ctx.conn, ctx.data_dir, files, ctx.nse, cli=ctx.nse_cli,
-                           now=ctx.now, clock=ctx.clock, log=log)
+    try:
+        fetch = fetching.fetch(ctx.conn, ctx.data_dir, files, ctx.nse, cli=ctx.nse_cli,
+                               now=ctx.now, clock=ctx.clock, log=log)
+    except Exception as exc:  # the check that asked fails with it; a later one says so, and asks nothing
+        ctx.shared[ASKED] = f"the fetch earlier in this run stopped with an error ({type(exc).__name__}: {exc})"
+        raise
     if fetch.refused:
         return (f"NSE refused a request, so the fetch stopped there, as it always does at the "
                 f"first refusal ({fetch.refused}); {len(fetch.fetched)} of {len(files)} were fetched."), fetch.refused

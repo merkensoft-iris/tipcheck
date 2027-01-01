@@ -150,6 +150,15 @@ def test_after_a_refusal_in_the_run_nse_is_not_asked_again(store, data_dir, tmp_
     assert "NSE refused a request earlier in this run (http 403)" in _step(progress)["said"]
 
 
+def test_after_the_fetch_broke_in_the_run_the_balance_sheet_says_so_and_asks_nothing(store, data_dir, tmp_path):
+    nse = FakeNse(tmp_path / "state", {REFUSING: OSError("connection reset")})
+    progress = _run(store, data_dir, nse, checks=("results_quality", "balance_sheet"))
+    assert nse.asked == [REFUSING]
+    assert _step(progress, "results_quality")["state"] == "failed"
+    assert ("23 filings are not on this computer: the fetch earlier in this run stopped with an error "
+            "(OSError: connection reset).") in _step(progress)["said"]
+
+
 def test_a_refusal_is_handed_back_so_the_runner_asks_nse_nothing_more(store, data_dir, tmp_path):
     nse = FakeNse(tmp_path / "state", {REFUSING: Refused("http 403")})
     ctx = Context(store, company(store, "NAZARA"), data_dir, lambda: NOW, evening, lambda words: None, nse=nse, nse_cli=nse)
