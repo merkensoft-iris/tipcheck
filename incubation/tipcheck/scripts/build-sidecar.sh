@@ -21,7 +21,8 @@ python=${TIPCHECK_PYTHON:-python3}
 stage_sources() {
   mkdir -p "$1"
   cp -R "$repo/sidecar/src/tipchecksidecar" "$repo/libraries/tipcheckstore/src/tipcheckstore" \
-    "$repo/libraries/upstoxday/src/upstoxday" "$1/"
+    "$repo/libraries/upstoxday/src/upstoxday" "$repo/libraries/tipcheckrecompute/src/tipcheckrecompute" \
+    "$repo/libraries/tipcheckxbrl/src/tipcheckxbrl" "$repo/libraries/tipcheckchecks/src/tipcheckchecks" "$1/"
   cp "$repo/sidecar/packaging/main.py" "$1/main.py"
   find "$1" -name __pycache__ -prune -exec rm -rf {} +
 }
@@ -41,7 +42,9 @@ case "${1:-}" in
     "$python" -m PyInstaller --noconfirm --clean --onedir --name tipcheck-sidecar \
       --distpath "$out" --workpath "$work/build" --specpath "$work" \
       --paths "$work/app" --hidden-import tipchecksidecar.__main__ \
+      --collect-submodules tipcheckchecks.checks \
       --add-data "$work/app/tipcheckstore/schema.sql:tipcheckstore" \
+      --add-data "$work/app/tipcheckstore/evidence-dec-2026.json:tipcheckstore" \
       "$work/app/main.py"
     ;;
   *)

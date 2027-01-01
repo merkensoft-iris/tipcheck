@@ -1,0 +1,16 @@
+{
+  "format": "tipcheck-evidence-pack/1",
+  "pack_version": "dec-2026",
+  "dated": "2026-12-14",
+  "title": "What findings like these have meant before",
+  "from": "The fleet's Dec 2026 studies: the 550 companies' results, 2018-2026 (results-reaction-18 v3, v4, v4-forward and v5), and 12 years of the whole NSE market, 2014-2025 (breakout-long-history), with the catalogue's lessons.",
+  "lines": {
+    "file": "evidence.csv",
+    "in": "the seed pack",
+    "sha256": "3b966140f4ceb567929695952c42a1a8803aac59275b5a30e447c512a2389708",
+    "count": 35
+  },
+  "every_line_has": ["evidence_id", "check_id", "applies_when", "statement", "study_id", "source_ref", "universe", "pack_version"],
+  "card_lines_have": ["n"],
+  "note": "Fixed and dated: the rates are a measurement made in Dec 2026, not a truth. A new measurement is a new pack version with its own date; this one is never edited."
+}
