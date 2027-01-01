@@ -18,7 +18,9 @@
 
 A quarter whose file is not on this computer yet (not fetched, the fetch failed or was refused, or
 NSE's archive answered 404), or could not be read, is not written, and the run is `partial` with the
-count and why; step 6 leaves out a filing that has no XBRL file at all in the same way.
+count and why; step 6 leaves out a filing that has no XBRL file at all in the same way, and so is a
+quarter end the store lists no filing for at all, from the company's first since 2018 to the latest
+the store holds for any company (`unlisted_quarters`).
 
 Nothing here computes a figure of its own: the read and step 6 are that library's, unchanged.
 """
@@ -59,6 +61,32 @@ FETCH_FAILED = "the fetch failed; the next run asks again"
 FETCH_REFUSED = "NSE refused the fetch"
 NOT_IN_ARCHIVE = "not in NSE's archive (404)"
 UNREADABLE = "the file could not be read"
+NOT_LISTED = "no filing listed in this store (finding filings on NSE is not part of this version)"
+_QUARTER_ENDS = ("03-31", "06-30", "09-30", "12-31")
+
+
+def unlisted_quarters(conn: sqlite3.Connection, company_id: int) -> list[str]:
+    """The quarter ends with no shareholding filing listed for the company: from its first listed
+    quarter end since 2018 to the latest quarter end the store lists for any company (how far the
+    harvest reached), so a gap reads as missing, not as a company with fewer quarters."""
+    listed = {row[0] for row in conn.execute(
+        "SELECT DISTINCT period_end FROM filing WHERE company_id = ? AND kind = 'shareholding' AND period_end >= ?",
+        (company_id, SINCE),
+    ) if row[0][5:] in _QUARTER_ENDS}
+    last = conn.execute(
+        "SELECT max(period_end) FROM filing WHERE kind = 'shareholding'"
+        f" AND substr(period_end, 6) IN ({', '.join('?' for _ in _QUARTER_ENDS)})",
+        _QUARTER_ENDS,
+    ).fetchone()[0]
+    if not listed or last is None:
+        return []
+    year, index = int(min(listed)[:4]), _QUARTER_ENDS.index(min(listed)[5:])
+    missing = []
+    while (quarter := f"{year}-{_QUARTER_ENDS[index]}") <= last:
+        if quarter not in listed:
+            missing.append(quarter)
+        year, index = (year + 1, 0) if index == 3 else (year, index + 1)
+    return missing
 
 
 class Files:
@@ -175,6 +203,9 @@ class Shareholding:
                 "there is no quarter to read.",
                 "no quarter-end shareholding filing since 2018",
             )
+        unlisted = unlisted_quarters(conn, ctx.company_id)
+        if unlisted:
+            left_out[NOT_LISTED] += len(unlisted)
         status = "partial" if left_out else "done"
         if not answers:
             status = "cant_run"
@@ -184,7 +215,7 @@ class Shareholding:
             started_at=started, status=status, reason=reason, finished_at=ctx.now(), params=PARAMS,
         ), answers)
         skipped = sum(left_out.values())
-        said = [f"{len(answers)} of {len(answers) + skipped} quarter-end filings since 2018 read."]
+        said = [f"{len(answers)} of {len(answers) + skipped} quarter ends since 2018 read."]
         if outcome.run_id is None:
             said.append("Nothing new since the last run.")
         if skipped:  # which, and why, is the run's reason: said once, not twice

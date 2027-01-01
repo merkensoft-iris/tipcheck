@@ -25,7 +25,7 @@ Every answer is a `source` row (a failed fetch is a row, never silence, `docs/st
 | the file | `content`, with its sha256 | `raw/nse/results-xbrl/<SYMBOL>/<file>.xml` |
 | 404 | `absent` | nothing |
 | a transient failure | `failed`, with the reason | nothing; the next run asks again |
-| a refusal | `refused`, and the fetch **stops** | nothing |
+| a refusal | `refused`, and the fetch **stops** (even when that row cannot be written) | nothing |
 
 The company's shareholding XBRL files come the same way (`wanted_shareholding`), from the same
 archive directory, and land at `raw/nse/shp-xbrl/<SYMBOL>/<file>.xml`, each answer a `source` row of
@@ -228,9 +228,15 @@ def _fetch_all(conn, data_dir: Path, files, nse, cli, now, log, report: FetchRep
         try:
             result = _download(nse, cli, want.url, path)
         except nse.client.Refused as exc:
-            _record(conn, want, now(), "refused", None, f"NSE refused: {exc}")
+            # The refusal stops the run whether or not its row can be written (a store locked by
+            # another writer), so a caller never mistakes it for an error and asks NSE again.
             report.refused = str(exc)
-            log(f"STOP: NSE refused {want.locator}: {exc}")
+            unrecorded = ""
+            try:
+                _record(conn, want, now(), "refused", None, f"NSE refused: {exc}")
+            except sqlite3.Error as error:
+                unrecorded = f" (the refusal could not be recorded: {error})"
+            log(f"STOP: NSE refused {want.locator}: {exc}{unrecorded}")
             return
         except nse.client.MarketHours as exc:
             report.stopped = str(exc)

@@ -276,7 +276,8 @@ Labelled `origin = app`, version `1.0.0`, no study. For the company:
    `/api/`**. The seed kept each file's name, not its URL, so the URL is the archive's XBRL directory
    and the name, as the harvest listed it. The filings between quarter ends are fetched too: they
    carry the share count. The quarter before 2018 is fetched because the first 2018 quarter is
-   compared with it.
+   compared with it. A refusal stops the fetch even when its `refused` row cannot be written (a store
+   locked by another writer), so no later check in the run asks NSE.
 2. **Read** each file on this computer with `tipcheckrecompute.shp`, v5's parse (the one behind every
    `shareholding` row the seed loaded). A filing the seed could only record as not read, because the
    study had no file for it (53 filings) or could not parse it (1), gets its row filled from the file;
@@ -289,7 +290,10 @@ Labelled `origin = app`, version `1.0.0`, no study. For the company:
 
 A quarter whose file is not on this computer (not fetched yet, the fetch failed or was refused, or
 NSE's archive answered 404) or could not be read is not written, and the run is `partial` with each
-reason and its count; a filing with no XBRL file at all is left out under step 6's own category. With
+reason and its count; a filing with no XBRL file at all is left out under step 6's own category. A
+quarter end the store lists no filing for is counted too, from the company's first since 2018 to the
+latest the store holds for any company, so a gap is not read as a company with fewer quarters
+(ABBOTINDIA's store lists only its four 2018 quarters: 4 of 35 read, not "4 of 4"). With
 nothing answered the run is `cant_run`, and so is a company with no shareholding filing since 2018 in
 the store, or none for a quarter's end.
 

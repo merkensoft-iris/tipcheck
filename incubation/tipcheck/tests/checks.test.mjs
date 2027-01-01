@@ -192,7 +192,7 @@ test("Run the checks lists the eight in order, runs results quality, shareholdin
   assert.match(balance, /Wrote run \d+: added 1, overwrote 0, kept 4 earlier answers in the history\./);
   assert.match(card("balance_sheet").querySelector("p.run").textContent, /^partial .* · run in the app, 1\.0\.0 · data to 30 Sep 2026 · added 1, overwrote 0, kept 4 · 18 of 23 releases not answered/);
   const shp = row("shareholding").textContent;
-  assert.match(shp, /4 of 23 quarter-end filings since 2018 read\. 19 were not\./);
+  assert.match(shp, /4 of 23 quarter ends since 2018 read\. 19 were not\./);
   assert.match(card("shareholding").querySelector("p.run").textContent, /^partial .* · run in the app, 1\.0\.0 · /);
   // The rest were not run and still say what they show.
   assert.match(card("valuation").querySelector("p.run").textContent, /imported from the study/);

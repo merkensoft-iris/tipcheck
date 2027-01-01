@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import json
 import shutil
+import sqlite3
 
 from checkstest import FIXTURES, NOW, FakeNse, NotFound, Refused, company, evening, needs_seed, working_hours
 from checkstest import data_dir, no_network, nse, seeded_template, store  # noqa: F401  (pytest fixtures)
 from tipcheckchecks import Context, registered, run_checks
 from tipcheckchecks.runner import ensure_definition
-from tipcheckchecks.checks.shareholding import FETCH_SINCE, SINCE, VERSION
+from tipcheckchecks.checks.shareholding import FETCH_SINCE, SINCE, VERSION, unlisted_quarters
 from tipcheckstore import read
 from tipcheckxbrl.shares import share_count
 
@@ -85,7 +86,7 @@ def test_a_quarter_it_cannot_read_yet_is_not_written_and_is_counted(store, data_
     progress = _run(store, data_dir, nse)
     step = progress.snapshot()["steps"][0]
     left = 23 - len(READ)
-    assert step["said"] == (f"{len(READ)} of 23 quarter-end filings since 2018 read. {left} were not. "
+    assert step["said"] == (f"{len(READ)} of 23 quarter ends since 2018 read. {left} were not. "
                             "4 of 38 filings fetched from NSE. 34 could not be fetched this time; the next run asks again.")
     assert step["reason"] == f"{left} quarters not answered: {left} the fetch failed; the next run asks again"
 
@@ -194,6 +195,58 @@ def test_a_refusal_is_handed_back_and_kept_on_the_context(store, data_dir, tmp_p
     ensure_definition(store, registered()["shareholding"])  # as the runner does before every check
     finished = registered()["shareholding"].run(ctx)
     assert "http 403" in finished.nse_refused and ctx.nse_refused == finished.nse_refused
+
+
+def test_a_refusal_that_cannot_be_saved_still_keeps_every_later_check_from_asking_nse(store, data_dir, tmp_path, monkeypatch):
+    """Results quality meets NSE's refusal and the store will not take the `refused` row: shareholding
+    and the balance sheet, later in the same run, must still ask NSE nothing."""
+    from tipcheckxbrl import fetch as fetching
+
+    real = fetching._record
+
+    def locked(conn, want, at, outcome, sha, detail):
+        if outcome == "refused":
+            raise sqlite3.OperationalError("database is locked")
+        real(conn, want, at, outcome, sha, detail)
+
+    monkeypatch.setattr(fetching, "_record", locked)
+    first = "INDAS_70716_453403_30052021014908_WEB.xml"  # NAZARA's first results file
+    nse = FakeNse(tmp_path / "state", {first: Refused("http 403")})
+    progress = run_checks(store, company(store, "NAZARA"), data_dir, checks=list(registered().values()),
+                          now=lambda: NOW, clock=evening, nse=nse, nse_cli=nse)
+    assert nse.asked == [first]
+    steps = {step["check_id"]: step for step in progress.snapshot()["steps"]}
+    assert "NSE refused a request" in steps["results_quality"]["said"]
+    assert "NSE refused a request earlier in this run" in steps["shareholding"]["said"]
+    assert "NSE refused a request earlier in this run" in steps["balance_sheet"]["said"]
+
+
+def test_quarters_the_store_lists_no_filing_for_are_missing_not_fewer(store):
+    """From the company's first quarter end since 2018 to the latest the store holds for anyone."""
+    assert unlisted_quarters(store, company(store, "NAZARA")) == []
+    assert unlisted_quarters(store, company(store, "JSLL")) == [
+        "2022-12-31", "2023-06-30", "2023-12-31", "2024-06-30", "2024-12-31", "2025-06-30"]
+    assert len(unlisted_quarters(store, company(store, "DIACABS"))) == 4
+    abbott = unlisted_quarters(store, company(store, "ABBOTINDIA"))
+    assert (len(abbott), abbott[0], abbott[-1]) == (31, "2019-03-31", "2026-09-30")
+
+
+def test_a_company_whose_listed_quarters_all_read_is_partial_when_others_are_unlisted(store, data_dir):
+    """ABBOTINDIA's store lists its 2018 quarters alone. Each of the four read must not make the run
+    'done, 4 of 4': the 31 quarters since then with no filing listed are counted as not answered."""
+    abbott = company(store, "ABBOTINDIA")
+    some_file = next(p for root in FIXTURES for p in root.rglob(SEPT_2026))
+    for row in store.execute(
+        "SELECT s.locator FROM filing f JOIN source s USING (source_id) WHERE f.company_id = ? AND f.kind = 'shareholding'",
+        (abbott,)):
+        target = data_dir / row["locator"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(some_file, target)  # a stand-in file: its reading differs, so the store's rows stand
+    progress = _run(store, data_dir, None, symbol="ABBOTINDIA", nse_missing="not set up")
+    step = progress.snapshot()["steps"][0]
+    assert (step["state"], step["added"]) == ("partial", 4)
+    assert step["said"].startswith("4 of 35 quarter ends since 2018 read. 31 were not.")
+    assert "31 no filing listed in this store" in step["reason"]
 
 
 def test_a_company_with_no_shareholding_filing_since_2018_cannot_run(store, data_dir, nse):
