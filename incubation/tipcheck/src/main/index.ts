@@ -13,15 +13,18 @@
 // signed in, and the sidecar gets the token only in the header of a price refresh (pull.ts).
 
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { app, BrowserWindow, ipcMain, safeStorage, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell, type IpcMainInvokeEvent } from "electron";
 import { CHANNELS, type AppState, type UpstoxState } from "../shared/api.js";
 import { makeHandlers } from "./bridge.js";
+import { makeExportHandler } from "./export.js";
 import { appPaths } from "./paths.js";
 import { makePullHandler } from "./pull.js";
 import { latestSeedPack, resolveLaunch, sidecarEnv } from "./sidecar/launch.js";
 import { SidecarLog } from "./sidecar/log.js";
 import { SidecarManager, type FetchLike } from "./sidecar/manager.js";
+import { followTheme, windowColour } from "./theme.js";
 import { makeUpstoxHandlers } from "./upstox/handlers.js";
 import type { UpstoxFetch } from "./upstox/oauth.js";
 import { UpstoxSession } from "./upstox/session.js";
@@ -105,6 +108,24 @@ for (const [channel, handle] of Object.entries(makeUpstoxHandlers(upstox))) {
 const pullPrices = makePullHandler(sidecar, upstox);
 ipcMain.handle(CHANNELS.pullPrices, (e, id: unknown) => (fromOurWindow(e) ? pullPrices(id) : refusedSender));
 
+const exportCheck = makeExportHandler({
+  choose: async (name) => {
+    if (!win || win.isDestroyed()) return null;
+    const chosen = await dialog.showSaveDialog(win, {
+      title: "Export a check",
+      defaultPath: name,
+      filters: [{ name: "Web page", extensions: ["html"] }],
+      properties: ["showOverwriteConfirmation"],
+    });
+    return chosen.canceled || !chosen.filePath ? null : chosen.filePath;
+  },
+  write: (path, text) => writeFile(path, text, "utf8"),
+  clean: (text) => log.clean(text),
+});
+ipcMain.handle(CHANNELS.exportCheck, (e, company: unknown, html: unknown) => (fromOurWindow(e) ? exportCheck(company, html) : refusedSender));
+
+followTheme(nativeTheme, () => win);
+
 function createWindow(): void {
   win = new BrowserWindow({
     width: 1180,
@@ -112,7 +133,7 @@ function createWindow(): void {
     minWidth: 760,
     minHeight: 560,
     title: "TipCheck",
-    backgroundColor: "#0f1115",
+    backgroundColor: windowColour(nativeTheme),
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
       contextIsolation: true,

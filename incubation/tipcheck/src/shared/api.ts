@@ -12,6 +12,7 @@ export const CHANNELS = {
   pullPrices: "tipcheck:pull-prices",
   checks: "tipcheck:checks",
   runChecks: "tipcheck:run-checks",
+  exportCheck: "tipcheck:export-check",
   restart: "tipcheck:restart-sidecar",
   logs: "tipcheck:logs",
   upstoxState: "tipcheck:upstox-state",
@@ -462,6 +463,8 @@ export interface Bridge {
   checks(companyId: number): Promise<Answer<ChecksView>>;
   /** Start the checks for the company; answered at once, then followed with `checks`. */
   runChecks(companyId: number): Promise<Answer<{ progress: CheckProgress }>>;
+  /** Write the finished file where the system's save dialog says; `saved` is false when it was cancelled. */
+  exportCheck(company: string, html: string): Promise<Answer<{ saved: boolean }>>;
   restartSidecar(): Promise<AppState>;
   /** The sidecar log's recent lines (tokens redacted), for the screen's "what happened". */
   logs(): Promise<string[]>;

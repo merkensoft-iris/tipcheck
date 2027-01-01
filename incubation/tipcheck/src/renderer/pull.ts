@@ -347,7 +347,7 @@ const none = (id: string, title: string, gap: string): Row => ({ id, title, mark
 
 // --- the words -----------------------------------------------------------------------------------------
 
-const span = (s: HeldSpan) => (s.first?.slice(0, 10) === s.last?.slice(0, 10) ? date(s.first) : `${date(s.first)} to ${date(s.last)}`);
+export const span = (s: HeldSpan) => (s.first?.slice(0, 10) === s.last?.slice(0, 10) ? date(s.first) : `${date(s.first)} to ${date(s.last)}`);
 
 /** "2026-12-24T21:00:00+05:30" -> "24 Dec 2026, 21:00 IST"; the seed's midnight is a date alone. */
 export function when(iso: string | null): string {

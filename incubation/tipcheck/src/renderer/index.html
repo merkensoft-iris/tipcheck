@@ -6,20 +6,9 @@
          through main over IPC, never from here, and so is Upstox (main signs in, in the browser). -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <title>TipCheck</title>
-    <style>
-      /* The Phase 1 look: Zook's Day review palette in dark, Zook's main pages in light (ui-phase1 §3). */
-      :root {
-        --bg: #ffffff; --panel: #f6f8fa; --line: #d1d9e0; --ink: #1f2328; --mute: #59636e;
-        --acc: #0969da; --win: #1a7f37; --loss: #cf222e; --na: #9a6700; --na-bg: #fff8c5;
-        --win-bg: #dafbe1; --faint: #8c959f;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #0f1115; --panel: #171a21; --line: #2a2f3a; --ink: #e6e8ee; --mute: #8b93a7;
-          --acc: #5b9cff; --win: #2fbf71; --loss: #e5484d; --na: #c9a227; --na-bg: #2a2410;
-          --win-bg: #12301f; --faint: #6b7280;
-        }
-      }
+    <style id="palette">/* the palette: src/shared/palette.ts */</style>
+    <!-- An exported check takes this sheet whole (export.ts). Colours only by the palette's names. -->
+    <style id="look">
       * { box-sizing: border-box; }
       html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       main { padding: 14px 22px 28px; display: flex; flex-direction: column; gap: 12px; max-width: 1240px; }
@@ -32,6 +21,7 @@
       .status pre { max-height: 240px; overflow: auto; font: 11px/1.4 ui-monospace, monospace; color: var(--mute); background: var(--panel); padding: 8px; border-radius: 6px; white-space: pre-wrap; }
       button, input { font: inherit; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
       button { cursor: pointer; }
+      ::placeholder { color: var(--mute); opacity: 1; }
       input#search { width: min(520px, 100%); }
       input:disabled { opacity: .6; }
       .label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); }
@@ -46,6 +36,7 @@
       header.company h2 { margin: 0; font-size: 20px; }
       header.company p { margin: 2px 0; }
       .note { color: var(--mute); font-size: 12px; }
+      .export { display: flex; gap: 4px 10px; align-items: baseline; flex-wrap: wrap; margin-top: 4px; }
       .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
       .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
       .card.absent { border-style: dashed; }
@@ -127,7 +118,7 @@
       .upstox.ok::before { background: var(--win); } .upstox.warn::before { background: var(--na); } .upstox.bad::before { background: var(--loss); }
       .upstox.ok .who { color: var(--ink); }
       .upstox button, .keys button { font-size: 12px; padding: 3px 10px; }
-      button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+      button.primary { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
       button.quiet { background: transparent; }
       .error { color: var(--loss); font-size: 12px; }
       .keys { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; max-width: 620px; align-self: flex-end; }
@@ -166,7 +157,7 @@
           </div>
           <label class="label" for="tip-words">In their words</label>
           <textarea id="tip-words" spellcheck="false" maxlength="600"></textarea>
-          <span class="muted">The report answers each claim you tick at its top. Nothing here is needed to check a company, and none of it leaves this window; it is not kept once the window closes, as saving a check is not built yet.</span>
+          <span class="muted">The report answers each claim you tick at its top. Nothing here is needed to check a company, and it is not kept once the window closes, as saving a check is not built yet. None of it leaves this window unless you export the check: the file then has the claims you tick and the words you type here, never who told you.</span>
         </div>
       </details>
       <section id="checks" class="pull" hidden></section>
