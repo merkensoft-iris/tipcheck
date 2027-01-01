@@ -18,7 +18,7 @@ from tipcheckxbrl.__main__ import main
 from tipcheckxbrl.fetch import EXIT_MARKET_HOURS
 from tipcheckrecompute.answers import VERSION as STEP1_VERSION
 from tipcheckrecompute.run import recompute_results_direction
-from tipcheckxbrl.run import IST, ORIGIN, STUDY_ID, VERSION, VERSIONS, Label, StoredStep1, recompute_company
+from tipcheckxbrl.run import BALANCE_SHEET_VERSION, IST, ORIGIN, STUDY_ID, VERSION, VERSIONS, Label, StoredStep1, recompute_company
 
 SEP_2025 = "release/2025-09-30/C"
 
@@ -58,11 +58,11 @@ UNFETCHED = "the XBRL file has not been fetched yet"
 def test_the_balance_sheet_is_recomputed_and_labelled(xbrl_store, data_dir):
     report = recompute_company(xbrl_store, NAZARA, data_dir, now=lambda: NOW)
     row, m = _answer(xbrl_store, NAZARA, "balance_sheet", SEP_2025)
-    assert row["version"] == VERSION
+    assert row["version"] == BALANCE_SHEET_VERSION
     assert m["de"]["value"] == pytest.approx(0.02443815289614433)
     run = _latest_run(xbrl_store, NAZARA, "balance_sheet")
-    assert (run["origin"], run["study_id"], run["version"]) == (ORIGIN, STUDY_ID, VERSION)
-    assert (run["origin"], run["study_id"], run["version"]) == ("recomputed", "recompute:v3v4", "recompute-v3v4/2")
+    assert (run["origin"], run["study_id"], run["version"]) == (ORIGIN, STUDY_ID, BALANCE_SHEET_VERSION)
+    assert (run["origin"], run["study_id"], run["version"]) == ("recomputed", "recompute:v3v4", "recompute-v3v4/3")
     # 2024-06-30 is listed but its file was never fetched: not written, and the run says so
     assert run["status"] == "partial"
     assert "1 of 6 releases not answered: 1 the XBRL file has not been fetched yet" == run["reason"]
@@ -450,7 +450,7 @@ def test_step_5_finds_and_merges_what_the_step_1_run_saved(xbrl_store, data_dir,
     # One version of the check: the merged answer replaces step 1's in place, not as a new version.
     run = _latest_run(xbrl_store, NAZARA, "results_quality")
     assert (run["n_overwritten"], run["n_kept"]) == (3, 0)
-    assert _answer(xbrl_store, NAZARA, "balance_sheet", SEP_2025)[0]["version"] == VERSION
+    assert _answer(xbrl_store, NAZARA, "balance_sheet", SEP_2025)[0]["version"] == BALANCE_SHEET_VERSION
 
 
 def test_a_release_step_1_withdrew_gives_step_5_no_direction_and_no_figures(xbrl_store, data_dir, tmp_path):

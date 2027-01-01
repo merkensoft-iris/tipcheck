@@ -40,7 +40,8 @@ recorded none for any bank, and its rule for banks is not recoverable from what 
 half-years, which carry one), and compared with the same half-year a year earlier: borrowings over
 equity (all equity, minority included) and its change, goodwill over total assets, and, from the
 year-to-date cash flow statement, operating cash flow over the year's profit (when that profit is
-positive) and free cash flow (operating cash flow less purchases of fixed and intangible assets).
+positive) and free cash flow (operating cash flow less purchases of fixed and intangible assets,
+each taken as money spent whatever sign it is filed with: v4 took the size of capex).
 The receivables gap is receivables' growth less revenue's (year to date) growth, in points. None of
 it is read for a bank, an NBFC or an insurer.
 
@@ -485,7 +486,7 @@ def balance_sheet(release: Release) -> Part:
             measures.append(Measure("ocf_vs_pat", value=ocf / profit * 100))
         else:
             measures.append(_na("ocf_vs_pat", "a loss, or no profit, for the year to date"))
-        fcf = ocf - sum(ytd.get(t, 0.0) for t in CAPEX)
+        fcf = ocf - sum(abs(ytd.get(t, 0.0)) for t in CAPEX)  # some filings tag the purchases negative
         measures.append(Measure("fcf", value=fcf))
         measures.append(Measure("fcf_positive", text="yes" if fcf > 0 else "no"))
 

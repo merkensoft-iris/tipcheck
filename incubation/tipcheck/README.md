@@ -7,9 +7,11 @@ client. Pick a company from the seeded store (and, if you like, say what you wer
 held for it and pull its day prices from Upstox ([Pull the data](#pull-the-data)), run the checks
 ([Run the checks](#run-the-checks)), and read its report: the tip against the record, then eight
 cards, each with its history. The Upstox sign-in lives in main and the OS keychain
-([Upstox sign-in](#upstox-sign-in)). Two checks run in the app so far, results quality and risks and
-news, and they read filings and NSE's archive files, not prices, so a pull still changes no answer. **No live pull has ever been made:** every
-pull so far was a test's, against a fake Upstox.
+([Upstox sign-in](#upstox-sign-in)). Seven checks run in the app so far: results quality, shareholding,
+the balance sheet and risks and news, which read filings (risks and news also NSE's surveillance file
+and announcements feed), and how price took past results, breakouts and base, and against the market,
+which read the prices held the next time the checks are run. **No live pull has ever been made:**
+every pull so far was a test's, against a fake Upstox.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
 toolchain: electron-vite 5 with a main / preload / renderer split, a plain TypeScript page with no
@@ -47,7 +49,7 @@ sidecar (Python)      the store's read queries and the Upstox price refresh; the
 | `src/main/pull.ts` | The price pull: the one place the sign-in meets the sidecar |
 | `src/main/bridge.ts`, `paths.ts` | What main answers the renderer; where the store, the log and the seed are |
 | `src/preload/index.ts` | `window.tipcheck` |
-| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search, the tip and the report), `checks.ts` ("Run the checks"), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `signin.ts` (the Upstox indicator and keys panel), `format.ts` (how a value or a status reads) |
+| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search, the tip and the report), `checks.ts` ("Run the checks"), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `reaction.ts` and `market.ts` (the words of cards 2 and 5), `breakouts.ts` (card 4's words and chart), `signin.ts` (the Upstox indicator and keys panel), `format.ts` (how a value or a status reads) |
 | `src/shared/api.ts` | The channels and the shapes that cross the bridge |
 | `scripts/build-sidecar.sh`, `electron-builder.yml` | Packaging |
 
@@ -71,7 +73,7 @@ environment sets `PYTHONDONTWRITEBYTECODE`.
 | Restart | kill what is left, then back off 1 s, 2 s, 4 s, 8 s, 16 s; after 5 restarts, status `error` and a **Try again** button with the log behind it. The count resets only after 120 s of running without a failure, so a sidecar that dies every minute still reaches the cap |
 | Stop | quitting waits for `POST /shutdown` with the token, then SIGTERM, then SIGKILL, 2 s apart. An exit during stop is not a crash. If main dies without stopping it, the sidecar's stdin closes and it exits by itself |
 | Log | every spawn, every line the sidecar printed, every status change and restart, appended to `logs/sidecar.log` (rolled to `.1` past 1 MB) and kept in a ring the screen shows when the sidecar gives up, and under **Show log**. The sidecar's token and the Upstox token are both redacted, earlier ones included; lines are put together before they are logged, so a token split across two chunks of output is still found |
-| Requests | GETs, 30 s each. A company's price refresh is the one POST, the one request with `X-Upstox-Token`, and has a limit of its own: 150 s, from the most the library does (the sum is beside `refreshTimeoutMs` in `manager.ts`) |
+| Requests | GETs, 30 s each. A price refresh, of a company or a benchmark, is the one POST but the checks' start, the one request with `X-Upstox-Token`, and has a limit of its own: 150 s, from the most the library does (the sum is beside `refreshTimeoutMs` in `manager.ts`) |
 
 Two of iris's behaviours are deliberately not kept: iris reset its restart count on every
 successful start (so the 120 s reset never mattered and a crash loop never backed off), and an exit
@@ -122,12 +124,17 @@ moment (`UpstoxSession.tokenForRefresh`, null when signed out or past 03:30 IST)
 sidecar, which asks Upstox. The answer says in words what happened (a first pull, a top-up, the whole
 history again and why, or nothing new) or what went wrong and what to do next; each error has its own
 words in `pull.ts`. The row and the report are then read again. The report's answers are still the
-stored ones, and the page says so.
+stored ones until the checks are run, and the page says so. One press brings up to three, one after another: the
+company's own prices, then NIFTYBEES's (the fund that stands for the Nifty 50), then its sector index's. The
+sidecar says which (`held`'s `pulls`), and the row says so before the press; a company with no sector index
+pulls two and says why. Each has its own limit and its own line in the outcome.
 
 | While it runs | |
 |---|---|
 | What is shown | what it is doing and for how long so far; no percentage, because none is known |
 | A second click | nothing: one pull at a time in the app, and the sidecar refuses a second for the same company (`refresh_running`) |
+| One of the three fails | nothing after it is asked for. What came before it stays, and the row says which came, which failed and why, and which was not asked for |
+| One already complete | Upstox is not asked for it, so the next company does not fetch the fund again |
 | Another company | can be opened; on coming back the row shows the pull still running, or how it ended |
 | The 150 s pass | the page stops waiting and says the pull may still finish; pulling again later adds what is missing or says there is nothing new |
 | The sidecar stops | the pull ends in words; a pull is written whole or not at all. The button returns when the store is ready again |
@@ -145,11 +152,13 @@ A gap is named where it appears, from a fact in the store or in the app. Shown t
 | Results with no prices | the prices row and card 2: answers stored as `before_price_history` |
 | A bank | cards 6 and 7: the latest results filing's own form is the banking one |
 | Too few results | cards 2, 4 and 5: under five counted |
-| A month has not passed | cards 2 and 5: answers stored as `too_recent`, with their reason |
+| The sessions after a result are not in yet | cards 2 and 5: answers stored as `too_recent`, with their reason |
 | A filing with only half-year figures | card 1: the filing is stored as 6 months, with the quarter's figures `not_in_filing`. Profit and revenue are shown worked out from the quarter before, labelled so, where it is on file; the quarter is not judged |
 | Failed a data check | card 6: figures stored as `held_back`, with their reason |
 | No news archive | the news row and card 8: the dates the stored news check covers, or that there is none. A release before 22 Sep 2026 is stored `unavailable`, with its window's start |
-| Not computed | card 5, against the average stock: nothing computes it, and it needs every NSE stock's prices |
+| No market file | cards 2 and 5, the average and the median stock: NSE's whole-market files are not loaded on this computer, or end before the window does; for card 2, also a file made before the one-session average |
+| A result not judged | card 2: it was flat, or results quality did not judge it, with why; its move is shown |
+| No sector index | cards 2 and 5, its sector: the store has none for the company, or none of NSE's indices is of that whole sector |
 | Nothing held, or listed with no file | the filings, actions and news rows, and the cards that read them |
 
 Not shown, because nothing can detect it yet:
@@ -161,10 +170,15 @@ Not shown, because nothing can detect it yet:
 
 One row per card, in the report's order (`GET /companies/<id>/checks`). A check the app runs has a
 **Run the checks** button under the rows; the rest say the app does not run them yet and show the
-latest stored run, so their card is the studies' answer. Today that is two
-(`libraries/tipcheckchecks/README.md`). Results quality fetches the company's results filings since
-2017 that the store lists and this computer lacks, from NSE's public archive through nsefilings, then
-reads step 1 and step 5 for every quarter since 2018. Risks and news reads the pledges in the store's
+latest stored run, so their card is the studies' answer. Today seven run
+(`libraries/tipcheckchecks/README.md`): how price took past results, breakouts and base, and against
+the market, which read the prices held and fetch nothing, and results quality, shareholding, the
+balance sheet and risks and news. Results quality fetches the company's results filings since 2017 that the store lists
+and this computer lacks, from NSE's public archive through nsefilings, then reads step 1 and step 5
+for every quarter since 2018; the balance sheet reads step 5's balance sheet for every release since
+2018 from the same files, which a run fetches once; shareholding fetches its shareholding filings the
+same way, reads each file and runs step 6 for every quarter end since 2018.
+Risks and news reads the pledges in the store's
 shareholding filings and fetches NSE's surveillance file and announcements feed from the same archive,
 then reads each release's news window since 2018; card 8 leads with a bad item before the latest
 results, then a pledge of 10% or more, then a surveillance stage, then a smaller pledge, and lists the
@@ -177,8 +191,8 @@ the older window's finding by its quarter, with no bad-item line. The card's fir
 all clear over a part it did not read: a pledge or surveillance reading that is missing is named
 ("Not read: NSE's surveillance list."), and the line is shown as missing data.
 
-It fetches only the results filings the store already lists — the seed's harvest, up to the Jul–Sep
-2026 quarter. A company with none listed since 2018 cannot be run, and later quarters are not
+They fetch only the filings the store already lists — the seed's harvest, up to the Jul–Sep 2026
+quarter. A company with none listed since 2018 cannot be run, and later quarters are not
 fetched: finding a company's filings on NSE (its `/api/` listing) is a later piece, not built now.
 
 While it runs, its row says what it is doing, in words (which step, how many files fetched of how
@@ -192,9 +206,14 @@ checks passed.
 | NSE refused | the row, in amber: the fetch stopped at the first refusal, and how many were fetched before it |
 | NSE not asked now | the row: 08:00-16:30 IST on a weekday, nsefilings' and this host's quiet hours |
 | No fetcher here | the row: nsefilings is not set up (`TIPCHECK_NSEFILINGS`), so only files already here are read |
-| Files that did not come | the row and card 1's run line: how many quarters were not read, and each reason with its count |
-| Nothing to read | the row, could not run: no results filing since 2018 is listed for the company in this store |
+| Files that did not come | the row and the card's run line: how many releases or quarters were not read, and each reason with its count |
+| Nothing to read | the row, could not run: no filing of the kind the check reads (results, or shareholding) since 2018 is listed for the company in this store |
 | A quarter with no quarterly figure | card 1: written with why, and not judged |
+| A bank, an NBFC or an insurer | card 7: each release written with every figure not applicable, and why; the row says so |
+| No prices for the company or the Nifty, or a split since they were pulled | the run lines and rows of cards 2 and 5, could not run; the stored answers stay |
+| Part of the market missing | the rows of cards 2 and 5, partial: no market file, no prices for the sector index, or releases that keep the studies' answer |
+| No prices, or a split since they were pulled | card 4 and its row, could not run: what to pull, and the day it stood at before |
+| Too few prices, or too little traded | card 4: where it stands is not read, and why; a thinly traded stock gets no line from the studies |
 | News not covered | card 8's run line: how many releases since 22 Sep 2026 have a window the announcements feed copies held do not cover; NSE's feed holds only its latest announcements, so those stay as they were |
 | No day prices for a window | card 8's run line: how many releases since 22 Sep 2026 found nothing flagged but have no day prices held to count their window's sessions; a weekday count could miss a day, so those stay as they were |
 
@@ -213,9 +232,25 @@ saving a check is not built yet.
 **Every card has the same parts** (call 1): one plain finding, the facts behind it, **what this has
 meant before** — the evidence pack's line for that finding, with the number of cases behind it, the
 pack's version and the date it was measured (call 7; `docs/store.md`, "The evidence pack") — and a
-count of what the card rests on. Results quality and risks and news pick their line by what they found
-and say why none applies where the studies measured nothing like it. No card, and nothing above them, adds up to a
-verdict.
+count of what the card rests on. Results quality picks its line by what it found and says why none
+applies where the studies measured nothing like it; the balance sheet shows the line for its finding,
+borrowings over equity, and says why none applies where that is not known (a bank, say); shareholding
+picks its line by the latest quarter's pledge; risks and news picks its line by what it found and says
+where no study measured it. No card, and nothing above them, adds up to a verdict.
+
+**How price took past results** (`src/renderer/reaction.ts`) says how many of the results judged the price
+followed, ignored and went against, then shows the latest result with a move: the stock on its reaction
+session, beside the Nifty, its sector, the average stock and the median stock over the same days. Its line from the
+studies is the one for what the sector did that day, where one fits.
+
+**Breakouts and base** (`src/renderer/breakouts.ts`) says where the stock stood at its last stored
+close and draws it: the closes, the base's top dashed and its bottom dotted, the breakout a ring and
+the close that fell back a cross, each labelled, so nothing rests on colour. Beside it stands the
+studies' finding that buying breakouts had no edge. It is a state, not a signal.
+
+**Against the market** (`src/renderer/market.ts`) shows the latest result followed for a full month: the
+stock, then the Nifty, its sector, the average stock and the median stock over the same days, and how
+often it beat each since 2018. Under them one line counts the stocks averaged and left out.
 
 
 ## Launch modes
@@ -263,7 +298,8 @@ embeddable zip on Windows. Build on the platform you are packaging for.
   checks.
 - `pull.test.mjs` — "Pull the data" end to end over a small made-up store: every outcome and every
   error in words, a second click, leaving and coming back, the limit passing and the retry, the
-  sidecar killed mid-pull, quitting mid-pull; then every answer, pushed state, log line, the page and
+  sidecar killed mid-pull, quitting mid-pull, the fund and the sector index after the company, one refused
+  and the one after it not asked; then every answer, pushed state, log line, the page and
   every file under user data searched for the token.
 - `upstox.test.mjs` — the sign-in with Upstox faked and the browser played by the test over the
   real loopback listener: the dialog URL, the state (single use, a near miss refused, lapsing), the
@@ -277,7 +313,11 @@ embeddable zip on Windows. Build on the platform you are packaging for.
   serves the step-5 fixture filings: every card's anatomy and its meant-before line with its sample
   size, the tip given and cleared, "Run the checks" started, followed and ended partial with its
   reasons, every URL it asked under NSE's public archive (never its `/api/`), the card then showing
-  the app's run, and a second start turned away.
+  the app's run, and a second start turned away; and cards 2 and 5 over made-up prices and a made-up
+  market file (`tests/fixtures/made_up_market.py`).
+- `reaction.test.mjs`, `market.test.mjs` — the sentences, facts, counts and gaps of cards 2 and 5 on made-up cards.
+- `breakouts.test.mjs` — card 4's sentence, facts and gaps for every state, and its chart's marks and
+  labels, on made-up cards; `checks.test.mjs` runs the check itself over made-up prices.
 - `screen.test.mjs` — the screen in jsdom, with the page's own `fetch` made to throw, its bridge
   answered by main's handlers through the real manager and the real Python sidecar on a fresh
   user-data directory: the first run builds the store

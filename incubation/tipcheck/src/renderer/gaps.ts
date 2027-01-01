@@ -5,7 +5,10 @@
 // app's README, not written here.
 
 import type { Answered, CardId, Held, HeldKind, ReportView } from "../shared/api.js";
+import { breakoutGaps } from "./breakouts.js";
 import { date, statusWords, subject } from "./format.js";
+import { marketGaps } from "./market.js";
+import { reactionGaps } from "./reaction.js";
 
 /** Under this many, a count of past results says nothing about the stock's habit. */
 export const TOO_FEW = 5;
@@ -82,29 +85,12 @@ export function cardGaps(view: ReportView, held: Held | null, card: CardId): str
         ? [`${sentence(why)}. The quarter's profit and revenue are worked out, to show only, so the quarter is not judged.`]
         : [`${sentence(why)}, so the quarter can't be judged.`];
     }
-    case "price_reaction": {
-      const said: string[] = [];
-      const { tally, releases } = r.price_reaction;
-      const judged = tally.total - (tally.counts["not judged"] ?? 0);
-      if (tally.total > 0 && judged < TOO_FEW) {
-        said.push(judged === 0 ? "No result judged yet — nothing to say about this stock's habit." : `${plural(judged, "result")} judged — too few to say anything about this stock's habit.`);
-      }
-      for (const { result } of releases) {
-        if (result.status === "too_recent") said.push(`${sentence(statusWords("too_recent", null))} — ${subject(result.subject)}: ${result.reason ?? "no reason recorded"}.`);
-      }
-      return [...said, ...beforePrices(view)];
-    }
-    case "breakouts": {
-      const { count } = r.breakouts;
-      return count > 0 && count < TOO_FEW ? [`${plural(count, "breakout")} — too few to say anything about this stock's habit.`] : [];
-    }
-    case "vs_market": {
-      const said: string[] = [];
-      const months = r.vs_market.windows["21"]?.total ?? 0;
-      if (months > 0 && months < TOO_FEW) said.push(`${plural(months, "result")} followed for a month — too few to say anything about this stock's habit.`);
-      for (const gap of r.vs_market.gaps) said.push(`${sentence(statusWords(gap.status, null))} — ${subject(gap.subject)}: ${gap.reason ?? "no reason recorded"}.`);
-      return said;
-    }
+    case "price_reaction":
+      return [...reactionGaps(r.price_reaction), ...beforePrices(view)];
+    case "breakouts":
+      return breakoutGaps(r.breakouts);
+    case "vs_market":
+      return marketGaps(r.vs_market);
     case "valuation":
       return isBank(held) ? ["A bank: P/B and EV/EBITDA are not computed for it."] : [];
     case "balance_sheet":

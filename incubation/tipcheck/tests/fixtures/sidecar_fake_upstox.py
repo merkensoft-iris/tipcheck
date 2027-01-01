@@ -19,8 +19,9 @@ FAKE_UPSTOX_DIR holds what the tests steer it with, read again for every request
 With FAKE_UPSTOX_MADE_UP set, a store that is not there is made up, small, instead of built from the
 seed: four companies nobody has heard of.
 
-The checks' fetch asks a stand-in for nsefilings that serves the step-5 fixture filings
-(libraries/tipcheckxbrl/tests/fixtures) and fails every other file, on a clock set to a weekday
+The checks' fetch asks a stand-in for nsefilings that serves the fixture filings (step 5's results
+files in libraries/tipcheckxbrl/tests/fixtures, step 6's shareholding files in
+libraries/tipcheckrecompute/tests/fixtures) and fails every other file, on a clock set to a weekday
 evening so the host's quiet hours never stop it. FAKE_UPSTOX_DIR/nse-asked.txt lists what it was
 asked for.
 """
@@ -33,6 +34,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -55,7 +57,8 @@ sys.addaudithook(_loopback_only)
 
 ROOT = Path(__file__).resolve().parents[4]
 for source in ("libraries/tipcheckstore/src", "libraries/upstoxday/src", "libraries/tipcheckrecompute/src",
-               "libraries/tipcheckxbrl/src", "libraries/tipcheckchecks/src", "sidecar/src"):
+               "libraries/tipcheckxbrl/src", "libraries/nsebhavcopy/src", "libraries/tipcheckmarket/src",
+               "libraries/tipcheckchecks/src", "sidecar/src"):
     sys.path.insert(0, str(ROOT / source))
 
 import upstoxday  # noqa: E402
@@ -66,6 +69,21 @@ from tipcheckstore.save import Answer, Measure, RunSpec, save_run  # noqa: E402
 
 FAKE = Path(os.environ["FAKE_UPSTOX_DIR"])
 SEEDED = "2026-12-14T00:00:00+05:30"
+
+# The real sidecar logs every request from its own thread (ThreadingHTTPServer), through entry.log.
+# print_token below writes its two pieces straight to stderr, with a real gap between them, to force
+# Node to see them as separate chunks - but without this lock another thread's log line can land in
+# that gap and split what should be one line into two, which no downstream joining can undo.
+_STDERR_LOCK = threading.Lock()
+_log = entry.log
+
+
+def _locked_log(line: str) -> None:
+    with _STDERR_LOCK:
+        _log(line)
+
+
+entry.log = _locked_log
 
 
 def _no_real_fetch(*_args, **_kwargs):
@@ -87,11 +105,14 @@ def fetch(url: str, headers) -> upstoxday.Reply:
         asked.write(json.dumps({"url": url, "expected_token": expected}) + "\n")
     if said.get("print_token"):
         half = len(token) // 2
-        for piece in (f"a bug printing {token[:half]}", f"{token[half:]} in two pieces\n"):
-            os.write(2, piece.encode())
-            time.sleep(0.05)
+        with _STDERR_LOCK:
+            for piece in (f"a bug printing {token[:half]}", f"{token[half:]} in two pieces\n"):
+                os.write(2, piece.encode())
+                time.sleep(0.05)
     while (FAKE / "hold").exists():
         time.sleep(0.02)
+    if said.get("only") and said["only"] not in url:
+        said = {key: value for key, value in said.items() if key not in ("raise", "status")}
     if said.get("raise") == "timeout":
         raise TimeoutError(f"timed out sending 'Bearer {token}'")
     if said.get("status", 200) != 200:
@@ -111,20 +132,23 @@ def fetch(url: str, headers) -> upstoxday.Reply:
 
 
 def make_up_store(db: Path) -> None:
-    """MADEUPCO has a little of everything; BLANKCO, NOISINCO and ALOANBANK are each short of something."""
+    """MADEUPCO has a little of everything; BLANKCO, NOISINCO and ALOANBANK are each short of something;
+    SOFTCO alone has a sector index."""
     db.parent.mkdir(parents=True, exist_ok=True)
     conn = connect(db)
     with conn:
         set_schema_meta(conn, "seed_version", "made-up")
         conn.executemany("INSERT INTO company (company_id, display_name, sector, created_at) VALUES (?, ?, ?, ?)", [
             (1, "MADEUPCO", "Made-up goods", SEEDED), (2, "BLANKCO", None, SEEDED),
-            (3, "NOISINCO", None, SEEDED), (4, "ALOANBANK", "Banks", SEEDED)])
+            (3, "NOISINCO", None, SEEDED), (4, "ALOANBANK", "Banks", SEEDED),
+            (5, "SOFTCO", "Information Technology", SEEDED)])
         conn.executemany("INSERT INTO company_alias (company_id, kind, value, valid_from, valid_to) VALUES (?, ?, ?, ?, ?)", [
             (1, "nse_symbol", "MADEUPCO", None, None), (1, "isin", "INE000A01019", "2020-01-01", "2025-08-12"),
             (1, "isin", "INE000A01027", "2025-08-12", None), (2, "nse_symbol", "BLANKCO", None, None),
             (2, "isin", "INE000B01017", None, None), (3, "nse_symbol", "NOISINCO", None, None),
             (3, "isin", "INE000C01015", None, "2024-01-01"), (4, "nse_symbol", "ALOANBANK", None, None),
-            (4, "isin", "INE000D01013", None, None)])
+            (4, "isin", "INE000D01013", None, None), (5, "nse_symbol", "SOFTCO", None, None),
+            (5, "isin", "INE000E01011", None, None)])
 
         def source(kind: str, locator: str, outcome: str = "content") -> int:
             return conn.execute("INSERT INTO source (kind, locator, fetched_at, outcome) VALUES (?, ?, ?, ?)",
@@ -178,7 +202,10 @@ def make_up_store(db: Path) -> None:
     conn.close()
 
 
-XBRL = ROOT / "libraries" / "tipcheckxbrl" / "tests" / "fixtures" / "raw"
+XBRL = (
+    ROOT / "libraries" / "tipcheckxbrl" / "tests" / "fixtures" / "raw",
+    ROOT / "libraries" / "tipcheckrecompute" / "tests" / "fixtures" / "raw",
+)
 ARCHIVE = "https://nsearchives.nseindia.in/corporate/xbrl/"
 FILES = ROOT / "libraries" / "tipcheckchecks" / "tests" / "fixtures" / "nse"
 SERVED = {  # risks and news' archive files, by name: the checks' own test copies
@@ -208,7 +235,7 @@ class _Cli:
         name = url.rsplit("/", 1)[-1]
         if name in SERVED:
             return _Got(SERVED[name].read_bytes())
-        found = list(XBRL.rglob(name))
+        found = [path for root in XBRL for path in root.rglob(name)]
         return _Got(found[0].read_bytes()) if found else _Failed("not among the fixtures")
 
 

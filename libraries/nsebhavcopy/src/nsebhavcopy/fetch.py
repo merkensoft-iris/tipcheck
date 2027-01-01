@@ -131,12 +131,13 @@ def classify(reply: Reply, url: str) -> Answer:
             "refused", f"{said} from {url}: a web page, not a zip: {_glimpse(reply.body)}"
         )
     try:
-        return Answer("content", f"{said} from {url}", _unzip(reply.body))
+        return Answer("content", f"{said} from {url}", unzip(reply.body))
     except (ValueError, zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError) as error:
         return Answer("failed", f"{said} from {url}: not a usable zip ({error})")
 
 
-def _unzip(body: bytes) -> bytes:
+def unzip(body: bytes) -> bytes:
+    """The one CSV inside a zip of NSE's, checked against the zip's own CRC."""
     if len(body) > MAX_BYTES:
         raise ValueError("larger than any bhavcopy")
     with zipfile.ZipFile(io.BytesIO(body)) as archive:
@@ -145,7 +146,7 @@ def _unzip(body: bytes) -> bytes:
             raise ValueError(f"{len(names)} CSV files inside, expected 1")
         if archive.getinfo(names[0]).file_size > MAX_BYTES:
             raise ValueError("the CSV inside is larger than any bhavcopy")
-        return archive.read(names[0])  # checks the zip's own CRC
+        return archive.read(names[0])
 
 
 def _glimpse(body: bytes) -> str:

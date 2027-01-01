@@ -86,6 +86,22 @@ def test_balance_sheet_matches_v4(nazara_2509):
     assert v["fcf_positive"] == "no"
 
 
+@pytest.mark.parametrize("ppe, intangibles", [(60.0, 30.0), (-60.0, -30.0), (60.0, -30.0)])
+def test_capex_is_taken_off_operating_cash_flow_whichever_sign_it_is_filed_with(ppe, intangibles):
+    # Some filings tag the purchases of fixed and intangible assets as negative outflows; v4 took the
+    # size of capex (results-reaction-18-v4/scripts/bsval.py: fcf = ocf - abs(capex)). Here each
+    # purchase counts as spent, whatever its sign.
+    ytd = {"CashFlowsFromUsedInOperatingActivities": 100.0, "ProfitLossForPeriod": 50.0,
+           "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities": ppe,
+           "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities": intangibles}
+    sep = Instance("2026-09-30", ytd=ytd, balance={"Equity": 1000.0, "Assets": 2000.0})
+    release = Release(period_end="2026-09-30", basis="C", fmt="indas", this=sep,
+                      balance_sheet=sep, balance_sheet_period="2026-09-30")
+    v = _values(method.balance_sheet(release))
+    assert v["fcf"] == pytest.approx(10.0)
+    assert v["fcf_positive"] == "yes"
+
+
 def test_a_year_earlier_without_year_to_date_figures_leaves_the_receivables_gap_unread(nazara_2509):
     part = method.balance_sheet(nazara_2509)
     gap = next(m for m in part.measures if m.name == "receivables_gap")

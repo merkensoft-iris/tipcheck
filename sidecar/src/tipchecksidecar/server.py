@@ -15,7 +15,7 @@ guesses the port can neither pass the check nor read an answer.
     GET  /companies/<id>/latest-runs              every check's latest run
     GET  /companies/<id>/history/<check>          a check's run log, newest first
     POST /companies/<id>/prices/refresh           bring the company's Upstox day bars up to date
-    POST /benchmarks/<name>/prices/refresh        the same for `niftybees` or `nifty-50`
+    POST /benchmarks/<name>/prices/refresh        the same for the Nifty or a sector index, by its name
     POST /companies/<id>/checks/run               run the checks for the company, on a thread
     GET  /companies/<id>/checks                   the checks, how far the company's run got, the latest runs
 
@@ -279,6 +279,23 @@ def _company_instrument(conn: sqlite3.Connection, company_id: int) -> str:
     return key
 
 
+def _benchmarks(conn: sqlite3.Connection, company_id: int) -> dict[str, str]:
+    """The Nifty, and the index of this company's own sector when it has one."""
+    _, index = upstoxday.company_sector(conn, company_id)
+    routes = ("niftybees", "nifty-50", *((index.route,) if index else ()))
+    return {route: upstoxday.BENCHMARKS[route] for route in routes}
+
+
+def _pulled_with_it(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
+    """What a pull of this company's prices brings after them, in order, each by its refresh route's
+    name; and why there is no sector index among them, when there is none."""
+    sector, index = upstoxday.company_sector(conn, company_id)
+    pulls = [{"route": "niftybees", "name": upstoxday.NIFTYBEES_NAME}]
+    if index is not None:
+        pulls.append({"route": index.route, "name": index.name})
+    return {"pulls": pulls, "no_sector_index": None if index else upstoxday.no_sector_index(sector)}
+
+
 def _company_route(conn: sqlite3.Connection, company_id: int, rest: str) -> Any:
     company = _company(conn, company_id)
     if rest in ("", "/"):
@@ -293,10 +310,13 @@ def _company_route(conn: sqlite3.Connection, company_id: int, rest: str) -> Any:
         }
     if rest == "/held":
         key = upstoxday.company_instrument(conn, company_id)
-        return read.held(
-            conn, company_id, instrument_key=key,
-            price_locators=upstoxday.source_locators(key) if key else (),
-            benchmarks=upstoxday.BENCHMARKS)
+        return {
+            **read.held(
+                conn, company_id, instrument_key=key,
+                price_locators=upstoxday.source_locators(key) if key else (),
+                benchmarks=_benchmarks(conn, company_id)),
+            **_pulled_with_it(conn, company_id),
+        }
     if rest == "/latest-runs":
         return {"latest_runs": read.latest_runs(conn, company_id)}
     parts = rest.strip("/").split("/")

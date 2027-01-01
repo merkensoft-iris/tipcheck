@@ -32,12 +32,12 @@ TIPCHECK_SIDECAR_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32)
 | `GET /companies?q=<text>` | `read.find_company`: symbol, ISIN or name prefix, old aliases included; at most 50, with `more` |
 | `GET /companies/<id>` | the company and its dated aliases |
 | `GET /companies/<id>/report` | `read.report` — the eight cards in order — plus `cards` (the order) and `latest_runs` |
-| `GET /companies/<id>/held` | `read.held`: for each kind of data, how many, from when to when and when last fetched; for prices also the last request to Upstox and how it ended |
+| `GET /companies/<id>/held` | `read.held`: for each kind of data, how many, from when to when and when last fetched; for prices also the last request to Upstox and how it ended, the prices of the Nifty and of the company's own sector index, and `pulls`: what the app fetches after the company's prices, in order, with `no_sector_index` saying why when there is none |
 | `GET /companies/<id>/cards/<card>` | one of the eight cards |
 | `GET /companies/<id>/latest-runs` | `read.latest_runs`: every check's latest run |
 | `GET /companies/<id>/history/<check>` | `read.history`: the check's runs newest first, each with the answers it wrote and any prior answer kept |
 | `POST /companies/<id>/prices/refresh` | `upstoxday.refresh` for the company's current ISIN; needs `X-Upstox-Token` too |
-| `POST /benchmarks/<name>/prices/refresh` | the same for `niftybees` or `nifty-50` |
+| `POST /benchmarks/<name>/prices/refresh` | the same for `niftybees`, `nifty-50` or a sector index, such as `nifty-it` (`upstoxday.SECTOR_INDICES`) |
 | `POST /companies/<id>/checks/run` | start the checks for the company on a thread of its own; answers at once with `progress` |
 | `GET /companies/<id>/checks` | the eight `cards`, the checks the app runs (`registered`), how far the company's latest run got (`progress`, null before one) and every check's `latest_runs` |
 
@@ -62,10 +62,11 @@ run found nothing new, with `added`, `overwritten`, `kept`). The app reads it on
   With it, the fetch asks **NSE's public archive only, never its `/api/`**, through nsefilings'
   client and its terms: one request every 1.5 s or more host-wide, not during 08:00-16:30 IST on a
   weekday, and stopped at NSE's first refusal, after which no later check in the run asks NSE.
-- Fetched files land beside the store, each answer a `source` row: the results filings in
-  `raw/nse/results-xbrl/<SYMBOL>/`, and risks and news' three archive files (NSE's surveillance file,
-  its list of equities and its announcements feed) in `raw/nse/reg1-ind/`, `raw/nse/equity-list/`
-  and `raw/nse/announcements/`. The run writes on a connection of its own; the read routes stay `query_only`.
+- Fetched files land beside the store, each answer a `source` row: the results and shareholding
+  filings in `raw/nse/results-xbrl/<SYMBOL>/` and `raw/nse/shp-xbrl/<SYMBOL>/`, and risks and news'
+  three archive files (NSE's surveillance file, its list of equities and its announcements feed) in
+  `raw/nse/reg1-ind/`, `raw/nse/equity-list/` and `raw/nse/announcements/`. The run writes on a
+  connection of its own; the read routes stay `query_only`.
 
 ### Refreshing prices
 
@@ -136,4 +137,4 @@ python -m pytest sidecar
 The suite starts real sidecar processes, one of them building a store from the committed seed pack
 and some loading it into an older store (about half a minute); those skip if the pack is not there.
 The refresh routes are tested with Upstox mocked, and the checks' run with a stand-in for nsefilings that serves
-`libraries/tipcheckxbrl/tests/fixtures`. Nothing makes a network call beyond loopback.
+`libraries/tipcheckxbrl/tests/fixtures` and `libraries/tipcheckrecompute/tests/fixtures`. Nothing makes a network call beyond loopback.

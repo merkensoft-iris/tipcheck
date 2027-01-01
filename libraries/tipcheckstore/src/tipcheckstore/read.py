@@ -189,16 +189,14 @@ def measure_values(
 # --- "what this has meant before": the evidence pack ---------------------
 
 CARD_LINES = {
-    "price_reaction": "pr-base-rate",
     "shareholding": "shp-promoter-no-signal",
     "breakouts": "bo-held",
     "vs_market": "vm-good-opposed-21",
     "valuation": "val-pe",
-    "balance_sheet": "bs-ocf",
     "risks_news": "news-bad-item",
 }
-"""The line a card shows until its own check picks the one for its finding, as results quality does:
-the study's plain answer for the card as a whole."""
+"""The line a card shows until its own check picks the one for its finding, as results quality,
+shareholding and the balance sheet do: the study's plain answer for the card as a whole."""
 
 
 def evidence_pack(conn: sqlite3.Connection) -> dict[str, str | None]:
@@ -260,6 +258,41 @@ def results_quality_meant_before(conn: sqlite3.Connection, latest: dict[str, Any
     return meant_before(conn, "rq-one-sign" if count == 1 else "rq-two-signs", against="rq-no-signs")
 
 
+def price_reaction_meant_before(conn: sqlite3.Connection, judged: dict[str, Any] | None) -> dict[str, Any]:
+    """The line for the latest judged release: what the studies found when the sector moved with the
+    results that day, or against them, beside how price took results as a whole. That base rate alone
+    where the sector stood about still, is not known, or nothing is judged."""
+    sector = judged["measures"].get("sector_vs_results") if judged else None
+    line = {"with the results": "pr-sector-with", "against the results": "pr-sector-against"}.get(
+        sector["text"] if sector is not None and sector["status"] == "ok" else None)
+    return meant_before(conn, line, against="pr-base-rate") if line else meant_before(conn, "pr-base-rate")
+
+
+def balance_sheet_meant_before(conn: sqlite3.Connection, latest: dict[str, Any] | None) -> dict[str, Any]:
+    """The line for the card's finding, borrowings over equity at the latest release (`bs-de`, with
+    the cases behind it). Where that is not known for the latest release (a bank, no borrowings line,
+    equity not positive), no line applies, and it says why."""
+    if latest is None:
+        return meant_before(conn, None, none_because="there is no release to read")
+    de = latest["measures"].get("de")
+    if de is None or de["status"] != "ok" or de["value"] is None:
+        why = de["reason"] if de is not None and de["reason"] else "it was not measured"
+        return meant_before(
+            conn, None, none_because=f"borrowings over equity is not known for the latest release: {why}")
+    return meant_before(conn, "bs-de")
+
+
+def shareholding_meant_before(conn: sqlite3.Connection, pledged_pct_of_promoter: float | None) -> dict[str, Any]:
+    """The line for the latest quarter's pledge. The study measured two pledge bands, a quarter or
+    more of the promoters' holding and 10-25% (results-reaction-18-v5); below 10%, or with no pledge
+    read, the line is the promoters' holding's own, which holds whatever the pledge."""
+    if pledged_pct_of_promoter is not None and pledged_pct_of_promoter >= 25:
+        return meant_before(conn, "shp-pledge-heavy")
+    if pledged_pct_of_promoter is not None and pledged_pct_of_promoter >= 10:
+        return meant_before(conn, "shp-pledge-band")
+    return meant_before(conn, CARD_LINES["shareholding"])
+
+
 # --- the eight cards ------------------------------------------------------
 
 
@@ -296,8 +329,13 @@ def card_price_reaction(conn: sqlite3.Connection, company_id: int) -> dict[str, 
 
     Counted here, not stored: Phase 1 found that whether the breakout's own release counts flips
     PVRINOX's verdict, so the counting rule is one visible query rather than a stored number.
+
+    `latest` is the latest release with a move, whose figures the card shows, and `app` and `studies`
+    count the releases whose answer is the app's own and those that are still the studies'.
     """
     rows = answers(conn, company_id, "price_reaction", subject_like="release/%")
+    priced = [row for row in rows if row["result"]["status"] == "ok"]
+    studies = _still_the_studies(conn, company_id, "price_reaction", rows)
     counts: dict[str, int] = {}
     judged = 0
     for row in rows:
@@ -309,9 +347,21 @@ def card_price_reaction(conn: sqlite3.Connection, company_id: int) -> dict[str, 
     return {
         "releases": rows,
         "tally": Tally(counts, judged, "every priced release with a read, the breakout's own included"),
+        "latest": priced[-1] if priced else None,
+        "app": len(rows) - studies,
+        "studies": studies,
         "run": latest_run(conn, company_id, "price_reaction"),
-        "meant_before": meant_before(conn, CARD_LINES["price_reaction"]),
+        "meant_before": price_reaction_meant_before(
+            conn, next((row for row in reversed(priced) if row["result"]["code"]), None)),
     }
+
+
+def _still_the_studies(conn: sqlite3.Connection, company_id: int, check_id: str, rows: Sequence[dict[str, Any]]) -> int:
+    """How many of these current answers an import wrote and no run of the app's has replaced."""
+    imported = {row["run_id"] for row in conn.execute(
+        "SELECT run_id FROM check_run WHERE company_id = ? AND check_id = ? AND origin = 'study_import'",
+        (company_id, check_id))}
+    return sum(1 for row in rows if row["result"]["run_id"] in imported)
 
 
 def card_shareholding(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
@@ -330,11 +380,12 @@ def card_shareholding(conn: sqlite3.Connection, company_id: int) -> dict[str, An
     quarter_ends = [r for r in rows if _is_quarter_end(r["period_end"])]
     latest = quarter_ends[-1] if quarter_ends else None
     previous = quarter_ends[-2] if len(quarter_ends) > 1 else None
+    pledged = _pct(latest, "enc_shares", "promoter_shares") if latest else None
     return {
         "filings": rows,
         "latest": latest,
         "previous": previous,
-        "pledged_pct_of_promoter": _pct(latest, "enc_shares", "promoter_shares") if latest else None,
+        "pledged_pct_of_promoter": pledged,
         "pledged_pct_of_all": _pct(latest, "enc_shares", "total_shares") if latest else None,
         "promoter_change_pp": (
             None
@@ -343,46 +394,128 @@ def card_shareholding(conn: sqlite3.Connection, company_id: int) -> dict[str, An
             else latest["promoter_pct"] - previous["promoter_pct"]
         ),
         "run": latest_run(conn, company_id, "shareholding"),
-        "meant_before": meant_before(conn, CARD_LINES["shareholding"]),
+        "meant_before": shareholding_meant_before(conn, pledged) if latest else meant_before(
+            conn, None, none_because="there is no quarter-end shareholding filing to read"),
     }
+
+
+CHART_SESSIONS = 120
+CHART_BEFORE_BASE = 20
 
 
 def card_breakouts(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
-    """Card 4: the breakouts out of a base, and how many held."""
+    """Card 4: where the stock stands against its last base, the chart of it, and how many breakouts held.
+
+    Once the app has run the check, `state` is its answer for the company and the counts are over the
+    breakouts it found; the studies' answers it did not write over are counted apart, in `earlier`.
+    Until then `state` is None and the counts are over the studies' answers. A breakout is counted as
+    held or not only when its 20 sessions are in: an `open` one is neither.
+    """
     rows = answers(conn, company_id, "breakouts", subject_like="breakout/%")
-    held = sum(1 for row in rows if row["result"]["code"] == "held")
+    state = next(iter(answers(conn, company_id, "breakouts", subject_like="company")), None)
+    earlier: list[dict[str, Any]] = []
+    if state is not None:
+        imported = {r["run_id"] for r in conn.execute(
+            "SELECT run_id FROM check_run WHERE company_id = ? AND check_id = 'breakouts'"
+            " AND origin = 'study_import'", (company_id,))}
+        earlier = [row for row in rows if row["result"]["run_id"] in imported]
+        rows = [row for row in rows if row["result"]["run_id"] not in imported and row["result"]["status"] == "ok"]
+    codes = [row["result"]["code"] for row in rows]
+    thin = state is not None and state["result"]["status"] == "not_applicable"
+    not_covered = (
+        "the study covered only stocks trading Rs 10 crore or more a session, and this one trades less" if thin else None
+    )
     return {
         "breakouts": rows,
         "count": len(rows),
-        "held": held,
+        "held": codes.count("held"),
+        "finished": len(rows) if state is None else codes.count("held") + codes.count("not_held"),
+        "open": codes.count("open"),
+        "earlier": {"count": len(earlier), "held": sum(1 for row in earlier if row["result"]["code"] == "held")},
+        "state": state,
+        "chart": None if state is None else _breakout_chart(conn, state, rows),
         "run": latest_run(conn, company_id, "breakouts"),
-        "meant_before": meant_before(conn, CARD_LINES["breakouts"]),
+        "meant_before": meant_before(conn, None if thin else CARD_LINES["breakouts"], none_because=not_covered),
+        "no_edge": None if thin else evidence_line(conn, "bo-vs-average-stock"),
     }
+
+
+def _breakout_chart(
+    conn: sqlite3.Connection, state: dict[str, Any], rows: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """The closes behind the state, from the very price series it read and no later than it read, with
+    the base's top and bottom and the breakout to mark on them."""
+    result, measures = state["result"], state["measures"]
+    series = conn.execute(
+        "SELECT ref FROM result_input WHERE result_id = ? AND kind = 'series'", (result["result_id"],)
+    ).fetchone()
+    if series is None:
+        return None
+    base = None
+    if "range_start" in measures:
+        base = {
+            "start": measures["range_start"]["text"], "end": measures["range_end"]["text"],
+            "top": measures["range_top"]["value"], "bottom": measures["range_bottom"]["value"],
+        }
+    closes = conn.execute(
+        "SELECT session_date AS day, close FROM price_bar WHERE series_id = ? AND session_date <= ?"
+        " AND close > 0 ORDER BY session_date", (series["ref"], result["subject_date"]),
+    ).fetchall()
+    first = max(0, len(closes) - CHART_SESSIONS)
+    if base is not None:
+        began = next((i for i, row in enumerate(closes) if row["day"] >= base["start"]), first)
+        first = max(0, min(first, began - CHART_BEFORE_BASE))
+    latest = rows[-1] if rows and result["code"] in ("holding", "fell_back") else None
+    fail = latest["measures"].get("fail_date") if latest else None
+    return {
+        "closes": [dict(row) for row in closes[first:]],
+        "base": base,
+        "breakout": latest["result"]["subject_date"] if latest else None,
+        "fell_back": fail["text"] if fail is not None else None,
+    }
+
+
+MARKETS = ("nb", "sec", "avg", "med")
+"""What a stock is read against, as the measures spell it: the Nifty, its sector's index, the average
+stock and the median stock bought the same day."""
 
 
 def card_vs_market(conn: sqlite3.Connection, company_id: int, windows=(21, 63)) -> dict[str, Any]:
-    """Card 5: "beat the Nifty 3 of 6" — one tally per forward window, over complete windows only."""
-    out: dict[str, Any] = {
-        "windows": {},
+    """Card 5: "beat the Nifty 3 of 6" — one tally per forward window, over complete windows only, and
+    the same for the sector, the average stock and the median one (`against`).
+
+    `followed` is the latest release with a complete first window, whose figures the card shows, and
+    `latest` the latest release of all. `app` counts the releases the app answered and `studies` those
+    that are still the studies' own, which know no average stock.
+    """
+    rule = "complete windows only; a window that is not over yet is too recent and is not counted"
+    rows = answers(conn, company_id, "vs_market", subject_like="release/%")
+
+    def tally(window: int, market: str) -> Tally:
+        found = [row["measures"].get(f"fwd{window}_x_{market}") for row in rows]
+        complete = [m["value"] for m in found if m is not None and m["status"] == "ok" and m["value"] is not None]
+        return Tally({"beat": sum(1 for value in complete if value > 0)}, len(complete), rule)
+
+    def followed(row: dict[str, Any]) -> bool:
+        stock = row["measures"].get(f"fwd{windows[0]}_ret")
+        return stock is not None and stock["status"] == "ok"
+
+    studies = _still_the_studies(conn, company_id, "vs_market", rows)
+    return {
+        "windows": {window: tally(window, "nb") for window in windows},
+        "against": {window: {market: tally(window, market) for market in MARKETS} for window in windows},
+        "latest": rows[-1] if rows else None,
+        "followed": next((row for row in reversed(rows) if followed(row)), None),
+        "app": len(rows) - studies,
+        "studies": studies,
+        # The releases with no window to count, each with which kind of gap it is and why.
+        "gaps": [
+            {key: row["result"][key] for key in ("subject", "subject_date", "status", "reason")}
+            for row in rows if row["result"]["status"] != "ok"
+        ],
         "run": latest_run(conn, company_id, "vs_market"),
         "meant_before": meant_before(conn, CARD_LINES["vs_market"]),
     }
-    for window in windows:
-        rows = measure_values(conn, company_id, "vs_market", f"fwd{window}_x_nb")
-        complete = [r for r in rows if r["status"] == "ok" and r["value"] is not None]
-        out["windows"][window] = Tally(
-            {"beat": sum(1 for r in complete if r["value"] > 0)},
-            len(complete),
-            "complete windows only; a window the seal cut is too_recent and is not counted",
-        )
-    # The releases with no window to count, each with which kind of gap it is and why.
-    out["gaps"] = conn.execute(
-        "SELECT subject, subject_date, status, reason FROM result"
-        " WHERE company_id = ? AND check_id = 'vs_market' AND status <> 'ok'"
-        " ORDER BY ifnull(subject_date, ''), subject",
-        (company_id,),
-    ).fetchall()
-    return out
 
 
 def card_valuation(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
@@ -407,11 +540,12 @@ def card_valuation(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
 def card_balance_sheet(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
     """Card 7: borrowings, cash and what the receivables are doing."""
     rows = answers(conn, company_id, "balance_sheet", subject_like="release/%")
+    latest = rows[-1] if rows else None
     return {
-        "latest": rows[-1] if rows else None,
+        "latest": latest,
         "releases": rows,
         "run": latest_run(conn, company_id, "balance_sheet"),
-        "meant_before": meant_before(conn, CARD_LINES["balance_sheet"]),
+        "meant_before": balance_sheet_meant_before(conn, latest),
     }
 
 

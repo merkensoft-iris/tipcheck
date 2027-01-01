@@ -18,6 +18,10 @@ current, and the company's run records `partial` with each such category and its
 reason. A company with no quarter-end shareholding filing in the store (only the 1,010
 off-quarter-end ones docs/store.md names) has no subject to answer at all, so it has nothing for
 `save_run` to write; `recompute_all` reports which companies that was.
+
+The app runs the same method for the company the user picks (`libraries/tipcheckchecks`, card 3),
+through `company_answers`: there a subject is answered only once its own file has been read, and
+the file is one of the answer's inputs.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ import sqlite3
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from typing import Callable
 
 from tipcheckstore.save import Answer, Measure, RunOutcome, RunSpec, save_run
 
@@ -180,6 +185,7 @@ def _change_measure(name: str, current: Measure, previous: Measure | None) -> Me
 def _answer_for(
     company_id: int, filing: _Filing, previous_filing: _Filing | None,
     previous_promoter: Measure | None, previous_of_all: Measure | None,
+    files: tuple[int, ...] = (),
 ) -> tuple[Answer, Measure, Measure]:
     promoter = _promoter_pct_measure(filing)
     of_promoter, of_all = _encumbered_measures(filing)
@@ -188,6 +194,7 @@ def _answer_for(
     inputs: list[tuple[str, int]] = [("filing", filing.filing_id)]
     if previous_filing is not None:
         inputs.append(("filing", previous_filing.filing_id))
+    inputs.extend(("source", source_id) for source_id in files)
     answer = Answer(
         company_id=company_id, check_id=CHECK_ID, subject=f"shp/{filing.period_end}",
         subject_date=filing.period_end, status="ok",
@@ -203,10 +210,18 @@ def _reason(left_out: Counter[str]) -> str | None:
     return "not written: " + "; ".join(f"{category}: {n}" for category, n in sorted(left_out.items()))
 
 
-def _company_answers(
-    conn: sqlite3.Connection, company_id: int,
+def company_answers(
+    conn: sqlite3.Connection, company_id: int, *,
+    since: str | None = None,
+    file_of: Callable[[int], int | str] | None = None,
 ) -> tuple[list[Answer], Counter[str]] | None:
-    """The answerable subjects, and a count of the left-out ones by category. `None`: no subject."""
+    """The method for one company: its answerable subjects, and the left-out ones counted by category.
+    `None` when it has no quarter-end filing at all.
+
+    `since` answers only the quarters from that date; an earlier filing is still the one the first of
+    them is compared with. `file_of(filing_id)` is the `source` row of the file a filing was read
+    from, which the answer then names as an input (for the filing compared with too), or, in words,
+    why it has not been read, and the subject is left out under that category."""
     filings = _canonical_filings(conn, company_id)
     if not filings:
         return None
@@ -215,15 +230,22 @@ def _company_answers(
     previous_filing: _Filing | None = None
     previous_promoter: Measure | None = None
     previous_of_all: Measure | None = None
+    previous_file: int | str | None = None
     for filing in filings:
+        file = file_of(filing.filing_id) if file_of is not None else None
+        read = tuple(f for f in (file, previous_file) if isinstance(f, int))
         answer, promoter, of_all = _answer_for(
-            company_id, filing, previous_filing, previous_promoter, previous_of_all,
+            company_id, filing, previous_filing, previous_promoter, previous_of_all, read,
         )
-        if filing.enc_status in _UNANSWERABLE:
+        if since is not None and filing.period_end < since:
+            pass  # compared with, not answered
+        elif filing.enc_status in _UNANSWERABLE:
             left_out[_UNANSWERABLE[filing.enc_status]] += 1
+        elif isinstance(file, str):
+            left_out[file] += 1
         else:
             answers.append(answer)
-        previous_filing, previous_promoter, previous_of_all = filing, promoter, of_all
+        previous_filing, previous_promoter, previous_of_all, previous_file = filing, promoter, of_all, file
     return answers, left_out
 
 
@@ -244,7 +266,7 @@ def recompute_company(
     conn: sqlite3.Connection, company_id: int, *, started_at: str | None = None,
 ) -> RunOutcome | None:
     """Recompute one company's pledge measures. `None` when it has no quarter-end filing at all."""
-    found = _company_answers(conn, company_id)
+    found = company_answers(conn, company_id)
     if found is None:
         return None
     answers, left_out = found
@@ -287,7 +309,7 @@ def recompute_all(conn: sqlite3.Connection, *, started_at: str | None = None) ->
     left_out: Counter[str] = Counter()
     added = overwritten = kept = skipped = 0
     for company_id in company_ids:
-        found = _company_answers(conn, company_id)
+        found = company_answers(conn, company_id)
         if found is None:
             no_quarter_end.append(company_id)
             left_out[NO_QUARTER_END] += 1

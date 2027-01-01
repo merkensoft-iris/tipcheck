@@ -53,6 +53,7 @@ export function subject(key: string): string {
   if (kind === "release") return `${quarter(when)}${basis === "C" ? ", consolidated" : basis === "S" ? ", standalone" : ""}`;
   if (kind === "breakout") return `breakout of ${date(when)}`;
   if (kind === "shp") return `shareholding at ${date(when)}`;
+  if (kind === "company") return "where it stood";
   return key;
 }
 

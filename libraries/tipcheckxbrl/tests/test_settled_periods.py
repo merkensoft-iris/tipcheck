@@ -14,7 +14,7 @@ from xbrltest import data_dir, no_network, xbrl_store  # noqa: F401  (pytest fix
 from tipcheckrecompute.direction import NOT_SETTLED
 from tipcheckstore.save import Answer, Measure, RunSpec, save_run
 from tipcheckxbrl.instance import read_instance
-from tipcheckxbrl.run import ORIGIN, SETTLED_LIST, STUDY_ID, VERSION, recompute_company
+from tipcheckxbrl.run import BALANCE_SHEET_VERSION, ORIGIN, SETTLED_LIST, STUDY_ID, recompute_company
 
 PATELENG = 3
 # period_end, the settled length (None: held back), broadcast, file: the seed pack's own rows
@@ -172,7 +172,7 @@ def test_only_a_recomputes_own_answer_is_replaced_by_the_reason(store, data_dir)
     for period_end, why in (("2019-03-31", NOT_SETTLED),
                             ("2019-06-30", f"the balance-sheet filing is held_back: {NOT_SETTLED}")):
         row, m = _answer(store, "balance_sheet", period_end)
-        assert (row["version"], row["status"], row["reason"], m) == (VERSION, "held_back", why, {})
+        assert (row["version"], row["status"], row["reason"], m) == (BALANCE_SHEET_VERSION, "held_back", why, {})
     assert report.answered["balance_sheet"] == 4   # the replaced ones are not counted as answered
     kept = store.execute("SELECT why, version FROM result_superseded WHERE why = 'check_version'"
                          " AND version = 'recompute-v3v4/1'").fetchall()

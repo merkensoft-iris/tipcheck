@@ -62,7 +62,10 @@ A run's own status is `done`, `partial`, `cant_run` or `failed`.
 - Money in **rupees**, percent as **percent**, times ISO 8601 with **`+05:30`**. The study files mix
   Rs lakh with rupees inside one record and write a share as both `33.98` and `0.3398`; the load
   converts once.
-- Raw layers are **append-only**: a revision is a new `filing` row beside the original.
+- Raw layers are **append-only**: a revision is a new `filing` row beside the original. One row is
+  completed rather than added to: a `shareholding` row the seed could only record as not read
+  (`enc_status` `no_file` with a file listed, or `parse_error`) is filled when the app's shareholding
+  check reads that file (`tipcheckrecompute.shp.fill`). A row that was read is never changed.
 - A **failed fetch is a `source` row**, never a data row and never silence.
 - The Upstox login token is never in the database, `raw/` or `exports/`, and never on disk in the
   clear. It belongs in the OS keychain (Electron's `safeStorage`): the app keeps only the sealed
@@ -136,6 +139,7 @@ change, restatement or split.
 | Corporate actions | `corporate_action` | every pull — a new split invalidates the price series |
 | Upstox day bars and benchmarks | `data/raw/upstox/`; `price_series`, `price_bar` | topped up from the last day; a mismatch or a split since the last pull forces a **full re-pull as a new series**, because Upstox re-adjusts its history on a split |
 | NSE bhavcopy day bars, whole market (`vendor = nse_bhavcopy`, `adjustment = raw`) | `data/raw/nse/bhavcopy/`; `price_series`, `price_bar` | one file per session, loaded by `bin/tipcheck-bhavcopy`; a date already held is not re-asked for, `--refetch` picks up a correction and its bars replace the date's — see `libraries/nsebhavcopy/README.md` |
+| The whole market's closes since 2018, and the average and median stock | `market.sqlite`, **not the store** | a folder of NSE's files is loaded by `bin/tipcheck-market`, which works every average out again — see `libraries/tipcheckmarket/README.md`. An answer that read them names one `source` row (`nse_market_average`), whose sha256 is of the averages themselves |
 | News | `data/raw/nse/announcements/`; `news_item` | topped up: the company's items from every copy of NSE's announcements feed held, at each run of risks and news (`libraries/tipcheckchecks/README.md`) |
 | Check answers | `result`, `measure` | per subject, when its digest or the check version changes |
 | The evidence pack | `evidence` | a new `pack_version` |
@@ -155,8 +159,12 @@ new measurement is a new header with its own version, date and lines; a pack is 
 
 Each card shows one line, with its `n` and the pack's version and date (`read.meant_before`). Results
 quality picks its line by what it found, and says why none applies where the studies measured
-nothing like it; the other cards show the studies' plain answer for the card until their own check
-picks one.
+nothing like it; the balance sheet shows the line for its finding, borrowings over equity, and says
+why none applies where that is not known. How price took past results picks the line for a sector that moved with the results, or
+against them, on the latest judged release's reaction session, read beside the studies' base rate; the base rate
+alone where the sector did neither. Breakouts shows two, how many held and how they did against the
+average stock, and says why neither applies to a stock that trades too thinly for the study. The other
+cards show the studies' plain answer for the card until their own check picks one.
 
 **Computed at read time, never stored:** the tallies ("with 1, barely 5, against 2 of 8", "beat the
 Nifty 3 of 6"), the latest-quarter pick, rupee-crore display, pledged share from shares held, the
@@ -171,6 +179,7 @@ visible query over stored labels rather than a stored number.
 <TipCheck data folder>/                 gitignored as a whole (repo: /data/); packaged app:
                                         Electron's userData
   tipcheck.sqlite                       the store, WAL mode
+  market.sqlite                         the market's closes and averages; made again from NSE's files
   raw/
     upstox/day/<instrument>/<fetched_at>.json.gz   each API answer as served
     nse/results-xbrl/<SYMBOL>/<file>.xml

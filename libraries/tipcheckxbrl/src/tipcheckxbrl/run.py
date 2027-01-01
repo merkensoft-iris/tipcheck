@@ -60,10 +60,13 @@ from .shares import NoCount, share_count
 
 VERSION = "recompute-v3v4/2"
 """Version 1 went by the file's dates alone for the period a filing covers."""
+BALANCE_SHEET_VERSION = "recompute-v3v4/3"
+"""Version 2 took capex off operating cash flow with the sign it was filed with, so a capex filed
+negative raised free cash flow instead of lowering it."""
 STUDY_ID = "recompute:v3v4"
 ORIGIN = "recomputed"
 CHECKS = ("results_quality", "balance_sheet", "valuation")
-VERSIONS = {"results_quality": STEP1_VERSION, "balance_sheet": VERSION, "valuation": VERSION}
+VERSIONS = {"results_quality": STEP1_VERSION, "balance_sheet": BALANCE_SHEET_VERSION, "valuation": VERSION}
 """A `results_quality` answer holds step 1 and step 5 together, so it has one version: step 1's."""
 
 
