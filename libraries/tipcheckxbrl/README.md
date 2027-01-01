@@ -36,12 +36,15 @@ companies already done keep their saved runs).
 
 ## Fetching: nsefilings, from another repository
 
-The files are fetched by trader-essence's `libraries/nsefilings` — the one tool the captain allowed
-NSE's `/api/` for — given on the command line (`--nsefilings`), not copied here. Its client keeps
-every term of that exception: GET only, one request per 1.5 s host-wide, only files under
+The files are fetched from **NSE's public archive only**, through the client of trader-essence's
+`libraries/nsefilings`, given on the command line (`--nsefilings`), not copied here. NSE's `/api/` is
+never asked: the captain allowed it for nsefilings' own quarterly run alone, so nsefilings'
+`harvest.download`, which tries the download API first, is not used. The client keeps every term of
+its pacing: GET only, one request per 1.5 s host-wide, only files under
 `https://nsearchives.nseindia.in/corporate/xbrl/`, no request during 08:00-16:30 IST on a weekday
 (nsefilings stops at 15:45; this host is quiet to 16:30), and the first refusal (401/403/429, or a
-block page where XBRL was expected) stops the run with no retry. This package holds nsefilings' host-wide run lock while it fetches.
+200 answer that is not XBRL: a block page) stops the run with no retry. A file is written through a
+`.part` file. This package holds nsefilings' host-wide run lock while it fetches.
 
 The store already knows every file: the seed loaded the harvest's `manifest.csv` as one `source` row
 per filing, locator `raw/nse/results-xbrl/<SYMBOL>/<file>.xml`, detail the URL. A fetched file lands

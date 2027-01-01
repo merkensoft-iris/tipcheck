@@ -1,8 +1,10 @@
 """The re-fetch: what it asks for, what it records, and that a refusal stops it.
 
 nsefilings is not in this repository, so these tests hand the fetch a stand-in with nsefilings'
-shape — its `client` (Got, NotFound, Failed, Refused, MarketHours, archive_url_ok, state_dir) and
-its `harvest.download` — that answers from the fixture files and never opens a connection.
+shape — its `client` (Got, NotFound, Failed, Refused, MarketHours, archive_url_ok, state_dir) and a
+`Client` whose `get` answers from the fixture files and never opens a connection. The stand-in's
+`harvest.download` asks the download API first, as nsefilings' does, so a fetch that used it would
+be seen asking `/api/`.
 """
 
 from __future__ import annotations
@@ -49,32 +51,47 @@ class MarketHours(Exception):
     pass
 
 
-def fake_nse(tmp_path: Path, answers: dict[str, object]):
-    """A stand-in nsefilings: `answers` maps a file name to what NSE says (default: the file)."""
-    asked: list[str] = []
+class FakeClient:
+    """nsefilings' `Client.get`: `answers` maps a file name to what NSE says (default: the file).
+    Every URL asked is in `urls`, and each archive file's name in `asked`."""
 
-    def download(cli, url, path):
+    def __init__(self, answers: dict[str, object]):
+        self.answers, self.urls, self.asked = answers, [], []
+
+    def get(self, url: str, referer: str):
+        self.urls.append(url)
+        if not url.startswith(PREFIX):
+            return Failed("http 0: the stand-in serves the archive only")
         name = url.rsplit("/", 1)[-1]
-        asked.append(name)
-        answer = answers.get(name, "file")
+        self.asked.append(name)
+        answer = self.answers.get(name, "file")
         if isinstance(answer, Exception):
             raise answer
         if answer == "file":
             found = list(FIXTURES.rglob(name))
-            if not found:
-                return Failed("not among the fixtures")
-            body = found[0].read_bytes()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(body)
-            return Got(body)
+            return Got(found[0].read_bytes()) if found else Failed("not among the fixtures")
         return answer
+
+
+def fake_nse(tmp_path: Path, answers: dict[str, object]):
+    """A stand-in nsefilings and its client; the fetch is handed both (`cli=nse.cli`)."""
+    cli = FakeClient(answers)
+
+    def download(cli, url, path):  # nsefilings' own: the download API first, then the archive
+        res = cli.get("https://www.nseindia.in/api/download_xbrl?fileUrl=" + url, "")
+        if not isinstance(res, Got):
+            res = cli.get(url, "")
+        if isinstance(res, Got):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(res.body)
+        return res
 
     client = SimpleNamespace(
         Got=Got, NotFound=NotFound, Failed=Failed, Refused=Refused, MarketHours=MarketHours,
-        ARCHIVE_PREFIX=PREFIX, archive_url_ok=lambda url: url.startswith(PREFIX),
-        state_dir=lambda: tmp_path / "nsefilings-state",
+        ARCHIVE_PREFIX=PREFIX, REF_INTEGRATED="https://www.nseindia.in/companies-listing/corporate-integrated-filing",
+        archive_url_ok=lambda url: url.startswith(PREFIX), state_dir=lambda: tmp_path / "nsefilings-state",
     )
-    return SimpleNamespace(client=client, harvest=SimpleNamespace(download=download)), asked
+    return SimpleNamespace(client=client, harvest=SimpleNamespace(download=download), cli=cli), cli.asked
 
 
 def _sources(xbrl_store, outcome: str) -> list:
@@ -97,7 +114,7 @@ def test_a_fetched_file_lands_in_the_data_folder_with_a_source_row(xbrl_store, d
     empty = tmp_path / "fresh"
     nse, asked = fake_nse(tmp_path, {})
     files = fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-09-30")
-    report = fetching.fetch(xbrl_store, empty, files, nse, cli=object(), clock=evening, now=lambda: "2026-12-29T22:00:00+05:30")
+    report = fetching.fetch(xbrl_store, empty, files, nse, cli=nse.cli, clock=evening, now=lambda: "2026-12-29T22:00:00+05:30")
     assert report.exit_code == fetching.EXIT_OK
     assert asked == ["INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml"]
     landed = empty / locator(NAZARA, "INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml")
@@ -110,14 +127,14 @@ def test_a_fetched_file_lands_in_the_data_folder_with_a_source_row(xbrl_store, d
 
 def test_a_404_is_recorded_and_not_asked_again_and_a_failure_is(xbrl_store, data_dir, tmp_path):
     nse, asked = fake_nse(tmp_path, {"INDAS_112296_1226476_14082024062039.xml": NotFound()})
-    report = fetching.fetch(xbrl_store, data_dir, fetching.wanted(xbrl_store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
+    report = fetching.fetch(xbrl_store, data_dir, fetching.wanted(xbrl_store, data_dir, ["NAZARA"]), nse, cli=nse.cli, clock=evening)
     assert report.absent == [locator(NAZARA, "INDAS_112296_1226476_14082024062039.xml")]
     assert "404" in _sources(xbrl_store, "absent")[0]["detail"]
     assert fetching.wanted(xbrl_store, data_dir, ["NAZARA"]) == []
 
     empty = tmp_path / "fresh"
     nse, _ = fake_nse(tmp_path, {"INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml": Failed("rc=28 http=0")})
-    report = fetching.fetch(xbrl_store, empty, fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-09-30"), nse, cli=object(), clock=evening)
+    report = fetching.fetch(xbrl_store, empty, fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-09-30"), nse, cli=nse.cli, clock=evening)
     assert report.exit_code == fetching.EXIT_TRANSIENT
     assert len(fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-09-30")) == 1
 
@@ -127,16 +144,48 @@ def test_the_first_refusal_stops_the_fetch_and_writes_nothing(xbrl_store, tmp_pa
     first = "INDAS_116761_1315191_15112024045205.xml"
     nse, asked = fake_nse(tmp_path, {first: Refused("http 403")})
     files = fetching.wanted(xbrl_store, empty, ["NAZARA"])
-    report = fetching.fetch(xbrl_store, empty, files, nse, cli=object(), clock=evening)
+    report = fetching.fetch(xbrl_store, empty, files, nse, cli=nse.cli, clock=evening)
     assert report.exit_code == fetching.EXIT_REFUSED
     assert asked == ["INDAS_112296_1226476_14082024062039.xml", first]   # nothing after the refusal
     assert len(_sources(xbrl_store, "refused")) == 1
     assert not (empty / locator(NAZARA, first)).exists()
 
 
+def test_only_nses_public_archive_is_asked_never_its_api(xbrl_store, tmp_path):
+    empty = tmp_path / "fresh"
+    nse, asked = fake_nse(tmp_path, {"INDAS_112296_1226476_14082024062039.xml": NotFound(),
+                                     "INDAS_116761_1315191_15112024045205.xml": Failed("rc=28 http=0")})
+    report = fetching.fetch(xbrl_store, empty, fetching.wanted(xbrl_store, empty, ["NAZARA"]), nse, cli=nse.cli, clock=evening)
+    assert report.fetched and report.absent and report.failed
+    assert nse.cli.urls and all(url.startswith(PREFIX) for url in nse.cli.urls), nse.cli.urls
+    assert len(nse.cli.urls) == len(asked) == report.asked   # one request per file, none to the API after a miss
+
+
+def test_a_block_page_is_a_refusal_and_nothing_is_written(xbrl_store, tmp_path):
+    empty = tmp_path / "fresh"
+    first = "INDAS_112296_1226476_14082024062039.xml"
+    nse, asked = fake_nse(tmp_path, {first: Got(b"<!DOCTYPE html><html><body>Access Denied</body></html>")})
+    report = fetching.fetch(xbrl_store, empty, fetching.wanted(xbrl_store, empty, ["NAZARA"]), nse, cli=nse.cli, clock=evening)
+    assert report.exit_code == fetching.EXIT_REFUSED and asked == [first]
+    assert "not XBRL" in _sources(xbrl_store, "refused")[0]["detail"]
+    assert not (empty / locator(NAZARA, first)).exists() and not list(empty.rglob("*.part"))
+
+
+def test_a_file_is_written_whole_through_a_part_file(xbrl_store, tmp_path, monkeypatch):
+    empty = tmp_path / "fresh"
+    nse, _ = fake_nse(tmp_path, {})
+    moved: list[tuple[str, str]] = []
+    real = fetching.os.replace
+    monkeypatch.setattr(fetching.os, "replace", lambda a, b: (moved.append((Path(a).name, Path(b).name)), real(a, b)))
+    fetching.fetch(xbrl_store, empty, fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-09-30"), nse, cli=nse.cli, clock=evening)
+    name = "INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml"
+    assert moved == [(name + ".part", name)]
+    assert not list(empty.rglob("*.part"))
+
+
 def test_market_hours_stop_the_fetch(xbrl_store, tmp_path):
     nse, asked = fake_nse(tmp_path, {"INDAS_112296_1226476_14082024062039.xml": MarketHours("08:00-15:45 IST")})
-    report = fetching.fetch(xbrl_store, tmp_path / "fresh", fetching.wanted(xbrl_store, tmp_path / "fresh", ["NAZARA"]), nse, cli=object(), clock=evening)
+    report = fetching.fetch(xbrl_store, tmp_path / "fresh", fetching.wanted(xbrl_store, tmp_path / "fresh", ["NAZARA"]), nse, cli=nse.cli, clock=evening)
     assert report.exit_code == fetching.EXIT_MARKET_HOURS
     assert len(asked) == 1
 
@@ -146,7 +195,7 @@ def test_a_link_outside_nses_archive_is_never_requested(xbrl_store, data_dir, tm
         xbrl_store.execute("UPDATE source SET detail = 'https://example.com/x.xml'"
                       " WHERE locator = ?", (locator(NAZARA, "INDAS_112296_1226476_14082024062039.xml"),))
     nse, asked = fake_nse(tmp_path, {})
-    report = fetching.fetch(xbrl_store, data_dir, fetching.wanted(xbrl_store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
+    report = fetching.fetch(xbrl_store, data_dir, fetching.wanted(xbrl_store, data_dir, ["NAZARA"]), nse, cli=nse.cli, clock=evening)
     assert asked == []
     assert report.failed and report.asked == 0
 
@@ -158,7 +207,7 @@ def test_another_nsefilings_run_holding_the_lock_stops_this_one(xbrl_store, data
     lock_path.parent.mkdir(parents=True)
     with open(lock_path, "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
-        report = fetching.fetch(xbrl_store, data_dir, fetching.wanted(xbrl_store, data_dir, ["NAZARA"]), nse, cli=object(), clock=evening)
+        report = fetching.fetch(xbrl_store, data_dir, fetching.wanted(xbrl_store, data_dir, ["NAZARA"]), nse, cli=nse.cli, clock=evening)
     assert asked == [] and report.stopped
 
 
@@ -166,7 +215,7 @@ def test_another_nsefilings_run_holding_the_lock_stops_this_one(xbrl_store, data
 def test_a_fetch_does_not_start_in_the_hosts_quiet_hours(xbrl_store, tmp_path, hour, minute):
     nse, asked = fake_nse(tmp_path, {})
     files = fetching.wanted(xbrl_store, tmp_path / "fresh", ["NAZARA"])
-    report = fetching.fetch(xbrl_store, tmp_path / "fresh", files, nse, cli=object(),
+    report = fetching.fetch(xbrl_store, tmp_path / "fresh", files, nse, cli=nse.cli,
                             clock=lambda: datetime(2026, 12, 29, hour, minute, tzinfo=IST))
     assert asked == [] and report.exit_code == fetching.EXIT_MARKET_HOURS
 
@@ -176,5 +225,5 @@ def test_a_fetch_runs_after_1630_and_at_weekends(xbrl_store, tmp_path):
         nse, asked = fake_nse(tmp_path, {})
         empty = tmp_path / f"fresh-{when.day}"
         report = fetching.fetch(xbrl_store, empty, fetching.wanted(xbrl_store, empty, ["NAZARA"], since="2025-09-30"),
-                                nse, cli=object(), clock=lambda: when)
+                                nse, cli=nse.cli, clock=lambda: when)
         assert asked and report.exit_code == fetching.EXIT_OK

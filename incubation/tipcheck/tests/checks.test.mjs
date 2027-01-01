@@ -181,7 +181,9 @@ test("Run the checks lists the eight in order, runs results quality live, and th
   // The rest were not run and still say what they show.
   assert.match(card("valuation").querySelector("p.run").textContent, /imported from the study/);
   const asked = readFileSync(join(userData, "nse-asked.txt"), "utf8").trim().split("\n");
-  assert.equal(asked.length, 23, "each of NAZARA's listed files was asked for once");
+  assert.equal(new Set(asked).size, 23, "each of NAZARA's listed files was asked for once");
+  assert.equal(asked.length, 23);
+  for (const url of asked) assert.ok(url.startsWith("https://nsearchives.nseindia.in/corporate/xbrl/"), `${url}: NSE's public archive only, never its /api/`);
   assert.ok(existsSync(join(userData, "raw", "nse", "results-xbrl", "NAZARA")), "fetched files land in the data folder");
 });
 

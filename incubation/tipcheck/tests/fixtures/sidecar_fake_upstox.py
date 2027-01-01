@@ -192,25 +192,24 @@ class _Failed:
         self.reason = reason
 
 
-def _download(cli, url, path):
-    name = url.rsplit("/", 1)[-1]
-    with open(FAKE / "nse-asked.txt", "a") as asked:
-        asked.write(name + "\n")
-    found = list(XBRL.rglob(name))
-    if not found:
-        return _Failed("not among the fixtures")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(found[0].read_bytes())
-    return _Got(found[0].read_bytes())
+class _Cli:
+    """nsefilings' `Client.get`, answering from the fixture filings; every URL asked is logged."""
+
+    def get(self, url, referer):
+        with open(FAKE / "nse-asked.txt", "a") as asked:
+            asked.write(url + "\n")
+        found = list(XBRL.rglob(url.rsplit("/", 1)[-1]))
+        return _Got(found[0].read_bytes()) if found else _Failed("not among the fixtures")
 
 
 def fake_nse() -> SimpleNamespace:
-    """nsefilings' shape, answering from the fixture filings; it never opens a connection."""
+    """nsefilings' shape; it never opens a connection."""
     client = SimpleNamespace(
         Got=_Got, NotFound=type("NotFound", (), {}), Failed=_Failed, Refused=type("Refused", (Exception,), {}),
         MarketHours=type("MarketHours", (Exception,), {}), ARCHIVE_PREFIX=ARCHIVE,
+        REF_INTEGRATED="https://www.nseindia.in/companies-listing/corporate-integrated-filing",
         archive_url_ok=lambda url: url.startswith(ARCHIVE), state_dir=lambda: FAKE / "nsefilings-state")
-    return SimpleNamespace(client=client, harvest=SimpleNamespace(download=_download))
+    return SimpleNamespace(client=client)
 
 
 def main() -> int:
@@ -222,7 +221,7 @@ def main() -> int:
                                 now=lambda: datetime.fromisoformat(plan()["at"]))
     entry.Sidecar = functools.partial(entry.Sidecar, refresh=refresh)
     evening = datetime(2026, 12, 29, 21, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))
-    entry.CheckRuns = functools.partial(entry.CheckRuns, nse=fake_nse(), nse_cli=object(), clock=lambda: evening)
+    entry.CheckRuns = functools.partial(entry.CheckRuns, nse=fake_nse(), nse_cli=_Cli(), clock=lambda: evening)
     return entry.main()
 
 

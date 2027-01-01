@@ -29,8 +29,11 @@ For every check, whatever it does, the runner:
 - puts its version in `check_def` before it runs;
 - writes **one `check_run`**. A check that saved its own run hands back what `save_run` did; one that
   could not run, or that raised, gets a `cant_run` or `failed` run here, with the reason in words and
-  no answer. A `done` run that found nothing new writes no row, only moves `last_checked_at`
+  no answer. What a check that raised left uncommitted is rolled back first, so it is not written
+  with its run. A `done` run that found nothing new writes no row, only moves `last_checked_at`
   (`save.py` rule 6);
+- stops asking NSE once a check hands back NSE's refusal (`Finished.nse_refused`): every later check
+  in the run gets no nsefilings, and `nse_missing` says why;
 - updates `Progress` as the check starts, says what it is doing (`ctx.say`) and ends, under a lock,
   so another thread can read `snapshot()`.
 
@@ -43,9 +46,9 @@ check's own status and words, and nothing adds them up.
 Labelled `origin = app`, version `1.0.0`, no study. For the company:
 
 1. **Fetch** the results XBRL files the store lists and the data folder lacks, from 2017 on, with
-   `tipcheckxbrl.fetch` and so through nsefilings: GET only, one request every 1.5 s or more host-wide,
-   only the public archive's XBRL directory, not during 08:00-16:30 IST on a weekday, and **stopped at
-   NSE's first refusal**. 2017 is fetched because a 2018 quarter is read against the same quarter a
+   `tipcheckxbrl.fetch`: **NSE's public archive only, never its `/api/`**, through nsefilings' client,
+   so GET only, one request every 1.5 s or more host-wide, only the archive's XBRL directory, not
+   during 08:00-16:30 IST on a weekday, and **stopped at NSE's first refusal**. 2017 is fetched because a 2018 quarter is read against the same quarter a
    year earlier and the quarter six months earlier. Without nsefilings nothing is asked, and what is
    already in the data folder is read.
 2. **Step 1**, results direction, with `tipcheckrecompute.direction.compute_company` over the profit,
@@ -75,5 +78,6 @@ takes none.
 python -m pytest libraries/tipcheckchecks
 ```
 
-The tests load the committed seed pack and hand the fetch a stand-in for nsefilings that serves
-`libraries/tipcheckxbrl/tests/fixtures`; a test that opens a connection fails.
+The tests load the committed seed pack and hand the fetch a stand-in for nsefilings' client that
+serves `libraries/tipcheckxbrl/tests/fixtures` and records every URL asked, each of which must be
+under the public archive; a test that opens a connection fails.

@@ -148,7 +148,7 @@ class ResultsQuality:
                 "on NSE is not part of this version",
             )
 
-        fetched = self._fetch(ctx)
+        fetched, refused = self._fetch(ctx)
 
         ctx.say("Working out each quarter's direction (step 1) from the figures in the store")
         step1 = StoreStep1(conn, ctx.company_id)
@@ -170,16 +170,16 @@ class ResultsQuality:
             said.append(f"{len(skipped)} were not.")
         if fetched:
             said.append(fetched)
-        return Finished(status, " ".join(said), reason, outcome)
+        return Finished(status, " ".join(said), reason, outcome, nse_refused=refused)
 
-    def _fetch(self, ctx: Context) -> str | None:
-        """Ask NSE for what is missing; the words for the screen when something stopped it."""
+    def _fetch(self, ctx: Context) -> tuple[str | None, str | None]:
+        """Ask NSE for what is missing: the words for the screen, and NSE's refusal if it met one."""
         files = fetching.wanted(ctx.conn, ctx.data_dir, ctx.symbols(), since=FETCH_SINCE)
         if not files:
-            return None
+            return None, None
         if ctx.nse is None:
             return (f"{len(files)} filings are not on this computer and were not fetched: "
-                    f"{ctx.nse_missing or 'NSE is not asked from here'}.")
+                    f"{ctx.nse_missing or 'NSE is not asked from here'}."), None
         ctx.say(f"Fetching {len(files)} results filings from NSE's archive, one every 1.5 s or more")
         done = [0]
 
@@ -191,16 +191,16 @@ class ResultsQuality:
                                now=ctx.now, clock=ctx.clock, log=log)
         if fetch.refused:
             return (f"NSE refused a request, so the fetch stopped there, as it always does at the "
-                    f"first refusal ({fetch.refused}); {len(fetch.fetched)} of {len(files)} were fetched.")
+                    f"first refusal ({fetch.refused}); {len(fetch.fetched)} of {len(files)} were fetched."), fetch.refused
         if fetch.stopped:
             return (f"{len(files) - len(fetch.fetched)} filings were not fetched: {fetch.stopped}. "
-                    "What is already on this computer was read.")
+                    "What is already on this computer was read."), None
         words = [f"{len(fetch.fetched)} of {len(files)} filings fetched from NSE."]
         if fetch.absent:
             words.append(f"{len(fetch.absent)} are not in NSE's archive (404).")
         if fetch.failed:
             words.append(f"{len(fetch.failed)} could not be fetched this time; the next run asks again.")
-        return " ".join(words)
+        return " ".join(words), None
 
 
 CHECK = ResultsQuality()

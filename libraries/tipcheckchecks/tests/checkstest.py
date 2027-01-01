@@ -72,20 +72,22 @@ class MarketHours(Exception):
 
 
 class FakeNse:
-    """nsefilings' shape (`client`, `harvest.download`), answering from the fixture filings: a file
-    among them is served, any other one fails, and `answers` can say otherwise for a file by name."""
+    """nsefilings' shape (`client`) and its client's `get` in one, answering from the fixture filings:
+    a file among them is served, any other one fails, and `answers` can say otherwise for a file by
+    name. It is handed to a run as both `nse` and `nse_cli`; every URL asked is in `urls`."""
 
     def __init__(self, state_dir: Path, answers: dict[str, object] | None = None):
         self.asked: list[str] = []
+        self.urls: list[str] = []
         self.answers = answers or {}
         self.client = SimpleNamespace(
             Got=Got, NotFound=NotFound, Failed=Failed, Refused=Refused, MarketHours=MarketHours,
-            ARCHIVE_PREFIX=PREFIX, archive_url_ok=lambda url: url.startswith(PREFIX),
-            state_dir=lambda: state_dir,
+            ARCHIVE_PREFIX=PREFIX, REF_INTEGRATED="https://www.nseindia.in/companies-listing/corporate-integrated-filing",
+            archive_url_ok=lambda url: url.startswith(PREFIX), state_dir=lambda: state_dir,
         )
-        self.harvest = SimpleNamespace(download=self.download)
 
-    def download(self, cli, url, path):
+    def get(self, url, referer):
+        self.urls.append(url)
         name = url.rsplit("/", 1)[-1]
         self.asked.append(name)
         answer = self.answers.get(name)
@@ -94,11 +96,7 @@ class FakeNse:
         if answer is not None:
             return answer
         found = list(FIXTURES.rglob(name))
-        if not found:
-            return Failed("not among the fixtures")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(found[0].read_bytes())
-        return Got(found[0].read_bytes())
+        return Got(found[0].read_bytes()) if found else Failed("not among the fixtures")
 
 
 @pytest.fixture(autouse=True)

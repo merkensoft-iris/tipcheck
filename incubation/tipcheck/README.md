@@ -263,7 +263,8 @@ embeddable zip on Windows. Build on the platform you are packaging for.
 - `checks.test.mjs` — over the same real sidecar, whose checks ask a stand-in for nsefilings that
   serves the step-5 fixture filings: every card's anatomy and its meant-before line with its sample
   size, the tip given and cleared, "Run the checks" started, followed and ended partial with its
-  reasons, the card then showing the app's run, and a second start turned away.
+  reasons, every URL it asked under NSE's public archive (never its `/api/`), the card then showing
+  the app's run, and a second start turned away.
 - `screen.test.mjs` — the screen in jsdom, with the page's own `fetch` made to throw, its bridge
   answered by main's handlers through the real manager and the real Python sidecar on a fresh
   user-data directory: the first run builds the store

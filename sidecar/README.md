@@ -59,8 +59,9 @@ run found nothing new, with `added`, `overwritten`, `kept`). The app reads it on
 - **NSE is asked only through nsefilings**, trader-essence's `libraries/nsefilings/src`, given as
   `--nsefilings` or `TIPCHECK_NSEFILINGS`; a packaged app has none yet. Without it a run reads only
   what is already in the data folder, and each check says how many files it could not fetch and why.
-  With it, the fetch keeps nsefilings' terms: one request every 1.5 s or more host-wide, the public
-  archive only, not during 08:00-16:30 IST on a weekday, and stopped at NSE's first refusal.
+  With it, the fetch asks **NSE's public archive only, never its `/api/`**, through nsefilings'
+  client and its terms: one request every 1.5 s or more host-wide, not during 08:00-16:30 IST on a
+  weekday, and stopped at NSE's first refusal, after which no later check in the run asks NSE.
 - Fetched files land in `raw/nse/results-xbrl/<SYMBOL>/` beside the store, each answer a `source`
   row. The run writes on a connection of its own; the read routes stay `query_only`.
 

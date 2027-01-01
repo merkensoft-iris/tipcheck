@@ -6,15 +6,17 @@ row per filing, its locator the file's place under the data folder
 module asks NSE for the ones not yet on disk, one at a time, and writes each answer where the run
 will read it.
 
-It does not talk to NSE itself. `nsefilings` (trader-essence's `libraries/nsefilings`, given on the
-command line because it lives in another repository) is the one tool the captain allowed NSE's
-`/api/` for, and every term of that exception is its client's: GET only, at most one request per
-1.5 s **host-wide**, only files under `https://nsearchives.nseindia.in/corporate/xbrl/`, the
-market-hours stop asked before every request — widened here to this host's quiet hours, 08:00-16:30
-IST on a weekday, so a fetch neither starts nor carries on then — and **the first
-refusal (401/403/429, or a block page where XBRL was expected) stops the run** — no back-off, no
-retry, nothing written. This module holds nsefilings' host-wide run lock for the length of the
-fetch, as its own harvest does, so the two never run at once.
+It asks **NSE's public archive only**, never its `/api/`: the captain allowed `/api/` for
+nsefilings' own quarterly run and nothing else, so nsefilings' `harvest.download`, which tries the
+download API first, is not used. Each request goes through nsefilings' client (trader-essence's
+`libraries/nsefilings`, given on the command line because it lives in another repository), so every
+term of its pacing is kept: GET only, at most one request per 1.5 s **host-wide**, only files under
+`https://nsearchives.nseindia.in/corporate/xbrl/`, the market-hours stop asked before every
+request — widened here to this host's quiet hours, 08:00-16:30 IST on a weekday, so a fetch neither
+starts nor carries on then — and **the first refusal (401/403/429, or a 200 answer that is not
+XBRL: NSE's block page) stops the run** — no back-off, no retry, nothing written. A file is written
+through a `.part` file, so a half-written one is never read. This module holds nsefilings' host-wide
+run lock for the length of the fetch, as its own harvest does, so the two never run at once.
 
 Every answer is a `source` row (a failed fetch is a row, never silence, `docs/store.md`):
 
@@ -34,6 +36,8 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import importlib
+import os
+import re
 import sqlite3
 import sys
 from dataclasses import dataclass, field
@@ -179,7 +183,7 @@ def _fetch_all(conn, data_dir: Path, files, nse, cli, now, log, report: FetchRep
         path = data_dir / want.locator
         report.asked += 1
         try:
-            result = nse.harvest.download(cli, want.url, path)
+            result = _download(nse, cli, want.url, path)
         except nse.client.Refused as exc:
             _record(conn, want, now(), "refused", None, f"NSE refused: {exc}")
             report.refused = str(exc)
@@ -202,6 +206,32 @@ def _fetch_all(conn, data_dir: Path, files, nse, cli, now, log, report: FetchRep
             _record(conn, want, now(), "failed", None, f"{result.reason}: {want.url}")
             report.failed.append((want.locator, result.reason))
             log(f"failed {want.locator}: {result.reason}")
+
+
+_FIRST_ELEMENT = re.compile(rb"<(?![?!/])(?:[A-Za-z_][\w.\-]*:)?([A-Za-z_][\w.\-]*)")
+
+
+def is_xbrl(body: bytes) -> bool:
+    """True when the document's first element is an XBRL instance's root (`xbrl`, any prefix), as
+    nsefilings tests it. NSE's block page is a 200 HTML page; a JSON error is not XBRL either."""
+    m = _FIRST_ELEMENT.search(body[:8192])
+    return bool(m) and m.group(1) == b"xbrl"
+
+
+def _download(nse: SimpleNamespace, cli, url: str, path: Path):
+    """One file from the public archive, through nsefilings' client: `Got`, `NotFound` or `Failed`.
+    A 200 answer that is not XBRL is a refusal, and nothing is written. The caller checks
+    `archive_url_ok(url)` first; this asks nothing else."""
+    assert nse.client.archive_url_ok(url), url
+    res = cli.get(url, nse.client.REF_INTEGRATED)
+    if isinstance(res, nse.client.Got):
+        if not is_xbrl(res.body):
+            raise nse.client.Refused(url, "a 200 answer that is not XBRL (a block page?)")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(path.name + ".part")
+        part.write_bytes(res.body)
+        os.replace(part, path)
+    return res
 
 
 def _record(conn: sqlite3.Connection, want: Wanted, at: str, outcome: str, sha: str | None, detail: str) -> None:

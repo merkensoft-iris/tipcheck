@@ -50,12 +50,14 @@ def now_ist() -> str:
 class Finished:
     """How one check ended. `status` is the run's own (`done`, `partial`, `cant_run`, `failed`);
     `said` is one line in words for the "Run the checks" screen. `outcome` is what `save_run` did
-    when the check saved its own run; None means it saved nothing and the runner writes the run."""
+    when the check saved its own run; None means it saved nothing and the runner writes the run.
+    `nse_refused` is NSE's refusal when the check met one: no later check in the run asks NSE."""
 
     status: str
     said: str
     reason: str | None = None
     outcome: RunOutcome | None = None
+    nse_refused: str | None = None
 
 
 @dataclass
@@ -188,8 +190,12 @@ def run_checks(
             if finished.status not in RUN_STATUSES:
                 raise ValueError(f"{check.check_id} ended with an unknown status {finished.status!r}")
         except Exception as exc:  # noqa: BLE001 - a check that breaks is a failed run, in words
-            finished = Finished("failed", "The check stopped with an error; nothing was written.",
-                                f"{type(exc).__name__}: {exc}")
+            conn.rollback()  # whatever it left uncommitted is not written with its run
+            finished = Finished("failed", "The check stopped with an error.", f"{type(exc).__name__}: {exc}")
+        if finished.nse_refused and nse is not None:
+            # The first refusal stops every fetch, this run's later checks' too.
+            nse, nse_cli = None, None
+            nse_missing = f"NSE refused a request earlier in this run ({finished.nse_refused}), so it is not asked again until the next run"
         outcome = finished.outcome
         if outcome is None:
             outcome = save_run(conn, RunSpec(

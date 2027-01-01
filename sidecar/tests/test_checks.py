@@ -43,28 +43,26 @@ class Failed:
 
 
 class FakeNse:
-    """nsefilings' shape, serving the fixture filings; `hold` makes every download wait for it."""
+    """nsefilings' shape and its client's `get`, serving the fixture filings; `hold` makes every
+    request wait for it. Every URL asked is in `urls`."""
 
     def __init__(self, state_dir: Path):
         self.asked: list[str] = []
+        self.urls: list[str] = []
         self.hold: threading.Event | None = None
         self.client = SimpleNamespace(
             Got=Got, NotFound=type("NotFound", (), {}), Failed=Failed, Refused=type("Refused", (Exception,), {}),
-            MarketHours=type("MarketHours", (Exception,), {}), ARCHIVE_PREFIX=PREFIX,
+            MarketHours=type("MarketHours", (Exception,), {}), ARCHIVE_PREFIX=PREFIX, REF_INTEGRATED="https://www.nseindia.in/companies-listing/corporate-integrated-filing",
             archive_url_ok=lambda url: url.startswith(PREFIX), state_dir=lambda: state_dir)
-        self.harvest = SimpleNamespace(download=self.download)
 
-    def download(self, cli, url, path):
+    def get(self, url, referer):
         if self.hold is not None:
             assert self.hold.wait(10)
+        self.urls.append(url)
         name = url.rsplit("/", 1)[-1]
         self.asked.append(name)
         found = list(FIXTURES.rglob(name))
-        if not found:
-            return Failed("not among the fixtures")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(found[0].read_bytes())
-        return Got(found[0].read_bytes())
+        return Got(found[0].read_bytes()) if found else Failed("not among the fixtures")
 
 
 @pytest.fixture(autouse=True)
@@ -94,7 +92,7 @@ class Served:
         self.db = folder / "tipcheck.sqlite"
         shutil.copy(template, self.db)
         self.nse, self.log = nse, []
-        runs = CheckRuns(self.db, nse=nse, nse_cli=object(), now=lambda: "2026-12-29T22:00:00+05:30",
+        runs = CheckRuns(self.db, nse=nse, nse_cli=nse, now=lambda: "2026-12-29T22:00:00+05:30",
                          clock=lambda: datetime(2026, 12, 29, 21, 0, tzinfo=IST), log=self.log.append)
         self.server = Sidecar(("127.0.0.1", 0), TOKEN, StoreState(db=self.db, seed=SEED_DIR, state=READY),
                               log=lambda line: None, checks=runs)
@@ -154,6 +152,7 @@ def test_a_run_is_started_followed_and_lands_in_the_report(served):
     assert step["state"] == "partial" and step["said"].startswith("1 of 23 quarters since 2018 read.")
     assert done["latest_runs"]["results_quality"]["origin"] == "app"
     assert len(served.nse.asked) == 23
+    assert all(url.startswith(PREFIX) for url in served.nse.urls)  # NSE's public archive, never its /api/
     assert (served.db.parent / "raw/nse/results-xbrl/NAZARA").is_dir()  # the data folder beside the store
 
     status, report = served.call(f"/companies/{served.nazara}/report")

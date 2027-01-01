@@ -7,7 +7,7 @@ import json
 
 from checkstest import NOW, FakeNse, Refused, company, evening, needs_seed, working_hours
 from checkstest import data_dir, no_network, nse, seeded_template, store  # noqa: F401  (pytest fixtures)
-from tipcheckchecks import registered, run_checks
+from tipcheckchecks import Context, registered, run_checks
 from tipcheckchecks.checks.results_quality import SINCE, VERSION, StoreStep1
 from tipcheckstore import read
 
@@ -21,7 +21,7 @@ are all among the fixtures, so it is the one a run over them can answer."""
 def _run(store, data_dir, nse, symbol="NAZARA", **kw):
     kw.setdefault("clock", evening)
     return run_checks(store, company(store, symbol), data_dir, checks=[registered()["results_quality"]],
-                      now=lambda: NOW, nse=nse, nse_cli=object(), **kw)
+                      now=lambda: NOW, nse=nse, nse_cli=nse, **kw)
 
 
 def _answer(store, company_id, subject):
@@ -32,6 +32,7 @@ def test_it_fetches_what_is_listed_since_2017_and_not_yet_here(store, data_dir, 
     _run(store, data_dir, nse)
     # NAZARA filed from 2021: every one of its 23 files was asked for, once, oldest first.
     assert len(nse.asked) == 23 and len(set(nse.asked)) == 23
+    assert all(url.startswith("https://nsearchives.nseindia.in/corporate/xbrl/") for url in nse.urls)  # never NSE's /api/
     assert (data_dir / "raw/nse/results-xbrl/NAZARA/INTEGRATED_FILING_INDAS_1573094_12112025104605_WEB.xml").is_file()
     nse.asked.clear()
     _run(store, data_dir, nse)
@@ -96,6 +97,15 @@ def test_the_first_refusal_stops_the_fetch(store, data_dir, tmp_path):
     assert refused.fetchone()[0] == 1
 
 
+def test_a_refusal_is_handed_back_so_the_runner_asks_nse_nothing_more(store, data_dir, tmp_path):
+    nse = FakeNse(tmp_path / "state", {"INDAS_70716_453403_30052021014908_WEB.xml": Refused("http 403")})
+    ctx = Context(store, company(store, "NAZARA"), data_dir, lambda: NOW, evening, lambda words: None, nse=nse, nse_cli=nse)
+    assert "http 403" in registered()["results_quality"].run(ctx).nse_refused
+    fine = FakeNse(tmp_path / "state2")
+    ctx = Context(store, company(store, "PVRINOX"), data_dir, lambda: NOW, evening, lambda words: None, nse=fine, nse_cli=fine)
+    assert registered()["results_quality"].run(ctx).nse_refused is None
+
+
 def test_without_nsefilings_only_what_is_here_is_read(store, data_dir):
     progress = _run(store, data_dir, None, nse_missing="NSE's fetcher (nsefilings) is not set up for this TipCheck")
     (step,) = progress.snapshot()["steps"]
@@ -109,7 +119,7 @@ def test_a_company_with_no_results_filing_since_2018_cannot_run(store, data_dir,
         " (SELECT 1 FROM filing f WHERE f.company_id = c.company_id AND f.kind = 'results')"
         " ORDER BY company_id LIMIT 1").fetchone()[0]
     progress = run_checks(store, blank, data_dir, checks=[registered()["results_quality"]],
-                          now=lambda: NOW, clock=evening, nse=nse, nse_cli=object())
+                          now=lambda: NOW, clock=evening, nse=nse, nse_cli=nse)
     assert progress.snapshot()["steps"][0]["state"] == "cant_run"
     run = read.latest_run(store, blank, "results_quality")
     assert (run["status"], run["origin"], run["n_added"]) == ("cant_run", "app", 0)
