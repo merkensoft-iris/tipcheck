@@ -33,6 +33,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -68,6 +69,21 @@ from tipcheckstore.save import Answer, Measure, RunSpec, save_run  # noqa: E402
 FAKE = Path(os.environ["FAKE_UPSTOX_DIR"])
 SEEDED = "2026-12-14T00:00:00+05:30"
 
+# The real sidecar logs every request from its own thread (ThreadingHTTPServer), through entry.log.
+# print_token below writes its two pieces straight to stderr, with a real gap between them, to force
+# Node to see them as separate chunks - but without this lock another thread's log line can land in
+# that gap and split what should be one line into two, which no downstream joining can undo.
+_STDERR_LOCK = threading.Lock()
+_log = entry.log
+
+
+def _locked_log(line: str) -> None:
+    with _STDERR_LOCK:
+        _log(line)
+
+
+entry.log = _locked_log
+
 
 def _no_real_fetch(*_args, **_kwargs):
     raise RuntimeError("the real fetch was used in a test")
@@ -88,9 +104,10 @@ def fetch(url: str, headers) -> upstoxday.Reply:
         asked.write(json.dumps({"url": url, "expected_token": expected}) + "\n")
     if said.get("print_token"):
         half = len(token) // 2
-        for piece in (f"a bug printing {token[:half]}", f"{token[half:]} in two pieces\n"):
-            os.write(2, piece.encode())
-            time.sleep(0.05)
+        with _STDERR_LOCK:
+            for piece in (f"a bug printing {token[:half]}", f"{token[half:]} in two pieces\n"):
+                os.write(2, piece.encode())
+                time.sleep(0.05)
     while (FAKE / "hold").exists():
         time.sleep(0.02)
     if said.get("only") and said["only"] not in url:
