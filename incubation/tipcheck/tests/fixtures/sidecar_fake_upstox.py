@@ -55,7 +55,8 @@ sys.addaudithook(_loopback_only)
 
 ROOT = Path(__file__).resolve().parents[4]
 for source in ("libraries/tipcheckstore/src", "libraries/upstoxday/src", "libraries/tipcheckrecompute/src",
-               "libraries/tipcheckxbrl/src", "libraries/tipcheckchecks/src", "sidecar/src"):
+               "libraries/tipcheckxbrl/src", "libraries/nsebhavcopy/src", "libraries/tipcheckmarket/src",
+               "libraries/tipcheckchecks/src", "sidecar/src"):
     sys.path.insert(0, str(ROOT / source))
 
 import upstoxday  # noqa: E402

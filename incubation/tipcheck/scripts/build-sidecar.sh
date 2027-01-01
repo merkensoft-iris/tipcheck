@@ -22,7 +22,8 @@ stage_sources() {
   mkdir -p "$1"
   cp -R "$repo/sidecar/src/tipchecksidecar" "$repo/libraries/tipcheckstore/src/tipcheckstore" \
     "$repo/libraries/upstoxday/src/upstoxday" "$repo/libraries/tipcheckrecompute/src/tipcheckrecompute" \
-    "$repo/libraries/tipcheckxbrl/src/tipcheckxbrl" "$repo/libraries/tipcheckchecks/src/tipcheckchecks" "$1/"
+    "$repo/libraries/tipcheckxbrl/src/tipcheckxbrl" "$repo/libraries/nsebhavcopy/src/nsebhavcopy" \
+    "$repo/libraries/tipcheckmarket/src/tipcheckmarket" "$repo/libraries/tipcheckchecks/src/tipcheckchecks" "$1/"
   cp "$repo/sidecar/packaging/main.py" "$1/main.py"
   find "$1" -name __pycache__ -prune -exec rm -rf {} +
 }

@@ -114,7 +114,8 @@ def test_a_company_is_pulled_then_has_nothing_new_then_is_topped_up(served):
 
 
 @pytest.mark.parametrize("name,key", [
-    ("niftybees", "NSE_EQ|INF204KB14I2"), ("nifty-50", "NSE_INDEX|Nifty 50")])
+    ("niftybees", "NSE_EQ|INF204KB14I2"), ("nifty-50", "NSE_INDEX|Nifty 50"),
+    ("nifty-it", "NSE_INDEX|Nifty IT"), ("nifty-oil-and-gas", "NSE_INDEX|NIFTY OIL AND GAS")])
 def test_the_benchmarks_have_the_same_route(served, name, key):
     status, body = served.call(f"/benchmarks/{name}/prices/refresh")
     assert (status, body["instrument_key"], body["bars"]) == (200, key, 4)
@@ -236,3 +237,12 @@ def test_the_benchmarks_held_are_in_every_companys_answer(served):
     assert served.call("/benchmarks/nifty-50/prices/refresh")[0] == 200
     held = served.call("/companies/1/held", "GET", None)[1]["benchmarks"]
     assert (held["nifty-50"]["count"], held["niftybees"]["count"]) == (4, 0)
+
+
+def test_a_companys_own_sector_index_is_held_beside_them_and_no_other(served):
+    with served.conn:
+        served.conn.execute("UPDATE company SET sector = 'Information Technology' WHERE company_id = 1")
+    assert served.call("/benchmarks/nifty-it/prices/refresh")[0] == 200
+    held = {cid: served.call(f"/companies/{cid}/held", "GET", None)[1]["benchmarks"] for cid in (1, 2)}
+    assert held[1]["nifty-it"]["count"] == 4 and set(held[1]) == {"niftybees", "nifty-50", "nifty-it"}
+    assert set(held[2]) == {"niftybees", "nifty-50"}

@@ -185,5 +185,5 @@ def test_the_vs_market_card_names_the_releases_it_could_not_count(store, source)
                inputs=[("source", source)]),
         Answer(company_id=1, check_id="vs_market", subject="release/2026-09-30/C", subject_date="2026-09-30",
                status="too_recent", reason="a month has not passed", inputs=[("source", source)])])
-    assert [tuple(gap) for gap in read.card_vs_market(store, 1)["gaps"]] == [
+    assert [tuple(gap.values()) for gap in read.card_vs_market(store, 1)["gaps"]] == [
         ("release/2026-09-30/C", "2026-09-30", "too_recent", "a month has not passed")]

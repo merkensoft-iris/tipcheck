@@ -284,7 +284,7 @@ test("the missing states the seed really has are each named: before prices, a ba
   assert.ok(gaps("price_reaction").some((g) => /^\d results? judged — too few to say anything about this stock's habit\.$/.test(g)));
   await pick("PTCIL", "PTCIL");
   assert.ok(gaps("price_reaction").some((g) => /^Too recent — Jul–Sep 2026, consolidated: /.test(g)));
-  assert.match(facts("vs_market")["Against the average stock"].textContent, /^not computed: /);
+  assert.equal(facts("vs_market")["Beat the average stock"].textContent, "no complete window stored");
 });
 
 test("a symbol the store does not hold is answered in words", async () => {

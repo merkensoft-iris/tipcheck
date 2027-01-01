@@ -6,6 +6,7 @@
 
 import type { Answered, CardId, Held, HeldKind, ReportView } from "../shared/api.js";
 import { date, statusWords, subject } from "./format.js";
+import { marketGaps } from "./market.js";
 
 /** Under this many, a count of past results says nothing about the stock's habit. */
 export const TOO_FEW = 5;
@@ -98,13 +99,8 @@ export function cardGaps(view: ReportView, held: Held | null, card: CardId): str
       const { count } = r.breakouts;
       return count > 0 && count < TOO_FEW ? [`${plural(count, "breakout")} — too few to say anything about this stock's habit.`] : [];
     }
-    case "vs_market": {
-      const said: string[] = [];
-      const months = r.vs_market.windows["21"]?.total ?? 0;
-      if (months > 0 && months < TOO_FEW) said.push(`${plural(months, "result")} followed for a month — too few to say anything about this stock's habit.`);
-      for (const gap of r.vs_market.gaps) said.push(`${sentence(statusWords(gap.status, null))} — ${subject(gap.subject)}: ${gap.reason ?? "no reason recorded"}.`);
-      return said;
-    }
+    case "vs_market":
+      return marketGaps(r.vs_market);
     case "valuation":
       return isBank(held) ? ["A bank: P/B and EV/EBITDA are not computed for it."] : [];
     case "balance_sheet":

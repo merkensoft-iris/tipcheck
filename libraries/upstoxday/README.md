@@ -1,7 +1,7 @@
 # upstoxday
 
-Upstox day candles in the TipCheck store, for a company or for one of the two benchmarks. Each
-answer is kept as served, then its bars go into `price_series` and `price_bar`.
+Upstox day candles in the TipCheck store, for a company or for a benchmark: the Nifty, or
+one of NSE's sector indices. Each answer is kept as served, then its bars go into `price_series` and `price_bar`.
 
 ```python
 from upstoxday import NIFTY_50, company_instrument, refresh
@@ -17,7 +17,7 @@ says how an instrument's `source` rows are found again.
 
 | Module | What it is |
 |---|---|
-| `instruments.py` | A company's current instrument key, the benchmarks' keys, and a key's folder name |
+| `instruments.py` | A company's current instrument key, the benchmarks' keys, which sector index a company is read against, and a key's folder name |
 | `vendor.py` | One request and its answer: the fetch, the pacing, the parse, and every failure in our own words |
 | `raw.py` | The answers as served, gzipped, written once |
 | `refresh.py` | The top-up and re-pull rule, and the only writes |
@@ -75,6 +75,24 @@ series is neither joined to it nor superseded by it.
 All rows of a refresh are one transaction, opened only after every answer is on disk. It first
 checks that the series is still the one read at the start. A second refresh of the same instrument
 in the same process raises `RefreshRunning`.
+
+## The sector indices
+
+`SECTOR_INDICES` maps the sector the store holds for a company to NSE's index of that sector, and
+`company_sector` looks a company's up. The store's sectors are NSE's own industry names, and only an
+index of the **whole** sector is listed: eleven of the store's 21. A company in any other, such as
+Capital Goods or Power, has none rather than the nearest one, and a bank is read against Nifty Financial
+Services, not Nifty Bank.
+
+| Sector | Index, and where its key was read |
+|---|---|
+| Automobile and Auto Components, Fast Moving Consumer Goods, Information Technology, Metals & Mining, Realty, Financial Services | `Nifty Auto`, `Nifty FMCG`, `Nifty IT`, `Nifty Metal`, `Nifty Realty`, `Nifty Fin Service`: [Upstox's own SDK example](https://github.com/upstox/upstox-python/blob/8fe5aef48d12ec5813a69dfdc38d446bc72b483f/interactive_examples/streamlit_app.py) |
+| Chemicals, Consumer Durables, Healthcare, Media Entertainment & Publication, Oil Gas & Consumable Fuels | `Nifty Chemicals`, `NIFTY CONSR DURBL`, `NIFTY HEALTHCARE`, `Nifty Media`, `NIFTY OIL AND GAS`: [a copy of Upstox's instrument list, 4 June 2026](https://github.com/bh1rg1v/algorithmic-trading/blob/b7830242421ea6eb2bb4d1bf7a40d86215342e6e/broker/upstox/instruments/index.csv), not Upstox's own page |
+
+That the constituents of a sector index come from its own sector is in [NSE Indices' methodology,
+February 2022](https://www.amfiindia.com/Themes/Theme1/downloads/circulars/SEBI/13c.%20Methodology%20Document%20-%20NSE%20Indices.pdf)
+("Companies should form part of respective sector universe"). Nifty Chemicals is newer than that document,
+so for it only the name says so. None of these keys has been asked for live.
 
 ## The access token
 
