@@ -134,4 +134,4 @@ python -m pytest sidecar
 The suite starts real sidecar processes, one of them building a store from the committed seed pack
 and some loading it into an older store (about half a minute); those skip if the pack is not there.
 The refresh routes are tested with Upstox mocked, and the checks' run with a stand-in for nsefilings that serves
-`libraries/tipcheckxbrl/tests/fixtures`. Nothing makes a network call beyond loopback.
+`libraries/tipcheckxbrl/tests/fixtures` and `libraries/tipcheckrecompute/tests/fixtures`. Nothing makes a network call beyond loopback.
