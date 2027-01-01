@@ -166,9 +166,11 @@ latest stored run, so their card is the studies' answer. Today that is two
 2017 that the store lists and this computer lacks, from NSE's public archive through nsefilings, then
 reads step 1 and step 5 for every quarter since 2018. Risks and news reads the pledges in the store's
 shareholding filings and fetches NSE's surveillance file and announcements feed from the same archive,
-then reads each release's news window since 2018; card 8 leads with a surveillance stage, a bad item
-before the latest results or a pledge, and lists the pledge and the surveillance reading with their
-dates.
+then reads each release's news window since 2018; card 8 leads with a bad item before the latest
+results, then a pledge of 10% or more, then a surveillance stage, then a smaller pledge, and lists the
+pledge and the surveillance reading with their dates. Its "what this has meant before" follows the
+same order: the bad-item line, the study's 25%+ or 10-25% pledge band, and for a surveillance stage or
+a pledge below 10% the plain fact that no study measured it.
 
 It fetches only the results filings the store already lists — the seed's harvest, up to the Jul–Sep
 2026 quarter. A company with none listed since 2018 cannot be run, and later quarters are not

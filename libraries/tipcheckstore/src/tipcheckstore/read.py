@@ -442,25 +442,31 @@ def card_risks_news(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]
 def risks_news_meant_before(
     conn: sqlite3.Connection, risks: dict[str, Any] | None, latest: dict[str, Any] | None
 ) -> dict[str, Any]:
-    """The line for the card's finding, the first that applies: a bad item before the latest
-    results, a pledge in one of the study's bands, a surveillance stage (which no study measured),
-    the latest results' news window read, and otherwise the plain fact that news is readable for one
+    """The line for the card's finding, in the order the card picks its finding: a bad item before
+    the latest results, a pledge in one of the study's bands (10% or more), a surveillance stage
+    (which no study measured), a smaller pledge (which the studies did not measure either), nothing
+    flagged before the latest results, and otherwise the plain fact that news is readable for one
     quarter only."""
     window_code = latest["result"]["code"] if latest and latest["result"]["status"] == "ok" else None
     if window_code == "flagged":
         return meant_before(conn, "news-bad-item")
     measures = risks["measures"] if risks else {}
     pledged = measures.get("encumbered_pct_of_promoter")
-    if pledged is not None and pledged["status"] == "ok" and pledged["value"] is not None:
-        if pledged["value"] >= 25:
-            return meant_before(conn, "shp-pledge-heavy")
-        if pledged["value"] >= 10:
-            return meant_before(conn, "shp-pledge-band")
+    pledged = pledged["value"] if pledged is not None and pledged["status"] == "ok" else None
+    if pledged is not None and pledged >= 25:
+        return meant_before(conn, "shp-pledge-heavy")
+    if pledged is not None and pledged >= 10:
+        return meant_before(conn, "shp-pledge-band")
     stages = measures.get("surveillance")
     if stages is not None and stages["status"] == "ok" and stages["text"] not in (None, "none"):
         return meant_before(
             conn, None,
             none_because="the studies did not measure what being on NSE's surveillance lists has meant",
+        )
+    if pledged:
+        return meant_before(
+            conn, None,
+            none_because="the studies measured pledges from 10% of the promoters' holding, not below",
         )
     if window_code == "nothing flagged":
         return meant_before(conn, "news-bad-item")

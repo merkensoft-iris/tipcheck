@@ -122,7 +122,8 @@ def _risks(pledged=None, stages=None):
 @pytest.mark.parametrize("risks, latest, line", [
     (_risks(87.7), _latest("flagged"), "news-bad-item"),        # a bad item before the results comes first
     (_risks(87.7, "none"), _latest("nothing flagged"), "shp-pledge-heavy"),
-    (_risks(11.1, "long-term ASM stage 2"), None, "shp-pledge-band"),
+    (_risks(11.1, "long-term ASM stage 2"), None, "shp-pledge-band"),   # a banded pledge before a stage
+    (_risks(0.0, "GSM stage 1"), _latest("flagged"), "news-bad-item"),  # a bad item before a stage
     (_risks(0.0, "none"), _latest("nothing flagged"), "news-bad-item"),
     (_risks(0.0, "none"), _latest(None, status="unavailable"), "news-coverage"),
     (None, None, "news-bad-item"),                              # not run here: the card's plain line
@@ -137,3 +138,12 @@ def test_risks_and_news_says_no_study_measured_a_surveillance_stage(empty):
     evidence.load_pack(empty, evidence.read_pack(SEED_DIR))
     shown = read.risks_news_meant_before(empty, _risks(0.0, "GSM stage 1"), _latest("nothing flagged"))
     assert shown["line"] is None and "surveillance lists" in shown["none_because"]
+    shown = read.risks_news_meant_before(empty, _risks(5.0, "GSM stage 1"), None)
+    assert shown["line"] is None and "surveillance lists" in shown["none_because"]
+
+
+def test_risks_and_news_says_no_study_measured_a_pledge_below_ten_percent(empty):
+    evidence.load_pack(empty, evidence.read_pack(SEED_DIR))
+    for latest in (_latest("nothing flagged"), _latest(None, status="unavailable")):
+        shown = read.risks_news_meant_before(empty, _risks(5.0, "none"), latest)
+        assert shown["line"] is None and "from 10%" in shown["none_because"]

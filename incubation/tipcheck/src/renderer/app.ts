@@ -546,10 +546,12 @@ export function cardFinding(r: Report, card: CardId, held: Held | null = null): 
       const flag = k.flags.filter((f) => f.result.subject.startsWith("release/")).at(-1);
       const risks = k.risks?.result.status === "ok" ? k.risks : null;
       const stages = risks?.measures.surveillance;
-      if (stages?.status === "ok" && stages.text && stages.text !== "none") return text(`On NSE's surveillance list: ${stages.text}.`);
-      if (flag?.result.code === "flagged") return text(`Bad news before the latest results: ${flag.measures.categories?.text ?? "flagged"}.`);
       const pledged = risks?.measures.encumbered_pct_of_promoter;
-      if (pledged?.status === "ok" && pledged.value) return text(`Promoters have pledged ${pct(pledged.value, { signed: false })} of their shares.`);
+      const pledge = pledged?.status === "ok" && pledged.value ? pledged.value : null;
+      if (flag?.result.code === "flagged") return text(`Bad news before the latest results: ${flag.measures.categories?.text ?? "flagged"}.`);
+      if (pledge !== null && pledge >= 10) return text(`Promoters have pledged ${pct(pledge, { signed: false })} of their shares.`);
+      if (stages?.status === "ok" && stages.text && stages.text !== "none") return text(`On NSE's surveillance list: ${stages.text}.`);
+      if (pledge !== null) return text(`Promoters have pledged ${pct(pledge, { signed: false })} of their shares.`);
       const clear = [
         pledged?.status === "ok" ? "no promoter shares pledged" : null,
         stages?.status === "ok" ? "no surveillance stage" : null,

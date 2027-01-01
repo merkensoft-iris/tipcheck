@@ -26,7 +26,7 @@ import os
 import re
 import sqlite3
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -82,7 +82,6 @@ class Session:
     now: Callable[[], str]
     not_asked: str | None = None  # why nothing is asked, when nothing is
     refused: str | None = None
-    asked: list[str] = field(default_factory=list)
 
     def get(self, want: Want) -> Fetched:
         """Ask for one file, unless this session may not ask; record the answer."""
@@ -92,7 +91,6 @@ class Session:
             return Fetched("not_asked", detail=self.not_asked)
         nse = self.nse
         assert archive_file_ok(want.url), want.url  # nothing here builds any other address
-        self.asked.append(want.url)
         try:
             res = self.cli.get(want.url, REFERER)
         except nse.client.Refused as exc:
@@ -167,14 +165,6 @@ def session(
             yield Session(conn, data_dir, nse, cli, now)
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
-
-
-def last_answer(conn: sqlite3.Connection, kind: str, locator: str) -> sqlite3.Row | None:
-    """The newest recorded answer for one file."""
-    return conn.execute(
-        "SELECT * FROM source WHERE kind = ? AND locator = ? ORDER BY fetched_at DESC, source_id DESC LIMIT 1",
-        (kind, locator),
-    ).fetchone()
 
 
 def held_source(conn: sqlite3.Connection, data_dir: Path, kind: str, locator: str) -> int | None:

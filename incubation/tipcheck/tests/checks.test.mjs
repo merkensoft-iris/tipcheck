@@ -16,7 +16,7 @@ const { SidecarLog } = await load("src/main/sidecar/log.js");
 const { resolveLaunch, sidecarEnv, latestSeedPack } = await load("src/main/sidecar/launch.js");
 const { makeHandlers } = await load("src/main/bridge.js");
 const { appPaths } = await load("src/main/paths.js");
-const { mountApp, meantWords } = await load("src/renderer/app.js");
+const { mountApp, meantWords, cardFinding } = await load("src/renderer/app.js");
 
 const userData = tempDir("checks");
 const paths = appPaths({ userData, packaged: false, resourcesPath: "/nowhere", appPath: ROOT });
@@ -214,4 +214,19 @@ test("a second start while one runs is turned away in words", async () => {
     return answer.ok && !answer.data.progress.running;
   }, 120_000, "the run to end");
   assert.deepEqual(await handlers.runChecks(0), { ok: false, error: "bad_request", reason: "not a company id" });
+});
+
+test("card 8 leads with a bad item, then a pledge of 10% or more, then a surveillance stage, then a smaller pledge", () => {
+  const ok = (m) => ({ value: null, text: null, status: "ok", reason: null, ...m });
+  const finding = ({ pledged, stage, window }) => cardFinding({
+    risks_news: {
+      flags: window ? [{ result: { subject: "release/1", code: window, status: "ok", reason: null }, measures: { categories: ok({ text: "management exit: CEO/MD/CFO" }) } }] : [],
+      risks: { result: { subject: "company", code: null, status: "ok", reason: null }, measures: { encumbered_pct_of_promoter: ok({ value: pledged }), surveillance: ok({ text: stage }) } },
+    },
+  }, "risks_news").text;
+  assert.equal(finding({ pledged: 30, stage: "GSM stage 1", window: "flagged" }), "Bad news before the latest results: management exit: CEO/MD/CFO.");
+  assert.match(finding({ pledged: 11.1, stage: "long-term ASM stage 2" }), /^Promoters have pledged 11\.1% of their shares\.$/);
+  assert.equal(finding({ pledged: 5, stage: "long-term ASM stage 2" }), "On NSE's surveillance list: long-term ASM stage 2.");
+  assert.match(finding({ pledged: 5, stage: "none", window: "nothing flagged" }), /^Promoters have pledged 5\.0% of their shares\.$/);
+  assert.equal(finding({ pledged: 0, stage: "none", window: "nothing flagged" }), "No promoter shares pledged; no surveillance stage; nothing flagged before the latest results.");
 });
