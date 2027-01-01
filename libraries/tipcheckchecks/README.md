@@ -98,8 +98,8 @@ of their shares.
 
 **News**, one answer per results release since 2018 (subject `release/<period_end>/<basis>`), over the
 window results-reaction-18-v4 read: the 10 sessions before the release through the release day. The
-sessions are NSE's own, from the day bars the store holds for the Nifty 50, NIFTYBEES or the company,
-when they reach back past the window; otherwise weekdays stand in for them (an exchange holiday in the
+sessions are NSE's own, from the first of the Nifty 50, NIFTYBEES and the company whose day bars held
+reach back past the window to the release day; when none does, weekdays stand in for them (an exchange holiday in the
 window then leaves it one session short), and the answer's `window_basis` says which. What an
 announcement is about, and what counts as a bad item, are the study's own rules, unchanged, so a
 `flagged` window is what the evidence pack's line counted.

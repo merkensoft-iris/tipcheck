@@ -13,7 +13,8 @@ their shares.
 
 **News**, one answer per results release since 2018, subject `release/<period_end>/<basis>`: the
 study's window (results-reaction-18-v4: the 10 sessions before the release through the release day,
-counted from the day bars held, or weekdays when none reach it, `window_basis` saying which),
+counted from the first series of day bars held that reaches it, or weekdays when none does,
+`window_basis` saying which),
 read by the study's rules for a bad item (`..announcements`). A release whose window starts before
 22 Sep 2026 has no news archive (Phase 1 call 6 (a)), and says so. A later one is read from the
 announcements the store holds: the studies' import, and the items of NSE's announcements feed that
