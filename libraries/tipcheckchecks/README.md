@@ -87,7 +87,7 @@ it traded on once the release was out (before 15:30 IST, that day's; otherwise t
 | Measure | What it is |
 |---|---|
 | `fwd<w>_ret` | the stock |
-| `fwd<w>_nb`, `_x_nb` | the Nifty, as NIFTYBEES, the studies' stand-in for it; and the stock less it |
+| `fwd<w>_nb`, `_x_nb` | the Nifty, as NIFTYBEES (the Nifty 50 fund), the studies' stand-in for it; and the stock less it |
 | `fwd<w>_sec`, `_x_sec` | NSE's index of the company's sector (`upstoxday.SECTOR_INDICES`); `sector_index` names it |
 | `fwd<w>_avg`, `_x_avg` | the average NSE stock bought the same day, by `libraries/tipcheckmarket`'s rule |
 | `fwd<w>_med`, `_x_med` | the median stock: half did better, half worse |

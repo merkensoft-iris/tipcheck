@@ -71,7 +71,7 @@ environment sets `PYTHONDONTWRITEBYTECODE`.
 | Restart | kill what is left, then back off 1 s, 2 s, 4 s, 8 s, 16 s; after 5 restarts, status `error` and a **Try again** button with the log behind it. The count resets only after 120 s of running without a failure, so a sidecar that dies every minute still reaches the cap |
 | Stop | quitting waits for `POST /shutdown` with the token, then SIGTERM, then SIGKILL, 2 s apart. An exit during stop is not a crash. If main dies without stopping it, the sidecar's stdin closes and it exits by itself |
 | Log | every spawn, every line the sidecar printed, every status change and restart, appended to `logs/sidecar.log` (rolled to `.1` past 1 MB) and kept in a ring the screen shows when the sidecar gives up, and under **Show log**. The sidecar's token and the Upstox token are both redacted, earlier ones included; lines are put together before they are logged, so a token split across two chunks of output is still found |
-| Requests | GETs, 30 s each. A company's price refresh is the one POST, the one request with `X-Upstox-Token`, and has a limit of its own: 150 s, from the most the library does (the sum is beside `refreshTimeoutMs` in `manager.ts`) |
+| Requests | GETs, 30 s each. A price refresh, of a company or a benchmark, is the one POST but the checks' start, the one request with `X-Upstox-Token`, and has a limit of its own: 150 s, from the most the library does (the sum is beside `refreshTimeoutMs` in `manager.ts`) |
 
 Two of iris's behaviours are deliberately not kept: iris reset its restart count on every
 successful start (so the 120 s reset never mattered and a crash loop never backed off), and an exit
@@ -122,14 +122,17 @@ moment (`UpstoxSession.tokenForRefresh`, null when signed out or past 03:30 IST)
 sidecar, which asks Upstox. The answer says in words what happened (a first pull, a top-up, the whole
 history again and why, or nothing new) or what went wrong and what to do next; each error has its own
 words in `pull.ts`. The row and the report are then read again. The report's answers are still the
-stored ones until the checks are run, and the page says so. Only the company's own prices are pulled: the
-Nifty's and the sector index's have a route in the sidecar that the app does not call yet, and without the
-Nifty's against the market could not run.
+stored ones until the checks are run, and the page says so. One press brings up to three, one after another: the
+company's own prices, then NIFTYBEES's (the fund that stands for the Nifty 50), then its sector index's. The
+sidecar says which (`held`'s `pulls`), and the row says so before the press; a company with no sector index
+pulls two and says why. Each has its own limit and its own line in the outcome.
 
 | While it runs | |
 |---|---|
 | What is shown | what it is doing and for how long so far; no percentage, because none is known |
 | A second click | nothing: one pull at a time in the app, and the sidecar refuses a second for the same company (`refresh_running`) |
+| One of the three fails | nothing after it is asked for. What came before it stays, and the row says which came, which failed and why, and which was not asked for |
+| One already complete | Upstox is not asked for it, so the next company does not fetch the fund again |
 | Another company | can be opened; on coming back the row shows the pull still running, or how it ended |
 | The 150 s pass | the page stops waiting and says the pull may still finish; pulling again later adds what is missing or says there is nothing new |
 | The sidecar stops | the pull ends in words; a pull is written whole or not at all. The button returns when the store is ready again |
@@ -260,7 +263,8 @@ embeddable zip on Windows. Build on the platform you are packaging for.
   checks.
 - `pull.test.mjs` — "Pull the data" end to end over a small made-up store: every outcome and every
   error in words, a second click, leaving and coming back, the limit passing and the retry, the
-  sidecar killed mid-pull, quitting mid-pull; then every answer, pushed state, log line, the page and
+  sidecar killed mid-pull, quitting mid-pull, the fund and the sector index after the company, one refused
+  and the one after it not asked; then every answer, pushed state, log line, the page and
   every file under user data searched for the token.
 - `upstox.test.mjs` — the sign-in with Upstox faked and the browser played by the test over the
   real loopback listener: the dialog URL, the state (single use, a near miss refused, lapsing), the

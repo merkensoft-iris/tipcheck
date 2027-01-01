@@ -6,7 +6,7 @@
 // The page asks main to pull a company's prices and is answered with what happened. It never holds
 // the Upstox token; it only knows, from UpstoxState, whether there is a sign-in.
 
-import type { Answer, AppState, Bridge, Held, HeldSpan, PriceRefresh, ReportView, UpstoxState } from "../shared/api.js";
+import type { Answer, AppState, Bridge, BenchmarkPull, Held, HeldSpan, PriceRefresh, Pulled, ReportView, UpstoxState } from "../shared/api.js";
 import { date, statusWords } from "./format.js";
 import { beforePrices, coverage, n, newsGap, newsWindow, plural, sentence } from "./gaps.js";
 import { istWhen } from "./signin.js";
@@ -29,7 +29,7 @@ export interface Pull {
 
 type Run =
   | { state: "running"; since: number }
-  | { state: "done"; result: PriceRefresh }
+  | { state: "done"; result: Pulled }
   | { state: "failed"; error: string; reason: string | null };
 
 type Mark = "ok" | "part" | "run" | "q";
@@ -126,7 +126,7 @@ export function mountPull(doc: Document, bridge: Bridge, { el, track, reload }: 
     const line = el("div", "pull-foot");
     const folder = held.prices.instrument_key?.replace(/[| ]/g, "_");
     line.append(
-      el("span", "note", `Kept on this computer, in TipCheck's data folder: tipcheck.sqlite${folder ? `, and each Upstox answer in raw/upstox/day/${folder}/` : ""}. Nothing is uploaded; only Upstox is asked.`),
+      el("span", "note", `Kept on this computer, in TipCheck's data folder: tipcheck.sqlite${folder ? `, and each Upstox answer in raw/upstox/day/${folder}/, or a folder beside it for the comparison prices` : ""}. Nothing is uploaded; only Upstox is asked.`),
     );
     const log = el("details", "log");
     log.append(el("summary", "", "Show log"));
@@ -184,14 +184,24 @@ export function mountPull(doc: Document, bridge: Bridge, { el, track, reload }: 
     if (run?.state === "running") {
       mark = "run";
       stands = "Upstox · running";
-      const line = el("div", "d", "Downloading day candles from Upstox, one request at a time… ");
+      const line = el("div", "d", `Downloading day candles from Upstox, one request at a time: ${listed(["this company", ...held.pulls.map((p) => p.name)])}, in that order… `);
       line.append(el("span", "elapsed", elapsed(run.since)));
-      said.push(line, "This can take over a minute: at most three requests, each with 30 seconds to answer. You can look at another company meanwhile.");
+      said.push(line, `This can take some minutes: at most ${3 * (1 + held.pulls.length)} requests, each with 30 seconds to answer. You can look at another company meanwhile.`);
     } else if (run) {
       const outcome = el("div", `d outcome${run.state === "failed" ? " bad" : ""}`, run.state === "done" ? outcomeWords(run.result) : failureWords(run.error, run.reason));
       outcome.setAttribute("role", "status");
       said.push(outcome);
-      if (run.state === "failed") mark = "part";
+      if (run.state === "failed" || run.result.benchmarks.some((b) => b.state === "failed")) mark = "part";
+      for (const words of run.state === "done" ? run.result.benchmarks.map(benchmarkWords) : [`Not asked for: ${listed(held.pulls.map((p) => p.name))}.`]) {
+        const line = el("div", "d with", words);
+        line.setAttribute("role", "status");
+        said.push(line);
+      }
+    }
+
+    if (run?.state !== "running") {
+      said.push(`${missing ? "Pull prices" : "Refresh prices"} fetches, one after another: this company's day prices, ${listed(held.pulls.map((h) => h.name))}. One that is already complete is not asked for again, and the first that fails ends it.`);
+      if (held.no_sector_index) said.push(`No sector index is fetched: ${held.no_sector_index}.`);
     }
 
     const button = el("button", "primary", missing ? "Pull prices" : "Refresh prices");
@@ -303,35 +313,22 @@ function news(view: ReportView, held: Held): Row {
   };
 }
 
-const BENCHMARK_NAMES: Record<string, string> = {
-  "nifty-50": "Nifty 50",
-  niftybees: "NIFTYBEES",
-  "nifty-auto": "Nifty Auto",
-  "nifty-chemicals": "Nifty Chemicals",
-  "nifty-consumer-durables": "Nifty Consumer Durables",
-  "nifty-fmcg": "Nifty FMCG",
-  "nifty-financial-services": "Nifty Financial Services",
-  "nifty-healthcare": "Nifty Healthcare",
-  "nifty-it": "Nifty IT",
-  "nifty-media": "Nifty Media",
-  "nifty-metal": "Nifty Metal",
-  "nifty-oil-and-gas": "Nifty Oil & Gas",
-  "nifty-realty": "Nifty Realty",
-};
-
 function comparison(held: Held): Row {
-  const said = Object.entries(BENCHMARK_NAMES).flatMap(([key, name]) => {
-    const series = held.benchmarks[key];
-    if (!series) return [];
-    return series.count ? `${name}: ${plural(series.count, "day")} held, ${span(series)}. Last fetched ${when(series.fetched_at)}.` : `${name}: no prices held.`;
-  });
+  const found = held.pulls.map(({ route, name }) => ({ name, series: held.benchmarks[route] }));
+  const all = found.every(({ series }) => series?.count);
   return {
     id: "comparison",
     title: "Comparison prices",
-    mark: "q",
-    stands: "not pulled by the app yet",
-    said: [`${said.join(" ")} The app cannot pull these yet.`],
-    gaps: ["The average and the median stock need NSE's whole-market daily files, which the app cannot load yet; card 5 says when they are not here."],
+    mark: all ? "ok" : "part",
+    stands: all ? "Upstox" : "Upstox · not all here",
+    said: [
+      ...found.map(({ name, series }) => (series?.count ? `${name}: ${plural(series.count, "day")} held, ${span(series)}. Last fetched ${when(series.fetched_at)}.` : `${name}: no prices held.`)),
+      "These come with the company's own, in the same pull.",
+    ],
+    gaps: [
+      ...(held.no_sector_index ? [`No sector index: ${held.no_sector_index}.`] : []),
+      "The average and the median stock need NSE's whole-market daily files, which the app cannot load yet; card 5 says when they are not here.",
+    ],
   };
 }
 
@@ -404,10 +401,20 @@ export function outcomeWords(r: PriceRefresh): string {
   }
 }
 
+/** "a", "a and b", "a, b and c". */
+const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/** How one of the comparison prices ended: it came, it failed and why, or it was never asked for. */
+export function benchmarkWords(b: BenchmarkPull): string {
+  if (b.state === "came") return `${b.name}: ${outcomeWords(b.result)}`;
+  if (b.state === "failed") return `${b.name} did not come: ${failureWords(b.error, b.reason, b.name)}`;
+  return `${b.name}: not asked for, because the one before it did not come.`;
+}
+
 const LATER = "Nothing held was changed.";
 
 /** What went wrong and what to do next; every error a pull can end in has its own words. */
-export function failureWords(error: string, reason: string | null): string {
+export function failureWords(error: string, reason: string | null, whose = "this company"): string {
   const said = reason ? sentence(readable(reason)) : null;
   switch (error) {
     case "signed_out":
@@ -424,7 +431,7 @@ export function failureWords(error: string, reason: string | null): string {
     case "prices_unavailable":
       return `${said ?? "Upstox did not answer"}. Check the internet connection and pull again in a few minutes. ${LATER}`;
     case "prices_absent":
-      return `${said ?? "Upstox has no prices for this company"}. Pulling again will not help until Upstox has them. ${LATER}`;
+      return `${said ?? `Upstox has no prices for ${whose}`}. Pulling again will not help until Upstox has them. ${LATER}`;
     case "prices_refused":
     case "prices_malformed":
       return `${said ?? "Upstox's answer could not be used"}. Pull again later; if it says the same, TipCheck needs a fix. ${LATER}`;
@@ -435,7 +442,7 @@ export function failureWords(error: string, reason: string | null): string {
     case "prices_store":
       return `The store could not take the prices${reason ? `: ${reason}` : ""}. Restart TipCheck, then pull again.`;
     case "refresh_running":
-      return "A pull for this company is already running, from before. Wait a minute, then pull again: it will add what is missing, or say there is nothing new.";
+      return `A pull for ${whose} is already running, from before. Wait a minute, then pull again: it will add what is missing, or say there is nothing new.`;
     case "refresh_timed_out":
       return "No answer in time, so TipCheck stopped waiting. The pull may still finish by itself. Wait a minute, then pull again: it will add what is missing, or say there is nothing new.";
     case "refresh_cut":

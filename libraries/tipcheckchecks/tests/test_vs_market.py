@@ -365,7 +365,7 @@ def test_what_stops_the_check(made_up):
     assert (step["state"], step["reason"]) == ("cant_run", "no day prices are held for this company")
     hold(made_up.conn, made_up.key, STOCK)
     step, card = made_up.run()
-    assert (step["state"], step["reason"]) == ("cant_run", "no day prices are held for the Nifty (NIFTYBEES)")
+    assert (step["state"], step["reason"]) == ("cant_run", "no day prices are held for NIFTYBEES (the Nifty 50 fund)")
     assert card["latest"] is None
     with made_up.conn:
         made_up.conn.execute("DELETE FROM filing WHERE company_id = ?", (made_up.id,))

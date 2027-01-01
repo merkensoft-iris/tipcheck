@@ -22,11 +22,11 @@ const { appPaths } = await load("src/main/paths.js");
 const { Vault } = await load("src/main/upstox/vault.js");
 const { UpstoxSession } = await load("src/main/upstox/session.js");
 const { mountApp } = await load("src/renderer/app.js");
-const { failureWords, outcomeWords, when } = await load("src/renderer/pull.js");
+const { benchmarkWords, failureWords, outcomeWords, when } = await load("src/renderer/pull.js");
 
 const TOKEN = "FAKE-UPSTOX.recognisable-secret.0123456789";
 const T0 = Date.parse("2026-12-24T15:31:00Z"); // 21:01 IST
-const [MADEUPCO, BLANKCO, NOISINCO] = [1, 2, 3];
+const [MADEUPCO, BLANKCO, NOISINCO, , SOFTCO] = [1, 2, 3, 4, 5];
 
 const userData = tempDir("pull-userdata");
 const steer = tempDir("pull-upstox"); // beside the user data, never in it
@@ -135,6 +135,7 @@ const $ = (sel) => dom.window.document.querySelector(sel);
 const $$ = (sel) => [...dom.window.document.querySelectorAll(sel)];
 const row = () => $(`#pull .stp[data-kind="prices"]`);
 const button = () => row().querySelector("button");
+const beside = () => [...row().querySelectorAll(".with")].map((line) => line.textContent);
 const outcome = () => row().querySelector(".outcome")?.textContent ?? null;
 
 async function pick(name) {
@@ -164,6 +165,8 @@ test("before any pull: the row names the gap, and what cannot be pulled says so"
   assert.ok(row().classList.contains("amber"));
   assert.equal($("#data-to").textContent, "No prices yet");
   assert.equal($$("#pull .stp button").length, 1);
+  assert.match(row().textContent, /Pull prices fetches, one after another: this company's day prices, NIFTYBEES \(the Nifty 50 fund\)\. One that is already complete is not asked for again/);
+  assert.match(row().textContent, /No sector index is fetched: no NSE index of its whole sector, Made-up goods, is followed here\./);
   assert.match($(`#pull .stp[data-kind="results"]`).textContent, /7 results filings held.*1 of them was listed with no file to read/);
 });
 
@@ -173,8 +176,8 @@ test("a running pull says what it is doing; a second click asks nothing; another
   button().click();
   const old = button();
   await waitFor(() => asked().length === before + 1, 5000, "the request");
-  assert.match(row().textContent, /Downloading day candles from Upstox, one request at a time….*so far/);
-  assert.match(row().textContent, /can take over a minute/);
+  assert.match(row().textContent, /Downloading day candles from Upstox, one request at a time: this company and NIFTYBEES \(the Nifty 50 fund\), in that order….*so far/);
+  assert.match(row().textContent, /This can take some minutes: at most 6 requests/);
   assert.doesNotMatch(row().textContent, /%/);
   assert.ok(button().disabled);
   button().click();
@@ -192,8 +195,9 @@ test("a running pull says what it is doing; a second click asks nothing; another
   assert.equal(outcome(), null, "its outcome is not shown on another company");
   await pick("MADEUPCO");
   assert.match(outcome(), /^First pull: \d+ days, 1 Jan 2026 to 24 Dec 2026\.$/);
-  // Once: a decade a request, and no third one from a second click.
-  assert.equal(asked().length - before, 2);
+  assert.match(beside()[0], /^NIFTYBEES \(the Nifty 50 fund\): First pull: \d+ days, 1 Jan 2026 to 24 Dec 2026\.$/);
+  // Once each: a decade a request, two for the company and two for the fund, and none from a second click.
+  assert.equal(asked().length - before, 4);
   assert.ok(asked().every((a) => a.expected_token), "Upstox got the token of the sign-in");
 });
 
@@ -238,6 +242,7 @@ test("each failure has its own words and next step, and the prices held stay", a
     const said = await pullAndRead();
     assert.match(said, expected);
     words.add(said);
+    assert.deepEqual(beside(), ["Not asked for: NIFTYBEES (the Nifty 50 fund)."], "the company failed, so nothing more was asked");
     assert.equal(held(), before, "the old prices are still the ones held");
     assert.ok(row().classList.contains("amber"));
   }
@@ -341,6 +346,55 @@ test("the sidecar dying mid-pull: the pull says so, the row waits for the store,
   await app.idle();
   assert.match(row().textContent, /to 24 Dec 2026/, "nothing half-written");
   assert.equal(await pullAndRead(), "Topped up with 3 days, to 29 Dec 2026.");
+});
+
+test("the company, then the fund, then its sector index: in that order, and nothing already complete is asked for twice", async () => {
+  const order = (from) => [...new Set(asked().slice(from).map(({ url }) => decodeURIComponent(url).split("/").at(-5)))];
+  const at = { at: "2026-12-31T21:00:00+05:30", last: "2026-12-31" };
+  plan(at);
+  await pick("SOFTCO");
+  assert.match(row().textContent, /fetches, one after another: this company's day prices, NIFTYBEES \(the Nifty 50 fund\) and Nifty IT\./);
+  assert.doesNotMatch(row().textContent, /No sector index/);
+  // The fund refuses: what came stays, the sector index is not asked for, and each of the three is named.
+  plan({ ...at, only: "INF204KB14I2", status: 429 });
+  let before = asked().length;
+  assert.match(await pullAndRead(), /^First pull: \d+ days/);
+  assert.match(beside()[0], /^NIFTYBEES \(the Nifty 50 fund\) did not come: Upstox refused: too many requests/);
+  assert.equal(beside()[1], "Nifty IT: not asked for, because the one before it did not come.");
+  assert.ok(row().classList.contains("amber"));
+  assert.deepEqual(order(before), ["NSE_EQ|INE000E01011", "NSE_EQ|INF204KB14I2"]);
+  assert.equal(asked().length - before, 3, "one refusal, and no request after it");
+  assert.equal((await handlers.held(SOFTCO)).data.prices.last, "2026-12-31");
+  // The next press asks only for what is not complete.
+  plan(at);
+  before = asked().length;
+  assert.match(await pullAndRead(), /^Nothing new/);
+  assert.match(beside()[1], /^Nifty IT: First pull: \d+ days/);
+  assert.deepEqual(order(before), ["NSE_EQ|INF204KB14I2", "NSE_INDEX|Nifty IT"]);
+  assert.match($(`#pull .stp[data-kind="comparison"]`).textContent, /NIFTYBEES \(the Nifty 50 fund\): \d+ days held.*Nifty IT: \d+ days held/);
+  before = asked().length;
+  await pullAndRead();
+  assert.equal(asked().length, before, "all three are complete");
+  // Another company finds the fund complete already.
+  await pick("ALOANBANK");
+  await pullAndRead();
+  assert.deepEqual(order(before), ["NSE_EQ|INE000D01013"]);
+  await pick("BLANKCO");
+});
+
+test("a session that ends between two of the three stops there", async () => {
+  const calls = [];
+  const sidecar = {
+    request: async (path, refresh) => {
+      calls.push(path);
+      return { status: 200, body: refresh ? { what: "nothing_new" } : { pulls: [{ route: "niftybees", name: "the fund" }, { route: "nifty-it", name: "Nifty IT" }] } };
+    },
+  };
+  const tokens = [TOKEN, TOKEN, null];
+  const answer = await makePullHandler(sidecar, { tokenForRefresh: () => tokens.shift() ?? null, state: () => ({ endedAt: "2026-12-25T03:30:00+05:30" }) })(1);
+  assert.deepEqual(calls, ["/companies/1/held", "/companies/1/prices/refresh"]);
+  assert.deepEqual(answer.data.benchmarks.map((b) => [b.state, b.error]), [["failed", "session_ended"], ["not_asked", undefined]]);
+  assert.match(benchmarkWords(answer.data.benchmarks[0]), /^the fund did not come: Your Upstox session ended at 03:30 IST/);
 });
 
 test("a sidecar that prints the token in two pieces is hidden by the log", async () => {

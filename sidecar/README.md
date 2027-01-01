@@ -32,7 +32,7 @@ TIPCHECK_SIDECAR_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32)
 | `GET /companies?q=<text>` | `read.find_company`: symbol, ISIN or name prefix, old aliases included; at most 50, with `more` |
 | `GET /companies/<id>` | the company and its dated aliases |
 | `GET /companies/<id>/report` | `read.report` — the eight cards in order — plus `cards` (the order) and `latest_runs` |
-| `GET /companies/<id>/held` | `read.held`: for each kind of data, how many, from when to when and when last fetched; for prices also the last request to Upstox and how it ended, and the prices of the Nifty and of the company's own sector index |
+| `GET /companies/<id>/held` | `read.held`: for each kind of data, how many, from when to when and when last fetched; for prices also the last request to Upstox and how it ended, the prices of the Nifty and of the company's own sector index, and `pulls`: what the app fetches after the company's prices, in order, with `no_sector_index` saying why when there is none |
 | `GET /companies/<id>/cards/<card>` | one of the eight cards |
 | `GET /companies/<id>/latest-runs` | `read.latest_runs`: every check's latest run |
 | `GET /companies/<id>/history/<check>` | `read.history`: the check's runs newest first, each with the answers it wrote and any prior answer kept |

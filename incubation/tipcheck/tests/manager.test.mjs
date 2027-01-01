@@ -105,19 +105,20 @@ test("request: with no running sidecar there is nothing to ask", async () => {
 const REFRESH = "/companies/7/prices/refresh";
 const UPSTOX = "upstox.token-for-one-request";
 
-test("only a company's price refresh is a POST with the Upstox token; every GET stays as it was", async (t) => {
+test("only a price refresh is a POST with the Upstox token; every GET stays as it was", async (t) => {
   const h = harness([{}]);
   t.after(() => h.mgr.stop());
   await h.mgr.start();
   await h.mgr.request("/companies/7/held");
   await h.mgr.request(REFRESH, { method: "POST", upstoxToken: UPSTOX });
   await h.mgr.request("/companies/7/report");
+  await h.mgr.request("/benchmarks/nifty-oil-and-gas/prices/refresh", { method: "POST", upstoxToken: UPSTOX });
   const asked = events(h.dir).filter((e) => e.event === "request").map(({ path, method, upstox }) => [method, path, upstox]);
-  assert.deepEqual(asked, [["GET", "/companies/7/held", null], ["POST", REFRESH, UPSTOX], ["GET", "/companies/7/report", null]]);
-  for (const path of ["/companies/7/report", "/shutdown", "/benchmarks/nifty-50/prices/refresh", "/companies/0/prices/refresh", `${REFRESH}?x=1`, `/companies/7/../7/prices/refresh`]) {
+  assert.deepEqual(asked, [["GET", "/companies/7/held", null], ["POST", REFRESH, UPSTOX], ["GET", "/companies/7/report", null], ["POST", "/benchmarks/nifty-oil-and-gas/prices/refresh", UPSTOX]]);
+  for (const path of ["/companies/7/report", "/shutdown", "/benchmarks//prices/refresh", "/benchmarks/../prices/refresh", "/benchmarks/nifty-50", "/companies/0/prices/refresh", `${REFRESH}?x=1`, `/companies/7/../7/prices/refresh`]) {
     await assert.rejects(h.mgr.request(path, { method: "POST", upstoxToken: UPSTOX }), /only a price refresh/);
   }
-  assert.equal(events(h.dir).filter((e) => e.event === "request").length, 3);
+  assert.equal(events(h.dir).filter((e) => e.event === "request").length, 4);
   h.log.write(`printed ${UPSTOX} and ${h.starts()[0].token}`);
   assert.match(h.logText(), /printed <token> and <token>/, "sending the token is what hides it, and the sidecar's stays hidden");
 });

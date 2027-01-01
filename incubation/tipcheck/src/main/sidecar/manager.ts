@@ -23,8 +23,8 @@ import type { SidecarLog } from "./log.js";
 export const TOKEN_HEADER = "X-Sidecar-Token";
 export const UPSTOX_TOKEN_HEADER = "X-Upstox-Token";
 
-/** The one path that is a POST, takes the Upstox token and may take minutes: a company's price refresh. */
-const REFRESH_PATH = /^\/companies\/[1-9]\d{0,8}\/prices\/refresh$/;
+/** The one kind of path that is a POST, takes the Upstox token and may take minutes: a price refresh, of a company or a benchmark. */
+const REFRESH_PATH = /^\/(?:companies\/[1-9]\d{0,8}|benchmarks\/[a-z0-9]+(?:-[a-z0-9]+){0,5})\/prices\/refresh$/;
 /** The one other POST: starting the checks for a company, which the sidecar answers at once. */
 const RUN_CHECKS_PATH = /^\/companies\/[1-9]\d{0,8}\/checks\/run$/;
 
@@ -65,7 +65,7 @@ export const DEFAULT_TIMING: Timing = {
   maxRestarts: 5,
   healthyResetMs: 120_000,
   requestTimeoutMs: 30_000,
-  // The price refresh alone. The most libraries/upstoxday does for one company today:
+  // The price refresh alone. The most libraries/upstoxday does for one instrument today:
   //   3 requests (the overlap, then a whole history in two decade-long pieces),
   //   each paced 3 s after the one before and given 30 s to answer:  3 x (3 + 30) =  99 s
   //   one wait for the store's write lock (its busy_timeout):                        30 s
@@ -165,7 +165,7 @@ export class SidecarManager {
 
   /**
    * Ask the running sidecar for `path`, with its token. The renderer never calls this; main does.
-   * A plain call is a GET. Only a company's price refresh may be a POST, and only it carries the
+   * A plain call is a GET. Only a price refresh may be a POST, and only it carries the
    * Upstox token, in a header of that one request; it has a time limit of its own.
    */
   async request(path: string, refresh?: { method: "POST"; upstoxToken: string }): Promise<{ status: number; body: unknown }> {

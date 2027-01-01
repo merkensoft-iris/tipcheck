@@ -8,6 +8,8 @@ import { date, measure, pct, pts, statusWords, subject, type Shown } from "./for
 import { n, plural, sentence, TOO_FEW } from "./gaps.js";
 
 const text = (s: string, missing = false): Shown => ({ text: s, missing });
+/** What stands for the Nifty, as the check and the pull name it: a fund that follows it, not the index. */
+const NIFTY = "NIFTYBEES (the Nifty 50 fund)";
 const MONTH = "21";
 const QUARTER = "63";
 
@@ -20,7 +22,7 @@ export function marketFinding(c: MarketCard): Shown {
   const nifty = of(month?.nb);
   if (!nifty) return text("No complete month after results stored.", true);
   const also = ([["its sector", month?.sec], ["the average stock", month?.avg]] as const).flatMap(([name, t]) => (of(t) ? [`${name} ${of(t)}`] : []));
-  return text(`Beat the Nifty a month after its results ${nifty} times${also.length ? `, ${also.join(" and ")}` : ""}.`);
+  return text(`Beat ${NIFTY} a month after its results ${nifty} times${also.length ? `, ${also.join(" and ")}` : ""}.`);
 }
 
 /** "+3.2% in a month, −1.0% in three", or why there is none. */
@@ -68,15 +70,15 @@ export function marketFacts(c: MarketCard): [string, Shown][] {
     facts.push(
       ["Latest result followed", text(`${subject(a.result.subject)}${bought ? `, bought at the close of ${date(bought)}` : ""}`)],
       ["The stock", stock(a)],
-      ["The Nifty", beside(a, "nb")],
+      [NIFTY, beside(a, "nb")],
       [sector ? `Its sector, ${sector}` : "Its sector", beside(a, "sec")],
       ["The average stock", beside(a, "avg")],
       ["The median stock", beside(a, "med")],
     );
   } else facts.push(["Latest result followed", text("none for a full month", true)]);
   facts.push(
-    ["Beat the Nifty, a month after results", beat(MONTH)],
-    ["Beat the Nifty, three months after", beat(QUARTER)],
+    [`Beat ${NIFTY}, a month after results`, beat(MONTH)],
+    [`Beat ${NIFTY}, three months after`, beat(QUARTER)],
     ["Beat its sector", both("sec")],
     ["Beat the average stock", both("avg")],
     ["Beat the median stock", both("med")],

@@ -10,6 +10,9 @@ from dataclasses import dataclass
 NIFTYBEES = "NSE_EQ|INF204KB14I2"
 NIFTY_50 = "NSE_INDEX|Nifty 50"
 
+NIFTYBEES_NAME = "NIFTYBEES (the Nifty 50 fund)"
+"""What it is called wherever it stands for the Nifty: a fund that follows it, not the index."""
+
 
 @dataclass(frozen=True)
 class SectorIndex:
@@ -87,3 +90,10 @@ def company_sector(conn: sqlite3.Connection, company_id: int) -> tuple[str | Non
     if not sector or sector == "unmapped":  # the studies' own word for a company they gave no sector
         return None, None
     return sector, SECTOR_INDICES.get(sector.replace(",", ""))  # NSE writes two of them with commas
+
+
+def no_sector_index(sector: str | None) -> str:
+    """Why `company_sector` found no index, in words."""
+    if sector is None:
+        return "the store holds no sector for this company"
+    return f"no NSE index of its whole sector, {sector}, is followed here"

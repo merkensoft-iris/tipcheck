@@ -93,6 +93,8 @@ def fetch(url: str, headers) -> upstoxday.Reply:
             time.sleep(0.05)
     while (FAKE / "hold").exists():
         time.sleep(0.02)
+    if said.get("only") and said["only"] not in url:
+        said = {key: value for key, value in said.items() if key not in ("raise", "status")}
     if said.get("raise") == "timeout":
         raise TimeoutError(f"timed out sending 'Bearer {token}'")
     if said.get("status", 200) != 200:
@@ -112,20 +114,23 @@ def fetch(url: str, headers) -> upstoxday.Reply:
 
 
 def make_up_store(db: Path) -> None:
-    """MADEUPCO has a little of everything; BLANKCO, NOISINCO and ALOANBANK are each short of something."""
+    """MADEUPCO has a little of everything; BLANKCO, NOISINCO and ALOANBANK are each short of something;
+    SOFTCO alone has a sector index."""
     db.parent.mkdir(parents=True, exist_ok=True)
     conn = connect(db)
     with conn:
         set_schema_meta(conn, "seed_version", "made-up")
         conn.executemany("INSERT INTO company (company_id, display_name, sector, created_at) VALUES (?, ?, ?, ?)", [
             (1, "MADEUPCO", "Made-up goods", SEEDED), (2, "BLANKCO", None, SEEDED),
-            (3, "NOISINCO", None, SEEDED), (4, "ALOANBANK", "Banks", SEEDED)])
+            (3, "NOISINCO", None, SEEDED), (4, "ALOANBANK", "Banks", SEEDED),
+            (5, "SOFTCO", "Information Technology", SEEDED)])
         conn.executemany("INSERT INTO company_alias (company_id, kind, value, valid_from, valid_to) VALUES (?, ?, ?, ?, ?)", [
             (1, "nse_symbol", "MADEUPCO", None, None), (1, "isin", "INE000A01019", "2020-01-01", "2025-08-12"),
             (1, "isin", "INE000A01027", "2025-08-12", None), (2, "nse_symbol", "BLANKCO", None, None),
             (2, "isin", "INE000B01017", None, None), (3, "nse_symbol", "NOISINCO", None, None),
             (3, "isin", "INE000C01015", None, "2024-01-01"), (4, "nse_symbol", "ALOANBANK", None, None),
-            (4, "isin", "INE000D01013", None, None)])
+            (4, "isin", "INE000D01013", None, None), (5, "nse_symbol", "SOFTCO", None, None),
+            (5, "isin", "INE000E01011", None, None)])
 
         def source(kind: str, locator: str, outcome: str = "content") -> int:
             return conn.execute("INSERT INTO source (kind, locator, fetched_at, outcome) VALUES (?, ?, ?, ?)",

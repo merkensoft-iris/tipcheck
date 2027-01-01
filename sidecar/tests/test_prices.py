@@ -246,3 +246,20 @@ def test_a_companys_own_sector_index_is_held_beside_them_and_no_other(served):
     held = {cid: served.call(f"/companies/{cid}/held", "GET", None)[1]["benchmarks"] for cid in (1, 2)}
     assert held[1]["nifty-it"]["count"] == 4 and set(held[1]) == {"niftybees", "nifty-50", "nifty-it"}
     assert set(held[2]) == {"niftybees", "nifty-50"}
+
+
+def test_what_a_pull_brings_with_the_company_is_named_in_order(served):
+    with served.conn:
+        served.conn.execute("UPDATE company SET sector = 'Information Technology' WHERE company_id = 1")
+        served.conn.execute("UPDATE company SET sector = 'Capital Goods' WHERE company_id = 2")
+    one, two = (served.call(f"/companies/{cid}/held", "GET", None)[1] for cid in (1, 2))
+    nifty = {"route": "niftybees", "name": "NIFTYBEES (the Nifty 50 fund)"}
+    assert (one["pulls"], one["no_sector_index"]) == ([nifty, {"route": "nifty-it", "name": "Nifty IT"}], None)
+    assert (two["pulls"], two["no_sector_index"]) == ([nifty], "no NSE index of its whole sector, Capital Goods, is followed here")
+
+
+def test_a_benchmark_already_complete_is_not_asked_for_again(served):
+    assert served.call("/benchmarks/niftybees/prices/refresh")[1]["requests"] == 2
+    asked = len(served.upstox.asked)
+    body = served.call("/benchmarks/niftybees/prices/refresh")[1]
+    assert (body["what"], body["requests"], len(served.upstox.asked)) == ("nothing_new", 0, asked)

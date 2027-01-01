@@ -6,7 +6,8 @@ nowhere but the request's own header. The rules are in this package's README.
 """
 
 from .instruments import (
-    BENCHMARKS, NIFTY_50, NIFTYBEES, SECTOR_INDICES, SectorIndex, company_instrument, company_sector, folder_name,
+    BENCHMARKS, NIFTY_50, NIFTYBEES, NIFTYBEES_NAME, SECTOR_INDICES, SectorIndex, company_instrument, company_sector,
+    folder_name, no_sector_index,
 )
 from .refresh import Outcome, RefreshFailed, RefreshRunning, last_finished_session, refresh, source_locators
 from .vendor import Pacer, Reply, token_is_usable
@@ -15,11 +16,13 @@ __all__ = [
     "BENCHMARKS",
     "NIFTY_50",
     "NIFTYBEES",
+    "NIFTYBEES_NAME",
     "SECTOR_INDICES",
     "SectorIndex",
     "company_instrument",
     "company_sector",
     "folder_name",
+    "no_sector_index",
     "Outcome",
     "RefreshFailed",
     "RefreshRunning",
