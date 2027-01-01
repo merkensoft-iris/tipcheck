@@ -192,9 +192,9 @@ the card's History.
 
 **The tip is optional** (Phase 1 call 2): under the search, "What were you told?" takes any of six
 claims, who said it and their words. When anything is given, the report opens with "Your tip, against
-the record": each ticked claim answered with the finding of the card that checks it, marked where that
-card is a stored answer: one the app has not run yet for this company, or one from a check the app
-does not run at all yet. It is kept in this window only and sent nowhere:
+the record": each ticked claim answered with the finding of the card that checks it, marked where the
+app has not run that card for this company, saying whether an answer is stored and whether the app
+runs that check at all yet. It is kept in this window only and sent nowhere:
 saving a check is not built yet.
 
 **Every card has the same parts** (call 1): one plain finding, the facts behind it, **what this has
