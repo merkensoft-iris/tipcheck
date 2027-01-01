@@ -101,6 +101,21 @@ def test_results_quality_says_why_no_line_applies(empty, latest, words):
     assert shown["line"] is None and words in shown["none_because"]
 
 
+@pytest.mark.parametrize("sector, line, against", [
+    (dict(status="ok", text="with the results"), "pr-sector-with", "pr-base-rate"),
+    (dict(status="ok", text="against the results"), "pr-sector-against", "pr-base-rate"),
+    (dict(status="ok", text="flat"), "pr-base-rate", None),
+    (dict(status="not_applicable", text=None), "pr-base-rate", None),
+    (None, "pr-base-rate", None),
+])
+def test_a_reaction_picks_its_line_by_what_the_sector_did_that_day(empty, sector, line, against):
+    evidence.load_pack(empty, evidence.read_pack(SEED_DIR))
+    shown = read.price_reaction_meant_before(empty, {"measures": {"sector_vs_results": sector} if sector else {}})
+    assert shown["line"]["evidence_id"] == line and shown["line"]["n"] > 500
+    assert (shown["against"] and shown["against"]["evidence_id"]) == against
+    assert read.price_reaction_meant_before(empty, None)["line"]["evidence_id"] == "pr-base-rate"
+
+
 def test_every_card_carries_its_line(empty):
     evidence.load_pack(empty, evidence.read_pack(SEED_DIR))
     report = read.report(empty, 1)

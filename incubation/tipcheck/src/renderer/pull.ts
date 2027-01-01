@@ -92,7 +92,7 @@ export function mountPull(doc: Document, bridge: Bridge, { el, track, reload }: 
       el(
         "p",
         "banner",
-        "New prices do not change the report below by themselves. Against the market (card 5) reads them the next time you run the checks; the other cards' answers stay as they were stored. A refreshed price is not a refreshed report.",
+        "New prices do not change the report below by themselves. How price took past results (card 2) and against the market (card 5) read them the next time you run the checks; the other cards' answers stay as they were stored. A refreshed price is not a refreshed report.",
       ),
     );
     if (!held.ok) {
@@ -327,7 +327,7 @@ function comparison(held: Held): Row {
     ],
     gaps: [
       ...(held.no_sector_index ? [`No sector index: ${held.no_sector_index}.`] : []),
-      "The average and the median stock need NSE's whole-market daily files, which the app cannot load yet; card 5 says when they are not here.",
+      "The average and the median stock need NSE's whole-market daily files, which the app cannot load yet; cards 2 and 5 say when they are not here.",
     ],
   };
 }

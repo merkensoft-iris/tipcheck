@@ -105,7 +105,7 @@ test("every card has a finding, its facts, what it has meant before with its sam
     assert.ok(section.querySelector(".count")?.textContent, `${section.dataset.card} has a count`);
   }
   assert.match(card("price_reaction").querySelector("p.meant").textContent, /\(3,152 cases, 550 stocks, 2018-2026\)/);
-  assert.equal(card("price_reaction").querySelector("p.finding").textContent, "Moved with its results 1 of 8 times.");
+  assert.equal(card("price_reaction").querySelector("p.finding").textContent, "Of 8 results judged, the price followed 1, ignored 5 and went against 2.");
   // There is no overall verdict anywhere: "overall" is only ever said to say there is none.
   const page = $("main").textContent;
   for (const said of page.matchAll(/(\S+) overall/gi)) assert.equal(said[1].toLowerCase(), "no", `"${said[0]}" is not a verdict`);
@@ -162,6 +162,8 @@ test("Run the checks lists the eight in order, runs results quality live, and th
   await waitFor(() => $$("#checks .stp").length === 8, 10_000, "the checks");
   assert.deepEqual($$("#checks .stp").map((r) => r.dataset.check), ["results_quality", "price_reaction", "shareholding", "breakouts", "vs_market", "valuation", "balance_sheet", "risks_news"]);
   assert.match(row("results_quality").textContent, /The app runs this check/);
+  assert.match(row("price_reaction").textContent, /it reads the day prices held on this computer, and fetches nothing\./);
+  assert.doesNotMatch(row("price_reaction").textContent, /fetches what is missing from NSE/);
   assert.match(row("valuation").textContent, /The app does not run this check yet: its card shows the answers stored in this copy\./);
   const button = [...$$("#checks button")].find((b) => /Run the checks/.test(b.textContent));
   assert.equal(button.disabled, false);
@@ -213,7 +215,21 @@ test("against the market reads the prices held, and shows the average and the me
   assert.match(five().querySelector("p.rule").textContent, /^Average of 2 stocks\. 1 left out: a price jump NSE's lists do not explain\. 1 left out: under ₹1 on the buying day\./);
   assert.match(five().querySelector("p.finding").textContent, /^Beat NIFTYBEES \(the Nifty 50 fund\) a month after its results (\d+) of \1 times, its sector \1 of \1 and the average stock \d+ of \d+\.$/);
   assert.match(five().querySelector("p.meant").textContent, /\(523 cases, 550 stocks, 2018-2026\)/);
-  assert.match($("header.company").textContent, /only against the market \(card 5\) was computed from them/);
+  assert.match($("header.company").textContent, /only how price took past results \(card 2\) and against the market \(card 5\) were computed from them/);
+});
+
+test("how price took past results reads the same prices: the move beside all four, and the line that fits the finding", () => {
+  const two = card("price_reaction");
+  const shown = Object.fromEntries([...two.querySelectorAll("dl.facts > div")].map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent]));
+  assert.match(row("price_reaction").textContent, /\d+ of \d+ results since 2018 have a next session in the prices held to 2026-12-29, and \d+ of those are judged\./);
+  assert.match(two.querySelector("p.run").textContent, /^done .* · run in the app, 1\.0\.0/);
+  assert.match(two.querySelector("p.finding").textContent, /^Of \d+ results judged, the price followed 0, ignored \d+ and went against 0\.$/); // made-up prices that rise 0.2% a day
+  assert.match(shown["The stock"], /^\+0\.2% on \d+ \w+ 2026: barely moved$/);
+  assert.match(shown["NIFTYBEES (the Nifty 50 fund)"], /^\+0\.0% \(the stock \+0\.2 pts\)$/);
+  assert.match(shown["Its sector, Nifty Media"], /^\+0\.1% \(the stock \+0\.1 pts\)$/);
+  for (const name of ["The average stock", "The median stock"]) assert.match(shown[name], /^[+−]?\d+\.\d% \(the stock [+−]?\d+\.\d pts\)$/);
+  assert.match(two.querySelector("p.rule").textContent, /Counted: every priced release with a read, the breakout's own included\./);
+  assert.match(two.querySelector("p.meant").textContent, /Across 3,152 judged releases, .* \(3,152 cases, 550 stocks, 2018-2026\)/); // its sector barely moved
 });
 
 test("a second start while one runs is turned away in words", async () => {

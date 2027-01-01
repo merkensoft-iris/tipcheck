@@ -156,8 +156,10 @@ new measurement is a new header with its own version, date and lines; a pack is 
 
 Each card shows one line, with its `n` and the pack's version and date (`read.meant_before`). Results
 quality picks its line by what it found, and says why none applies where the studies measured
-nothing like it; the other cards show the studies' plain answer for the card until their own check
-picks one.
+nothing like it. How price took past results picks the line for a sector that moved with the results, or
+against them, on the latest judged release's reaction session, read beside the studies' base rate; the base rate
+alone where the sector did neither. The other cards show the studies' plain answer for the card until their own
+check picks one.
 
 **Computed at read time, never stored:** the tallies ("with 1, barely 5, against 2 of 8", "beat the
 Nifty 3 of 6"), the latest-quarter pick, rupee-crore display, pledged share from shares held, the

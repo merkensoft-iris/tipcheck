@@ -120,10 +120,10 @@ test("an old symbol finds the company, and its report shows the eight cards in o
     ],
   );
   const reaction = facts("price_reaction");
-  assert.equal(reaction["Moved with the results"].textContent, "4 of 8");
-  assert.equal(reaction["Barely moved"].textContent, "2 of 8");
-  assert.equal(reaction["Moved against them"].textContent, "1 of 8");
-  assert.equal(reaction["Not judged"].textContent, "1 of 8");
+  assert.equal(reaction["Moved with the results"].textContent, "4 of 7");
+  assert.equal(reaction["Barely moved"].textContent, "2 of 7");
+  assert.equal(reaction["Moved against them"].textContent, "1 of 7");
+  assert.equal(reaction["Not judged"].textContent, "1 more result");
   assert.equal(facts("valuation")["P/E"].textContent, "23.4");
   assert.equal(facts("results_quality")["Profit"].textContent, "₹263.1 cr against ₹105.5 cr");
   assert.equal(facts("results_quality")["Underneath"].textContent, "no signs against the headline");

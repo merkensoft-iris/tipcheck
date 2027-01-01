@@ -155,6 +155,19 @@ export interface MeantBefore {
 /** What a stock is read against: the Nifty, its sector's index, the average stock and the median stock. */
 export type MarketId = "nb" | "sec" | "avg" | "med";
 
+/** Card 2. The tally counts every release with a move, `not judged` among them. */
+export interface ReactionCard {
+  releases: Answered[];
+  tally: Tally;
+  /** The latest release with a move, judged or not: the one whose figures the card shows. */
+  latest: Answered | null;
+  /** How many releases the app answered, and how many still have the studies' answer. */
+  app: number;
+  studies: number;
+  run: Run | null;
+  meant_before: MeantBefore;
+}
+
 /** Card 5. Windows are keyed by their length in sessions: 21 is about a month, 63 about a quarter. */
 export interface MarketCard {
   /** How often it beat the Nifty. */
@@ -177,7 +190,7 @@ export interface MarketCard {
 export interface Report {
   company: Company;
   results_quality: { latest: Answered | null; releases: Answered[]; run: Run | null; meant_before: MeantBefore };
-  price_reaction: { releases: Answered[]; tally: Tally; run: Run | null; meant_before: MeantBefore };
+  price_reaction: ReactionCard;
   shareholding: {
     latest: ShareholdingFiling | null;
     previous: ShareholdingFiling | null;

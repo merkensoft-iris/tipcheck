@@ -29,6 +29,7 @@ import { mountChecks } from "./checks.js";
 import { BANK_FIGURE, cardGaps, coverage, isBank, n as count, noResults, noShareholding, notReported, plural } from "./gaps.js";
 import { marketFacts, marketFinding, marketRule } from "./market.js";
 import { mountPull } from "./pull.js";
+import { judged, reactionFacts, reactionFinding, reactionRule } from "./reaction.js";
 
 export const CARD_TITLES: Record<CardId, string> = {
   results_quality: "Results quality",
@@ -364,7 +365,7 @@ export function mountApp(doc: Document, bridge: Bridge): App {
           : "These are the stored answers, each card with its latest run. The report has no overall score.";
     head.append(el("p", "note", note));
     if (held && held.prices.count > 0) {
-      head.append(el("p", "note", `Prices are held to ${date(held.prices.last)}. ${view.report.vs_market.app > 0 ? "Of the answers below, only against the market (card 5) was computed from them." : "No answer below was computed from them."}`));
+      head.append(el("p", "note", `Prices are held to ${date(held.prices.last)}. ${readPrices(view.report)}`));
     }
 
     const grid = el("div", "cards");
@@ -474,6 +475,15 @@ export function runLine(run: Run): string {
   return parts.join(" · ");
 }
 
+/** Which cards' answers the app worked out from the prices held. */
+function readPrices(r: Report): string {
+  const from = [
+    ...(r.price_reaction.app > 0 ? ["how price took past results (card 2)"] : []),
+    ...(r.vs_market.app > 0 ? ["against the market (card 5)"] : []),
+  ];
+  return from.length ? `Of the answers below, only ${from.join(" and ")} ${from.length === 1 ? "was" : "were"} computed from them.` : "No answer below was computed from them.";
+}
+
 /** A card's "what this has meant before", with how many cases stand behind it and the pack it is from. */
 export function meantWords(mb: MeantBefore): Shown {
   const pack = mb.pack.version ? `evidence pack ${mb.pack.version}${mb.pack.dated ? `, measured ${date(mb.pack.dated)}` : ""}` : "the evidence pack";
@@ -509,10 +519,8 @@ export function cardFinding(r: Report, card: CardId, held: Held | null = null): 
       }
       return text(`${words}.`);
     }
-    case "price_reaction": {
-      const t = r.price_reaction.tally;
-      return t.total ? text(`Moved with its results ${t.counts.followed ?? 0} of ${t.total} times.`) : text("No result judged for how the price took it.", true);
-    }
+    case "price_reaction":
+      return reactionFinding(r.price_reaction);
     case "shareholding": {
       const s = r.shareholding;
       if (!s.latest) return text(`No quarter-end shareholding filing: ${noShareholding(held)}.`, true);
@@ -553,7 +561,7 @@ export function cardCount(r: Report, card: CardId): string {
     case "results_quality":
       return plural(r.results_quality.releases.length, "quarter");
     case "price_reaction":
-      return `${plural(r.price_reaction.tally.total, "result")} judged`;
+      return `${plural(judged(r.price_reaction), "result")} judged`;
     case "shareholding":
       return plural(r.shareholding.filings.length, "filing");
     case "breakouts":
@@ -619,19 +627,7 @@ export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fa
         const why = [...gaps].map(([words, n]) => `${n} ${words}`).join(", ");
         return [["Releases judged", text(why ? `none: ${why}` : noResults(held), true)]];
       }
-      const c = (k: string) => t.counts[k] ?? 0;
-      const latest = [...r.price_reaction.releases].reverse().find((a) => a.result.status === "ok");
-      const facts: Fact[] = [
-        ["Moved with the results", text(`${c("followed")} of ${t.total}`)],
-        ["Barely moved", text(`${c("ignored")} of ${t.total}`)],
-        ["Moved against them", text(`${c("opposed")} of ${t.total}`)],
-      ];
-      if (c("not judged")) facts.push(["Not judged", text(`${c("not judged")} of ${t.total}`)]);
-      facts.push([
-        "Latest judged release",
-        latest ? joined(text(`${subject(latest.result.subject)}: ${latest.result.code ?? "not judged"},`), m(latest, "reaction_return", "pct"), text("next day")) : text("none judged", true),
-      ]);
-      return facts;
+      return reactionFacts(r.price_reaction);
     }
     case "shareholding": {
       const s = r.shareholding;
@@ -699,7 +695,7 @@ export function cardFacts(r: Report, card: CardId, held: Held | null = null): Fa
 }
 
 function cardRule(r: Report, card: CardId): string | null {
-  if (card === "price_reaction") return `Counted: ${r.price_reaction.tally.rule}. Next-day moves under 2% count as barely moved.`;
+  if (card === "price_reaction") return reactionRule(r.price_reaction);
   if (card === "vs_market") return marketRule(r.vs_market);
   if (card === "results_quality") {
     const latest = r.results_quality.latest;

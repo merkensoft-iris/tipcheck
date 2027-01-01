@@ -49,8 +49,9 @@ A ratio is read from NSE's text, or not at all. A bonus of preference shares or 
 
 `average` and `median` in percent, from the close of `bought` to the close of `sold`, `window` sessions
 later; `stocks` averaged; `unexplained` and `under_one_rupee` left out; and `on_last_price`, how many of
-those averaged had no price on the last day. The windows are `rule.WINDOWS`: 5, 10, 21, 42 and 63
-sessions. One more is a number added there and the folder loaded again.
+those averaged had no price on the last day. The windows are `rule.WINDOWS`: 1, 5, 10, 21, 42 and 63
+sessions. One more is a number added there and the folder loaded again. Until it is, a file made before
+says so for that window alone (`MarketFile.without`), and its other averages stand.
 
 Where there is none, `Missing` says so in the store's own status words: the day is before the files held,
 is not a session, or the files end before the window does.
@@ -80,7 +81,9 @@ read. Nothing is written then. A day earlier than the first one held needs a fre
 
 Measured on NSE's files from 1 January 2018 to 9 November 2026 (2,195 sessions, 2,963 companies, 4.05
 million prices): the load takes about a minute on four processes, a load with nothing new 6 seconds, and
-the file is 36 MB. All the averages are worked out again on any change, which is about 25 seconds of it.
+the file is 36.6 MB. All the averages are worked out again on any change, which is about 25 seconds of it.
+The one-session window added 0.13 MB and no time that can be told from one load to the next; loading the
+same folder again to bring it to a file made before takes about 20 seconds.
 Reading 180 averages, a company's whole history, takes about 15 milliseconds.
 
 It is not in the store because the store is opened at every start and this is not. It has no migrations:

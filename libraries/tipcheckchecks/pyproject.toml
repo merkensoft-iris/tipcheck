@@ -1,7 +1,7 @@
 [project]
 name = "tipcheckchecks"
 version = "0.1.0"
-description = "TipCheck's checks as the app runs them for one company: the runner every check plugs into, results quality from the results XBRL, and against the market from the day prices held"
+description = "TipCheck's checks as the app runs them for one company: the runner every check plugs into, results quality from the results XBRL, and how price took past results and against the market from the day prices held"
 requires-python = ">=3.12"
 dependencies = ["tipcheckstore", "tipcheckrecompute", "tipcheckxbrl", "upstoxday", "tipcheckmarket"]    # standard library otherwise; nsefilings is given to the app to fetch
 

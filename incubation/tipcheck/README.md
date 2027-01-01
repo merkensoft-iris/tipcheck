@@ -7,8 +7,8 @@ client. Pick a company from the seeded store (and, if you like, say what you wer
 held for it and pull its day prices from Upstox ([Pull the data](#pull-the-data)), run the checks
 ([Run the checks](#run-the-checks)), and read its report: the tip against the record, then eight
 cards, each with its history. The Upstox sign-in lives in main and the OS keychain
-([Upstox sign-in](#upstox-sign-in)). Two checks run in the app so far: results quality, which reads
-filings, and against the market, which reads the prices held the next time the checks are run. **No live pull has ever been made:** every
+([Upstox sign-in](#upstox-sign-in)). Three checks run in the app so far: results quality, which reads
+filings, and how price took past results and against the market, which read the prices held the next time the checks are run. **No live pull has ever been made:** every
 pull so far was a test's, against a fake Upstox.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
@@ -47,7 +47,7 @@ sidecar (Python)      the store's read queries and the Upstox price refresh; the
 | `src/main/pull.ts` | The price pull: the one place the sign-in meets the sidecar |
 | `src/main/bridge.ts`, `paths.ts` | What main answers the renderer; where the store, the log and the seed are |
 | `src/preload/index.ts` | `window.tipcheck` |
-| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search, the tip and the report), `checks.ts` ("Run the checks"), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `market.ts` (card 5's words), `signin.ts` (the Upstox indicator and keys panel), `format.ts` (how a value or a status reads) |
+| `src/renderer/` | The page: `app.ts` (mounted by `index.ts`: the search, the tip and the report), `checks.ts` ("Run the checks"), `pull.ts` ("Pull the data"), `gaps.ts` (what is missing, in words), `reaction.ts` and `market.ts` (the words of cards 2 and 5), `signin.ts` (the Upstox indicator and keys panel), `format.ts` (how a value or a status reads) |
 | `src/shared/api.ts` | The channels and the shapes that cross the bridge |
 | `scripts/build-sidecar.sh`, `electron-builder.yml` | Packaging |
 
@@ -150,12 +150,13 @@ A gap is named where it appears, from a fact in the store or in the app. Shown t
 | Results with no prices | the prices row and card 2: answers stored as `before_price_history` |
 | A bank | cards 6 and 7: the latest results filing's own form is the banking one |
 | Too few results | cards 2, 4 and 5: under five counted |
-| A month has not passed | cards 2 and 5: answers stored as `too_recent`, with their reason |
+| The sessions after a result are not in yet | cards 2 and 5: answers stored as `too_recent`, with their reason |
 | A filing with only half-year figures | card 1: the filing is stored as 6 months, with the quarter's figures `not_in_filing`. Profit and revenue are shown worked out from the quarter before, labelled so, where it is on file; the quarter is not judged |
 | Failed a data check | card 6: figures stored as `held_back`, with their reason |
 | No news archive | the news row and card 8: the dates the stored news check covers, or that there is none |
-| No market file | card 5, the average and the median stock: NSE's whole-market files are not loaded on this computer, or end before the window does |
-| No sector index | card 5, its sector: the store has none for the company, or none of NSE's indices is of that whole sector |
+| No market file | cards 2 and 5, the average and the median stock: NSE's whole-market files are not loaded on this computer, or end before the window does; for card 2, also a file made before the one-session average |
+| A result not judged | card 2: it was flat, or results quality did not judge it, with why; its move is shown |
+| No sector index | cards 2 and 5, its sector: the store has none for the company, or none of NSE's indices is of that whole sector |
 | Nothing held, or listed with no file | the filings, actions and news rows, and the cards that read them |
 
 Not shown, because nothing can detect it yet:
@@ -167,9 +168,9 @@ Not shown, because nothing can detect it yet:
 
 One row per card, in the report's order (`GET /companies/<id>/checks`). A check the app runs has a
 **Run the checks** button under the rows; the rest say the app does not run them yet and show the
-latest stored run, so their card is the studies' answer. Today two run
-(`libraries/tipcheckchecks/README.md`): against the market, which reads the prices held and fetches
-nothing, and results quality. Results quality fetches the company's results filings since 2017 that the
+latest stored run, so their card is the studies' answer. Today three run
+(`libraries/tipcheckchecks/README.md`): how price took past results and against the market, which read
+the prices held and fetch nothing, and results quality. Results quality fetches the company's results filings since 2017 that the
 store lists and this computer lacks, from NSE's public archive through nsefilings, then reads step 1
 and step 5 for every quarter since 2018.
 
@@ -191,8 +192,8 @@ checks passed.
 | Files that did not come | the row and card 1's run line: how many quarters were not read, and each reason with its count |
 | Nothing to read | the row, could not run: no results filing since 2018 is listed for the company in this store |
 | A quarter with no quarterly figure | card 1: written with why, and not judged |
-| No prices for the company or the Nifty, or a split since they were pulled | card 5's run line and its row, could not run; the stored answers stay |
-| Part of the market missing | card 5's row, partial: no market file, no prices for the sector index, or releases that keep the studies' answer |
+| No prices for the company or the Nifty, or a split since they were pulled | the run lines and rows of cards 2 and 5, could not run; the stored answers stay |
+| Part of the market missing | the rows of cards 2 and 5, partial: no market file, no prices for the sector index, or releases that keep the studies' answer |
 
 The app's answers are `origin = app`, version `1.0.0`; the study's answer each one replaced is kept in
 the card's History.
@@ -212,6 +213,11 @@ pack's version and the date it was measured (call 7; `docs/store.md`, "The evide
 count of what the card rests on. Results quality picks its line by what it found and says why none
 applies where the studies measured nothing like it. No card, and nothing above them, adds up to a
 verdict.
+
+**How price took past results** (`src/renderer/reaction.ts`) says how many of the results judged the price
+followed, ignored and went against, then shows the latest result with a move: the stock on its reaction
+session, beside the Nifty, its sector, the average stock and the median stock over the same days. Its line from the
+studies is the one for what the sector did that day, where one fits.
 
 **Against the market** (`src/renderer/market.ts`) shows the latest result followed for a full month: the
 stock, then the Nifty, its sector, the average stock and the median stock over the same days, and how
@@ -278,9 +284,9 @@ embeddable zip on Windows. Build on the platform you are packaging for.
   serves the step-5 fixture filings: every card's anatomy and its meant-before line with its sample
   size, the tip given and cleared, "Run the checks" started, followed and ended partial with its
   reasons, every URL it asked under NSE's public archive (never its `/api/`), the card then showing
-  the app's run, and a second start turned away; and against the market over made-up prices and a made-up
+  the app's run, and a second start turned away; and cards 2 and 5 over made-up prices and a made-up
   market file (`tests/fixtures/made_up_market.py`).
-- `market.test.mjs` — card 5's sentence, facts, counts and gaps on made-up cards.
+- `reaction.test.mjs`, `market.test.mjs` — the sentences, facts, counts and gaps of cards 2 and 5 on made-up cards.
 - `screen.test.mjs` — the screen in jsdom, with the page's own `fetch` made to throw, its bridge
   answered by main's handlers through the real manager and the real Python sidecar on a fresh
   user-data directory: the first run builds the store

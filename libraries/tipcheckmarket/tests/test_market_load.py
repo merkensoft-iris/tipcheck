@@ -42,7 +42,7 @@ def read(tmp_path) -> MarketFile:
 def test_a_folder_is_loaded_across_the_change_of_layout(folder, tmp_path):
     done = load_folder(folder.path, tmp_path / "data")
     assert (done.sessions, done.held, done.first, done.last) == (12, 12, "2024-07-01", "2024-07-16")
-    assert done.averages == 7 + 2  # 5 sessions from each of the first 7 days, 10 from the first 2
+    assert done.averages == 11 + 7 + 2  # 1 session from each of the first 11 days, 5 from 7, 10 from 2
     got = read(tmp_path).average("2024-07-03", 5)  # the day CRASH halved: after it, CRASH stands still
     assert isinstance(got, Average) and (got.stocks, got.unexplained) == (3, 0)
     assert got.average == pytest.approx(100 * (107 / 102 - 1) / 3) and got.median == pytest.approx(0)
@@ -154,6 +154,27 @@ def test_every_missing_average_says_why(folder, tmp_path):
     assert "end on 2024-07-16, before 5 sessions" in held.average("2024-07-15", 5).reason
     assert "end on 2024-07-16" in held.average("2024-09-02", 5).reason
     assert held.average("2024-07-01", 7).status == "not_computed"
+
+
+def test_a_file_made_before_a_window_was_added_says_so_until_it_is_loaded_again(folder, tmp_path):
+    load_folder(folder.path, tmp_path / "data")
+    market = MarketFile.write(tmp_path / "data")
+    market.conn.execute("DELETE FROM average WHERE window = 1")
+    made_from = market.meta("averages_from").partition(" over ")[2]
+    market.set_meta("averages_from", f"average-stock/1 windows 5,10,21,42,63 over {made_from}")
+    market.conn.execute("COMMIT")
+    market.close()
+    older = read(tmp_path)
+    why = Missing("unavailable", "market.sqlite was made before the average over 1 session was added; load NSE's daily files again")
+    assert older.average("2024-07-01", 1) == older.without(1) == why
+    assert older.without(5) is None and isinstance(older.average("2024-07-01", 5), Average)
+    older.close()
+
+    again = load_folder(folder.path, tmp_path / "data")  # the same folder, with nothing new in it
+    assert (again.sessions, again.averages) == (0, 20)
+    now = read(tmp_path)
+    assert now.without(1) is None and now.average("2024-07-01", 1).sold == "2024-07-02"
+    assert now.average("2024-07-16", 1) == Missing("unavailable", "NSE's daily files held here end on 2024-07-16, before 1 session had passed")
 
 
 def test_a_reader_cannot_write(folder, tmp_path):
