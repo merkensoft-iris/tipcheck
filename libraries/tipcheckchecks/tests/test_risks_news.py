@@ -136,20 +136,75 @@ def test_a_window_the_feed_does_not_cover_is_not_written(store, data_dir, nse):
     assert "not written: 1 release since 22 Sep 2026 whose news window the announcements held do not cover" in step["reason"]
 
 
-def test_a_window_the_copies_held_cover_reads_nothing_flagged(store, data_dir, nse):
-    # A copy of the feed fetched on 30 Oct 2026 reaching back to 1 Oct, with nothing of PVR INOX's in it.
+PVR_CFO_EXIT = (b"<item><title>PVR INOX Limited</title>"
+                b"<link>https://nsearchives.nseindia.com/corporate/PVRINOX_13102026190000_Resignation.pdf</link>"
+                b"<description>PVR INOX Limited has informed the Exchange regarding Resignation of Mr. N. Rao as"
+                b" Chief Financial Officer of the company. |SUBJECT: Resignation</description>"
+                b"<pubDate>13-Oct-2026 19:00:00</pubDate></item>")
+"""Made up for the tests: a CFO's exit at PVR INOX on Tuesday 13 Oct, the 11th weekday before its
+Sep-2026 results (Wednesday 28 Oct) and the 10th session when one weekday in between is a holiday."""
+
+
+def _held_copy(store, data_dir, *extra: bytes):
+    """A copy of the feed fetched on 30 Oct 2026 reaching back to 1 Oct, with nothing of PVR INOX's in
+    it but `extra`."""
     copy = "raw/nse/announcements/Online_announcements.20261030T200000.xml"
     (data_dir / copy).parent.mkdir(parents=True)
     body = (FIXTURES / "Online_announcements.20260921.xml").read_bytes().replace(b"21-Sep-2026", b"01-Oct-2026")
     body = body.replace(b"Mon, 21 Sep 2026 18:36:14", b"Fri, 30 Oct 2026 19:55:00")  # built just before the fetch
+    body = body.replace(b"</channel>", b"".join(extra) + b"</channel>")
     (data_dir / copy).write_bytes(body)
     with store:
         store.execute("INSERT INTO source (kind, locator, sha256, fetched_at, outcome) VALUES (?,?,?,?,?)",
                       (nsearchive.ANNOUNCEMENTS_KIND, copy, "x", "2026-10-30T20:00:00+05:30", "content"))
+
+
+def _nifty_bars(store, *holidays, key="NSE_INDEX|Nifty 50", first=date(2026, 9, 1), last=date(2026, 10, 30)):
+    with store:
+        series = store.execute(
+            "INSERT INTO price_series (instrument_key, vendor, adjustment, first_date, last_date, fetched_at)"
+            " VALUES (?, 'upstox', 'vendor_adjusted', ?, ?, '2026-10-31T18:00:00+05:30')",
+            (key, first.isoformat(), last.isoformat())).lastrowid
+        store.executemany("INSERT INTO price_bar (series_id, session_date, close) VALUES (?,?,?)",
+                          [(series, d.isoformat(), 100.0) for d in _weekdays(first, last, *holidays)])
+
+
+def test_a_window_the_copies_held_cover_reads_nothing_flagged(store, data_dir, nse):
+    _held_copy(store, data_dir)
+    _nifty_bars(store)
     _run(store, data_dir, _files(nse), symbol="PVRINOX")
     answer = _answer(store, company(store, "PVRINOX"), "release/2026-09-30/C")
     assert (answer["result"]["version"], answer["result"]["code"]) == (VERSION, "nothing flagged")
     assert answer["measures"]["coverage"]["text"] == "full" and answer["measures"]["news_items"]["value"] == 0
+    assert answer["measures"]["window_basis"]["text"] == "NSE sessions, from the day bars held for NSE_INDEX|Nifty 50"
+
+
+def test_without_day_prices_a_covered_window_is_not_written_clear(store, data_dir, nse):
+    # Counted as weekdays, PVR INOX's window is 14-28 Oct, and the CFO's exit on 13 Oct falls outside it.
+    _held_copy(store, data_dir, PVR_CFO_EXIT)
+    progress = _run(store, data_dir, _files(nse), symbol="PVRINOX")
+    pvr = company(store, "PVRINOX")
+    kept = _answer(store, pvr, "release/2026-09-30/C")["result"]
+    assert kept["version"].startswith("study:")  # not overwritten with a clear read of the wrong days
+    step = _step(progress)
+    assert step["state"] == "partial"
+    assert ("not written: 1 release since 22 Sep 2026 with nothing flagged but no day prices held for its "
+            "window, so its sessions could not be counted") in step["reason"]
+    # Once NSE's sessions are held, with a holiday on 20 Oct, the window reaches 13 Oct and flags the exit.
+    _nifty_bars(store, date(2026, 10, 20))
+    _run(store, data_dir, _files(nse), symbol="PVRINOX")
+    answer = _answer(store, pvr, "release/2026-09-30/C")
+    assert (answer["result"]["version"], answer["result"]["code"]) == (VERSION, "flagged")
+    assert answer["measures"]["window_from"]["text"] == "2026-10-13"
+    assert answer["measures"]["categories"]["text"] == "management exit: CEO/MD/CFO"
+
+
+def test_without_day_prices_a_bad_item_in_the_weekday_window_still_flags(store, data_dir, nse):
+    _held_copy(store, data_dir, PVR_CFO_EXIT.replace(b"13-Oct-2026", b"15-Oct-2026").replace(b"13102026", b"15102026"))
+    _run(store, data_dir, _files(nse), symbol="PVRINOX")
+    answer = _answer(store, company(store, "PVRINOX"), "release/2026-09-30/C")
+    assert (answer["result"]["version"], answer["result"]["code"]) == (VERSION, "flagged")
+    assert answer["measures"]["window_basis"]["text"].startswith("weekdays:")
 
 
 def test_the_feeds_items_for_the_company_are_kept_once(store, data_dir, nse):

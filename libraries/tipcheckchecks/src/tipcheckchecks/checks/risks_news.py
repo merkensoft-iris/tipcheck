@@ -19,9 +19,10 @@ read by the study's rules for a bad item (`..announcements`). A release whose wi
 22 Sep 2026 has no news archive (Phase 1 call 6 (a)), and says so. A later one is read from the
 announcements the store holds: the studies' import, and the items of NSE's announcements feed that
 this computer has fetched. The feed holds only NSE's latest announcements, so a window is `nothing
-flagged` only when the copies held cover the whole of it; a bad item is `flagged` whatever the rest
-of the window holds. A window neither is not written, so its answer stays as it was, and the run is
-`partial` with the count.
+flagged` only when the copies held cover the whole of it and its sessions were counted from day
+bars held (a weekday count can end a holiday short, with a bad item just outside it); a bad item is
+`flagged` whatever the rest of the window holds. A window neither is not written, so its answer stays
+as it was, and the run is `partial` with the count and why.
 
 Nothing here asks NSE's `/api/`: the three files are under the public archive, through nsefilings'
 client, its pacing, its quiet hours and its stop at the first refusal.
@@ -82,8 +83,13 @@ NEW_MEASURES = (
      "The day bars the news window's sessions were counted from, or that weekdays stood in for them"),
 )
 SESSION_SERIES = ("NSE_INDEX|Nifty 50", "NSE_EQ|INF204KB14I2")
-"""The market's own sessions: the benchmarks the app pulls from Upstox (`upstoxday.BENCHMARKS`), the
-Nifty 50 and NIFTYBEES. The company's own day bars come after them; a suspended day is not in those."""
+"""The market's own sessions, the Nifty 50 and NIFTYBEES, by their Upstox instrument keys
+(`upstoxday.BENCHMARKS`), when the store holds their day bars. The app does not pull them yet; the
+company's own day bars come after them, and a day it was suspended is not in those."""
+UNCOVERED = "uncovered"
+NO_SESSIONS = "no sessions"
+"""Why a release's news window is not written: the announcements held do not cover it, or it is
+clear but its sessions could only be counted as weekdays."""
 DEALS_NOT_READ = "block and bulk deals are not read by this version"
 
 
@@ -116,11 +122,14 @@ class RisksNews:
         pledge = _pledge(conn, ctx.company_id)
         sessions = _sessions(conn, isins)
         answers = [_risks_answer(ctx.company_id, pledge, watch)]
-        read, early, untimed, uncovered = 0, 0, 0, 0
+        read, early, untimed, uncovered, uncounted = 0, 0, 0, 0, 0
         for release in releases:
             answer = _release_answer(conn, ctx.company_id, release, news, sessions)
-            if answer is None:
+            if answer == UNCOVERED:
                 uncovered += 1
+                continue
+            if answer == NO_SESSIONS:
+                uncounted += 1
                 continue
             answers.append(answer)
             if answer.status == "ok":
@@ -140,6 +149,9 @@ class RisksNews:
         if uncovered:
             reasons.append(f"not written: {_n(uncovered, 'release')} since 22 Sep 2026 whose news window the "
                            "announcements held do not cover")
+        if uncounted:
+            reasons.append(f"not written: {_n(uncounted, 'release')} since 22 Sep 2026 with nothing flagged but no "
+                           "day prices held for its window, so its sessions could not be counted")
         status, reason = ("partial" if reasons else "done"), "; ".join(reasons) or None
         _ensure_measures(conn)
         outcome = save_run(conn, RunSpec(
@@ -151,6 +163,8 @@ class RisksNews:
             news_said += f", {untimed} with no release time in the store"
         if uncovered:
             news_said += f", {uncovered} not covered by the announcements held"
+        if uncounted:
+            news_said += f", {uncounted} with no day prices to count the window's sessions"
         said = [pledge.said, watch.said, news_said + "."]
         if news.said:
             said.append(news.said)
@@ -236,7 +250,8 @@ def window(released_at: str, held: Sequence[Sessions] = ()) -> tuple[date, date,
 
 
 def _release_answer(conn: sqlite3.Connection, company_id: int, release: Release, news: "News",
-                    sessions: Sequence[Sessions] = ()) -> Answer | None:
+                    sessions: Sequence[Sessions] = ()) -> Answer | str:
+    """The release's news window answered, or why it is not written (`UNCOVERED`, `NO_SESSIONS`)."""
     base = dict(company_id=company_id, check_id=CHECK_ID, subject=release.subject,
                 subject_date=release.period_end)
     inputs: list[tuple[str, int]] = [("filing", release.filing_id)]
@@ -267,7 +282,9 @@ def _release_answer(conn: sqlite3.Connection, company_id: int, release: Release,
     full = announcements.covered(news.spans, opens, closes)
     flagged = bool(categories & announcements.BAD)
     if not flagged and not full:
-        return None
+        return UNCOVERED
+    if not flagged and basis is None:
+        return NO_SESSIONS  # a weekday window can end a holiday short: clear is not known
     inputs += [("source", c.source_id) for c in news.copies
                if c.covers_from and datetime.fromisoformat(c.covers_from) <= closes
                and datetime.fromisoformat(c.covers_to) >= opens]

@@ -196,6 +196,7 @@ checks passed.
 | Nothing to read | the row, could not run: no results filing since 2018 is listed for the company in this store |
 | A quarter with no quarterly figure | card 1: written with why, and not judged |
 | News not covered | card 8's run line: how many releases since 22 Sep 2026 have a window the announcements feed copies held do not cover; NSE's feed holds only its latest announcements, so those stay as they were |
+| No day prices for a window | card 8's run line: how many releases since 22 Sep 2026 found nothing flagged but have no day prices held to count their window's sessions; a weekday count could miss a day, so those stay as they were |
 
 The app's answers are `origin = app`, version `1.0.0`; the study's answer each one replaced is kept in
 the card's History.

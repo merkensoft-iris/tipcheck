@@ -112,9 +112,10 @@ announcement is about, and what counts as a bad item, are the study's own rules,
   oldest item to when NSE built it (its `lastBuildDate`, or when it was fetched if that is earlier),
   and the copies held cover only the stretches where one reaches back to the last. A copy with an
   item whose time cannot be read covers nothing. A window with a bad item is `flagged` whatever else it holds; one with none is
-  `nothing flagged` only when the copies held cover the whole of it. A window that is neither is not
-  written, so its answer (the study's, for the Sep-2026 quarter) stays as it was, and the run is
-  `partial` with the count.
+  `nothing flagged` only when the copies held cover the whole of it and its sessions were counted from
+  day bars held: a weekday count can end a holiday short, with a bad item just outside it. A window
+  that is neither is not written, so its answer (the study's, for the Sep-2026 quarter) stays as it
+  was, and the run is `partial` with the count and why (not covered, or no day prices).
 - An item names its company, not its symbol: it is matched by the symbol at the front of its
   attachment's file name, or by its name against NSE's list of equities (`EQUITY_L.csv`, fetched
   once a day) for the company's current symbols and ISINs. Without that list no stretch is taken as
