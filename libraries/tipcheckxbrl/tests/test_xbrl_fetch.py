@@ -9,6 +9,7 @@ be seen asking `/api/`.
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -149,6 +150,25 @@ def test_the_first_refusal_stops_the_fetch_and_writes_nothing(xbrl_store, tmp_pa
     assert asked == ["INDAS_112296_1226476_14082024062039.xml", first]   # nothing after the refusal
     assert len(_sources(xbrl_store, "refused")) == 1
     assert not (empty / locator(NAZARA, first)).exists()
+
+
+def test_a_refusal_that_cannot_be_recorded_still_stops_the_fetch(xbrl_store, tmp_path, monkeypatch):
+    """A store that will not take the `refused` row (locked by another writer, say) must not turn the
+    refusal into an error: the run stops, and says it was refused, either way."""
+    real = fetching._record
+
+    def locked(conn, want, at, outcome, sha, detail):
+        if outcome == "refused":
+            raise sqlite3.OperationalError("database is locked")
+        real(conn, want, at, outcome, sha, detail)
+
+    monkeypatch.setattr(fetching, "_record", locked)
+    empty = tmp_path / "fresh"
+    first = "INDAS_112296_1226476_14082024062039.xml"
+    nse, asked = fake_nse(tmp_path, {first: Refused("http 403")})
+    report = fetching.fetch(xbrl_store, empty, fetching.wanted(xbrl_store, empty, ["NAZARA"]), nse, cli=nse.cli, clock=evening)
+    assert report.exit_code == fetching.EXIT_REFUSED and "http 403" in report.refused
+    assert asked == [first]
 
 
 def test_only_nses_public_archive_is_asked_never_its_api(xbrl_store, tmp_path):

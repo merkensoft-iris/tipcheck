@@ -62,7 +62,10 @@ A run's own status is `done`, `partial`, `cant_run` or `failed`.
 - Money in **rupees**, percent as **percent**, times ISO 8601 with **`+05:30`**. The study files mix
   Rs lakh with rupees inside one record and write a share as both `33.98` and `0.3398`; the load
   converts once.
-- Raw layers are **append-only**: a revision is a new `filing` row beside the original.
+- Raw layers are **append-only**: a revision is a new `filing` row beside the original. One row is
+  completed rather than added to: a `shareholding` row the seed could only record as not read
+  (`enc_status` `no_file` with a file listed, or `parse_error`) is filled when the app's shareholding
+  check reads that file (`tipcheckrecompute.shp.fill`). A row that was read is never changed.
 - A **failed fetch is a `source` row**, never a data row and never silence.
 - The Upstox login token is never in the database, `raw/` or `exports/`, and never on disk in the
   clear. It belongs in the OS keychain (Electron's `safeStorage`): the app keeps only the sealed

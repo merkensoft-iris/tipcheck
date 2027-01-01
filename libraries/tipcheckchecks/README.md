@@ -2,7 +2,8 @@
 
 TipCheck's checks as the app runs them for the company the user picks: the runner every check plugs
 into, and the checks themselves. So far: **results quality** (card 1), **how price took past results**
-(card 2), **breakouts and base** (card 4), **against the market** (card 5) and **the balance sheet** (card 7).
+(card 2), **shareholding and pledges** (card 3), **breakouts and base** (card 4), **against the market**
+(card 5) and **the balance sheet** (card 7).
 The app's sidecar starts a run and relays its progress (`sidecar/README.md`); this package writes
 every answer and run through `tipcheckstore.save_run`, the only writer (`docs/store.md`).
 
@@ -22,6 +23,7 @@ progress.snapshot()   # {"running": False, "steps": [{"check_id": "results_quali
 | `xbrlfetch.py` | The results XBRL fetch results quality and the balance sheet read from, made once in a run whichever asks first |
 | `checks/results_quality.py` | Card 1, live: fetch, step 1, step 5, one answer per release since 2018 |
 | `checks/price_reaction.py` | Card 2, live from the prices held: one answer per release since 2018 |
+| `checks/shareholding.py` | Card 3, live: fetch, read each shareholding file, step 6, one answer per quarter end since 2018 |
 | `checks/breakouts.py` | Card 4, live from the day prices held: one answer per breakout since 2018, and one for where the stock stands |
 | `checks/vs_market.py` | Card 5, live from the prices held: one answer per release since 2018 |
 | `checks/balance_sheet.py` | Card 7, live: the same fetch, step 5's balance sheet, one answer per release since 2018 |
@@ -40,8 +42,9 @@ For every check, whatever it does, the runner:
   no answer. What a check that raised left uncommitted is rolled back first, so it is not written
   with its run. A `done` run that found nothing new writes no row, only moves `last_checked_at`
   (`save.py` rule 6);
-- stops asking NSE once a check hands back NSE's refusal (`Finished.nse_refused`): every later check
-  in the run gets no nsefilings, and `nse_missing` says why;
+- stops asking NSE once a check meets NSE's refusal, whether it hands it back (`Finished.nse_refused`)
+  or records it on its context (`ctx.nse_refused`) and then raises: every later check in the run gets
+  no nsefilings, and `nse_missing` says why;
 - updates `Progress` as the check starts, says what it is doing (`ctx.say`) and ends, under a lock,
   so another thread can read `snapshot()`.
 
@@ -263,10 +266,57 @@ flow, goodwill share and operating cash flow over profit as the study did
 (`tests/test_balance_sheet.py`); where step 5 differs from the study elsewhere it is for the reasons
 `libraries/tipcheckxbrl/README.md` lists. Prices are not read.
 
+## Shareholding and pledges
+
+Labelled `origin = app`, version `1.0.0`, no study. For the company:
+
+1. **Fetch** every shareholding XBRL file the store lists and the data folder lacks, from October
+   2017 on, with `tipcheckxbrl.fetch.wanted_shareholding` and `fetch`: the same archive directory,
+   client, pacing, quiet hours and stop at NSE's first refusal as results quality, **never NSE's
+   `/api/`**. The seed kept each file's name, not its URL, so the URL is the archive's XBRL directory
+   and the name, as the harvest listed it. The filings between quarter ends are fetched too: they
+   carry the share count. The quarter before 2018 is fetched because the first 2018 quarter is
+   compared with it. A refusal stops the fetch even when its `refused` row cannot be written (a store
+   locked by another writer), so no later check in the run asks NSE.
+2. **Read** each file on this computer with `tipcheckrecompute.shp`, v5's parse (the one behind every
+   `shareholding` row the seed loaded). A filing the seed could only record as not read, because the
+   study had no file for it (53 filings) or could not parse it (1), gets its row filled from the file;
+   a row the seed read is never changed, and where its file reads otherwise the run says which and
+   how, and the store's row stands.
+3. **Step 6**, the v5 pledge method, with `tipcheckrecompute.pledges.company_answers(...,
+   since="2018-01-01", file_of=...)`: promoters' holding and its change, and the encumbered share of
+   the promoters' holding and of all shares and its change, one answer per quarter-end filing since
+   2018, each naming the file it was read from (and the one it is compared with).
+
+A quarter whose file is not on this computer (not fetched yet, the fetch failed or was refused, or
+NSE's archive answered 404) or could not be read is not written, and the run is `partial` with each
+reason and its count; a filing with no XBRL file at all is left out under step 6's own category. A
+quarter end the store lists no filing for is counted too, from the company's first since 2018 to the
+latest the store holds for any company, so a gap is not read as a company with fewer quarters
+(ABBOTINDIA's store lists only its four 2018 quarters: 4 of 35 read, not "4 of 4"). With
+nothing answered the run is `cant_run`, and so is a company with no shareholding filing since 2018 in
+the store, or none for a quarter's end.
+
+**The share count.** A valuation is struck on the shareholding filing's count (`docs/store.md`,
+`share_count_from_shp/1`), which `tipcheckxbrl.shares` reads from each filing's `shareholding` row:
+its `as_of` and `total_shares`. This check keeps that count: every filing since 2018, quarter end or
+not, is read from its file, the rows the studies could not read are filled, and a count that differs
+from its file is named in the run. The valuation (T18) reads it there; nothing is copied into this
+check's answers.
+
+**What this has meant before.** The card picks its line by the latest quarter's pledge
+(`read.shareholding_meant_before`): a quarter or more of the promoters' holding pledged,
+`shp-pledge-heavy` (n 118); 10-25%, `shp-pledge-band` (n 119); otherwise the promoters' holding's own
+line, `shp-promoter-no-signal` (n 3,152).
+
+**What it does not do.** As for results quality, it reads only the filings the store lists: a
+shareholding filing after the seed's harvest has nothing to fetch, and the run cannot say it exists.
+
 ```sh
 python -m pytest libraries/tipcheckchecks
 ```
 
 The tests load the committed seed pack and hand the fetch a stand-in for nsefilings' client that
-serves `libraries/tipcheckxbrl/tests/fixtures` and records every URL asked, each of which must be
-under the public archive; a test that opens a connection fails.
+serves `libraries/tipcheckxbrl/tests/fixtures` and `libraries/tipcheckrecompute/tests/fixtures` and
+records every URL asked, each of which must be under the public archive; a test that opens a
+connection fails.

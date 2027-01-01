@@ -17,6 +17,15 @@ So far:
   pledge alone.
   A filing with no XBRL file or an unparsable encumbrance section is not written; that
   company's run records `partial` with each category and its count as the reason.
+  `company_answers` is the method for one company on its own, as the app's card 3 runs it
+  (`libraries/tipcheckchecks`): from a date, with each quarter answered only once its file has been
+  read and that file among its inputs.
+- `shp` (step 6's read of one shareholding XBRL file): v5's `shp_parse.py`, the parse behind every
+  `shareholding` row the seed loaded — the promoter and total rows, the encumbrance in either
+  taxonomy family and the declaration, with the same `number` / `declared_none` / `no_section`
+  status. `fill` completes the row of a filing the seed recorded as not read (`no_file` with a file
+  listed, or `parse_error`); a row the seed read is never changed, and `disagreements` says where
+  its file reads otherwise.
 - `direction` (step 1, results direction): the `results_quality` check's answers, read from
   `financials.csv`, no network. See [Results direction](#results-direction-step-1) below.
 

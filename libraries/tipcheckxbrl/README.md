@@ -26,7 +26,7 @@ companies already done keep their saved runs).
 
 | Module | What it is |
 |---|---|
-| `fetch.py` | Asks NSE, through `nsefilings`, for the files the store lists and the data folder lacks. Every answer is a `source` row |
+| `fetch.py` | Asks NSE, through `nsefilings`, for the files the store lists and the data folder lacks (results, and shareholding for the app). Every answer is a `source` row |
 | `instance.py` | One XBRL instance: the quarter, the year to date, the balance sheet, the words |
 | `method.py` | The v4 method as pure functions, its thresholds and every rule in its docstring |
 | `shares.py` | `share_count_from_shp/1`: the shareholding filing's count, carried across splits and bonuses |
@@ -51,6 +51,12 @@ per filing, locator `raw/nse/results-xbrl/<SYMBOL>/<file>.xml`, detail the URL. 
 at that locator under the data folder and gets a new `source` row with its sha256; a 404 is an
 `absent` row (not asked again), a transient failure a `failed` row (asked again next time), a
 refusal a `refused` row and the end of the run.
+
+`wanted_shareholding` finds a company's shareholding XBRL files the same way, for the app's card 3
+(`libraries/tipcheckchecks`): `raw/nse/shp-xbrl/<SYMBOL>/<file>.xml`, `source` kind `nse_shp_xbrl`.
+The seed kept their names but not their URLs, so each is asked for at the archive's XBRL directory
+and its name, as the harvest's `shareholding.csv` listed it; `fetch` takes them as it takes the
+results files.
 
 ## Which period a filing covers
 

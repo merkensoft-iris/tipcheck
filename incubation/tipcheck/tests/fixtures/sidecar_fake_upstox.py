@@ -19,8 +19,9 @@ FAKE_UPSTOX_DIR holds what the tests steer it with, read again for every request
 With FAKE_UPSTOX_MADE_UP set, a store that is not there is made up, small, instead of built from the
 seed: four companies nobody has heard of.
 
-The checks' fetch asks a stand-in for nsefilings that serves the step-5 fixture filings
-(libraries/tipcheckxbrl/tests/fixtures) and fails every other file, on a clock set to a weekday
+The checks' fetch asks a stand-in for nsefilings that serves the fixture filings (step 5's results
+files in libraries/tipcheckxbrl/tests/fixtures, step 6's shareholding files in
+libraries/tipcheckrecompute/tests/fixtures) and fails every other file, on a clock set to a weekday
 evening so the host's quiet hours never stop it. FAKE_UPSTOX_DIR/nse-asked.txt lists what it was
 asked for.
 """
@@ -201,7 +202,10 @@ def make_up_store(db: Path) -> None:
     conn.close()
 
 
-XBRL = ROOT / "libraries" / "tipcheckxbrl" / "tests" / "fixtures" / "raw"
+XBRL = (
+    ROOT / "libraries" / "tipcheckxbrl" / "tests" / "fixtures" / "raw",
+    ROOT / "libraries" / "tipcheckrecompute" / "tests" / "fixtures" / "raw",
+)
 ARCHIVE = "https://nsearchives.nseindia.in/corporate/xbrl/"
 
 
@@ -221,7 +225,7 @@ class _Cli:
     def get(self, url, referer):
         with open(FAKE / "nse-asked.txt", "a") as asked:
             asked.write(url + "\n")
-        found = list(XBRL.rglob(url.rsplit("/", 1)[-1]))
+        found = [path for root in XBRL for path in root.rglob(url.rsplit("/", 1)[-1])]
         return _Got(found[0].read_bytes()) if found else _Failed("not among the fixtures")
 
 

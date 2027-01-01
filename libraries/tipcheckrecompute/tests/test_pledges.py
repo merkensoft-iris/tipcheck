@@ -7,6 +7,7 @@ from tipcheckrecompute.pledges import (
     STUDY_ID,
     VERSION,
     NO_QUARTER_END,
+    company_answers,
     recompute_all,
     recompute_company,
 )
@@ -266,3 +267,33 @@ def test_recompute_all_counts_left_out_subjects_and_marks_only_that_run_partial(
         for row in store.execute("SELECT company_id, status, reason FROM check_run")
     }
     assert runs == {1: ("done", None), 2: ("partial", "not written: no XBRL file: 1")}
+
+
+def test_company_answers_reads_from_a_date_and_names_the_file_each_quarter_was_read_from(store):
+    """The app's card 3 runs the method through `company_answers`: quarters from 2018, each answered
+    only once its file is read, and the file (its own, and the earlier one's) among its inputs."""
+    earlier = add_shareholding_filing(
+        store, 1, "2017-12-31", "2018-01-20T17:00:00+05:30",
+        total_shares=100.0, promoter_shares=40.0, promoter_pct=40.0, enc_status="declared_none", enc_shares=0.0,
+    )
+    read_one = add_shareholding_filing(
+        store, 1, "2018-03-31", "2018-04-20T17:00:00+05:30",
+        total_shares=100.0, promoter_shares=42.0, promoter_pct=42.0, enc_status="declared_none", enc_shares=0.0,
+    )
+    not_here = add_shareholding_filing(
+        store, 1, "2018-06-30", "2018-07-20T17:00:00+05:30",
+        total_shares=100.0, promoter_shares=42.0, promoter_pct=42.0, enc_status="declared_none", enc_shares=0.0,
+    )
+    files = {earlier: 901, read_one: 902, not_here: "file not fetched yet"}
+    answers, left_out = company_answers(store, 1, since="2018-01-01", file_of=files.__getitem__)
+    (answer,) = answers
+    assert answer.subject == "shp/2018-03-31"
+    assert sorted(answer.inputs) == [("filing", earlier), ("filing", read_one), ("source", 901), ("source", 902)]
+    change = next(m for m in answer.measures if m.name == "promoter_change")
+    assert change.value == 2.0  # the 2017 filing is still the one it is compared with
+    assert left_out == {"file not fetched yet": 1}
+
+    # Without either, it is the recompute's own reading: every quarter, the filings its only inputs.
+    answers, left_out = company_answers(store, 1)
+    assert [a.subject for a in answers] == ["shp/2017-12-31", "shp/2018-03-31", "shp/2018-06-30"]
+    assert all(kind == "filing" for a in answers for kind, _ in a.inputs) and not left_out

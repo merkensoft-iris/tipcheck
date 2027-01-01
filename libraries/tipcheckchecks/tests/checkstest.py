@@ -1,5 +1,6 @@
 """What the checks' tests share: a store loaded from the committed seed pack, a data folder, and a
-stand-in for nsefilings that answers from the step-5 fixture filings and never opens a connection.
+stand-in for nsefilings that answers from the fixture filings (step 5's results files, step 6's
+shareholding files) and never opens a connection.
 
 The seed is loaded once per session into a template file and copied for each test, so a test may
 write whatever it likes. The data folder starts empty: whatever a run reads, it fetched.
@@ -31,7 +32,10 @@ from tipcheckstore.loadseed import load_seed  # noqa: E402
 from tipcheckxbrl.run import IST  # noqa: E402
 
 SEED_DIR = ROOT / "seed" / "2026-12-v2"
-FIXTURES = ROOT / "libraries" / "tipcheckxbrl" / "tests" / "fixtures" / "raw"
+FIXTURES = (
+    ROOT / "libraries" / "tipcheckxbrl" / "tests" / "fixtures" / "raw",
+    ROOT / "libraries" / "tipcheckrecompute" / "tests" / "fixtures" / "raw",
+)
 PREFIX = "https://nsearchives.nseindia.in/corporate/xbrl/"
 NOW = "2026-12-29T22:00:00+05:30"
 
@@ -97,7 +101,7 @@ class FakeNse:
             raise answer
         if answer is not None:
             return answer
-        found = list(FIXTURES.rglob(name))
+        found = [path for root in FIXTURES for path in root.rglob(name)]
         return Got(found[0].read_bytes()) if found else Failed("not among the fixtures")
 
 

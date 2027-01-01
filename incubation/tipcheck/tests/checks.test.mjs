@@ -160,11 +160,12 @@ test("a claim whose card has nothing stored says so, rather than calling it the 
   assert.equal($("section.tip"), null);
 });
 
-test("Run the checks lists the eight in order, runs results quality and the balance sheet live, and their cards then show the app's run", async () => {
+test("Run the checks lists the eight in order, runs results quality, shareholding and the balance sheet live, and their cards then show the app's runs", async () => {
   await pick("NAZARA", "NAZARA");
   await waitFor(() => $$("#checks .stp").length === 8, 10_000, "the checks");
   assert.deepEqual($$("#checks .stp").map((r) => r.dataset.check), ["results_quality", "price_reaction", "shareholding", "breakouts", "vs_market", "valuation", "balance_sheet", "risks_news"]);
   assert.match(row("results_quality").textContent, /The app runs this check/);
+  assert.match(row("shareholding").textContent, /The app runs this check/);
   assert.match(row("balance_sheet").textContent, /The app runs this check/);
   assert.match(row("price_reaction").textContent, /it reads the day prices held on this computer, and fetches nothing\./);
   assert.doesNotMatch(row("price_reaction").textContent, /fetches what is missing from NSE/);
@@ -174,7 +175,7 @@ test("Run the checks lists the eight in order, runs results quality and the bala
   button.click();
   await waitFor(async () => {
     await app.idle();
-    return ["results_quality", "balance_sheet"].every((c) => /partial/.test(row(c).querySelector(".s").textContent));
+    return ["results_quality", "shareholding", "balance_sheet"].every((c) => /partial/.test(row(c).querySelector(".s").textContent));
   }, 120_000, "the run to end");
   await app.idle();
   const said = row("results_quality").textContent;
@@ -190,13 +191,17 @@ test("Run the checks lists the eight in order, runs results quality and the bala
   assert.match(balance, /5 of 23 releases since 2018 read\. 18 were not\. 18 filings are not on this computer: this run asked NSE for them once already, and does not ask twice\./);
   assert.match(balance, /Wrote run \d+: added 1, overwrote 0, kept 4 earlier answers in the history\./);
   assert.match(card("balance_sheet").querySelector("p.run").textContent, /^partial .* · run in the app, 1\.0\.0 · data to 30 Sep 2026 · added 1, overwrote 0, kept 4 · 18 of 23 releases not answered/);
+  const shp = row("shareholding").textContent;
+  assert.match(shp, /4 of 23 quarter ends since 2018 read\. 19 were not\./);
+  assert.match(card("shareholding").querySelector("p.run").textContent, /^partial .* · run in the app, 1\.0\.0 · /);
   // The rest were not run and still say what they show.
   assert.match(card("valuation").querySelector("p.run").textContent, /imported from the study/);
   const asked = readFileSync(join(userData, "nse-asked.txt"), "utf8").trim().split("\n");
-  assert.equal(new Set(asked).size, 23, "each of NAZARA's listed files was asked for once");
-  assert.equal(asked.length, 23);
+  assert.equal(new Set(asked).size, 23 + 38, "each of NAZARA's listed files was asked for once: 23 results, 38 shareholding");
+  assert.equal(asked.length, 23 + 38);
   for (const url of asked) assert.ok(url.startsWith("https://nsearchives.nseindia.in/corporate/xbrl/"), `${url}: NSE's public archive only, never its /api/`);
   assert.ok(existsSync(join(userData, "raw", "nse", "results-xbrl", "NAZARA")), "fetched files land in the data folder");
+  assert.ok(existsSync(join(userData, "raw", "nse", "shp-xbrl", "NAZARA")));
 });
 
 test("with no prices held, breakouts and base keeps the studies' answers and says why", async () => {
