@@ -136,6 +136,7 @@ change, restatement or split.
 | Corporate actions | `corporate_action` | every pull — a new split invalidates the price series |
 | Upstox day bars and benchmarks | `data/raw/upstox/`; `price_series`, `price_bar` | topped up from the last day; a mismatch or a split since the last pull forces a **full re-pull as a new series**, because Upstox re-adjusts its history on a split |
 | NSE bhavcopy day bars, whole market (`vendor = nse_bhavcopy`, `adjustment = raw`) | `data/raw/nse/bhavcopy/`; `price_series`, `price_bar` | one file per session, loaded by `bin/tipcheck-bhavcopy`; a date already held is not re-asked for, `--refetch` picks up a correction and its bars replace the date's — see `libraries/nsebhavcopy/README.md` |
+| The whole market's closes since 2018, and the average and median stock | `market.sqlite`, **not the store** | a folder of NSE's files is loaded by `bin/tipcheck-market`, which works every average out again — see `libraries/tipcheckmarket/README.md` |
 | News | `news_item` | topped up |
 | Check answers | `result`, `measure` | per subject, when its digest or the check version changes |
 | The evidence pack | `evidence` | a new `pack_version` |
@@ -171,6 +172,7 @@ visible query over stored labels rather than a stored number.
 <TipCheck data folder>/                 gitignored as a whole (repo: /data/); packaged app:
                                         Electron's userData
   tipcheck.sqlite                       the store, WAL mode
+  market.sqlite                         the market's closes and averages; made again from NSE's files
   raw/
     upstox/day/<instrument>/<fetched_at>.json.gz   each API answer as served
     nse/results-xbrl/<SYMBOL>/<file>.xml

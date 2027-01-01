@@ -35,6 +35,23 @@ def row(day, isin, symbol, series="EQ", ohlc=(100, 110, 95, 105), volume=1000) -
     )
 
 
+OLDER_HEADER = (
+    "SYMBOL,SERIES,OPEN,HIGH,LOW,CLOSE,LAST,PREVCLOSE,TOTTRDQTY,TOTTRDVAL,TIMESTAMP,TOTALTRADES,ISIN,"
+)
+
+
+def older_row(day, isin, symbol, series="EQ", ohlc=(100, 110, 95, 105), volume=1000) -> str:
+    o, h, l, c = ohlc
+    return (
+        f"{symbol},{series},{o},{h},{l},{c},{c},{o},{volume},{volume * 100},"
+        f"{day:%d}-{day:%b}-{day:%Y},10,{isin},".upper()
+    )
+
+
+def older(*rows: str) -> bytes:
+    return ("\n".join((OLDER_HEADER, *rows)) + "\n").encode()
+
+
 def bhav(*rows: str) -> bytes:
     return ("\n".join((HEADER, *rows)) + "\n").encode()
 

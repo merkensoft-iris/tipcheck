@@ -24,7 +24,8 @@ which fetches only the results filings the store already lists (see
 `libraries/tipcheckchecks/README.md`). It reads no prices, so new prices change no stored answer,
 and the app fetches no benchmark prices. No live pull has been made yet; the tests use a fake
 Upstox. `bin/tipcheck-bhavcopy`, run by hand, fetches NSE's
-daily price files.
+daily price files, and `bin/tipcheck-market` loads a folder of them already held, back to 2018, and works
+out the average and the median stock bought on any day; no check or card reads those yet.
 See `docs/store.md` for the store's rules and [Layout](#layout) for where everything lives.
 
 | Package | What it is |
@@ -33,6 +34,7 @@ See `docs/store.md` for the store's rules and [Layout](#layout) for where everyt
 | `libraries/tipcheckseed/` | The one-time seed builder: reads the studies' own output files from a path given on the command line, never fetches, and writes the committed `seed/<version>/` pack |
 | `libraries/upstoxday/` | Upstox day candles for a company or a benchmark: the top-up and re-pull rule, kept as `price_series` and `price_bar` rows |
 | `libraries/nsebhavcopy/` | NSE's daily bhavcopy files: one per session, kept raw and parsed into the store's day bars |
+| `libraries/tipcheckmarket/` | The average and the median stock bought on any day, from a folder of NSE's daily files, with splits and bonuses from NSE's own list; kept in `market.sqlite`, apart from the store |
 | `libraries/tipcheckrecompute/` | The recompute of the 550 companies' releases, one module per step, writing through the store's save routine; so far step 1 (results direction from `financials.csv`, read from a path given on the command line, never fetched) and the pledge step. Its `README.md` names every difference from the study's own answers |
 | `libraries/tipcheckxbrl/` | Step 5 of the recompute: fetches the results XBRL files the store lists, reads them with v4's method, and saves the answers as `recomputed` (`bin/tipcheck-xbrl`; see its `README.md`) |
 | `libraries/tipcheckchecks/` | The checks as the app runs them for one company: the runner (one `check_run` per check, the progress the screen reads) and, so far, results quality (see its `README.md`) |
@@ -49,7 +51,7 @@ See `docs/store.md` for the store's rules and [Layout](#layout) for where everyt
 | `bin/` | Command-line entry points |
 | `seed/<version>/` | The committed seed pack: one CSV per table, `MANIFEST.json` and `SHA256SUMS` |
 | `docs/` | The rules later slices build on |
-| `data/` | **Gitignored.** The runtime data folder: `tipcheck.sqlite`, `raw/`, `exports/` |
+| `data/` | **Gitignored.** The runtime data folder: `tipcheck.sqlite`, `market.sqlite`, `raw/`, `exports/` |
 
 ## Running it
 
@@ -61,6 +63,9 @@ bin/tipcheck-load-seed --db data/tipcheck.sqlite --seed seed/2026-12-v2
 
 # Rebuild the seed pack from the studies' own files (needs those files; never fetches)
 bin/tipcheck-seed --staged <staged-dir> --recovered <recovered-dir> --out seed/2026-12-v2
+
+# Load a folder of NSE's whole-market daily files and work out the average stock (never fetches)
+bin/tipcheck-market <folder> --data data
 
 # Recompute the shareholding check's pledge measures from the store (no network)
 bin/tipcheck-recompute-pledges --db data/tipcheck.sqlite
@@ -77,7 +82,7 @@ cd incubation/tipcheck && npm install && npm run dev
 
 ```sh
 # Tests (no network beyond loopback; Upstox is mocked completely)
-python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy libraries/tipcheckrecompute libraries/tipcheckxbrl libraries/tipcheckchecks
+python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy libraries/tipcheckmarket libraries/tipcheckrecompute libraries/tipcheckxbrl libraries/tipcheckchecks
 python -m pytest sidecar
 (cd incubation/tipcheck && npm test)
 ```

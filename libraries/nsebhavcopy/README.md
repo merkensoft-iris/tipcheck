@@ -1,7 +1,9 @@
 # nsebhavcopy
 
 NSE's daily bhavcopy: one file per session with every security's open, high, low, close and volume.
-This fetches it, keeps it raw, and parses it into the store's `price_series` and `price_bar`.
+This fetches it, keeps it raw, and parses it into the store's `price_series` and `price_bar`. Its
+parser also reads the files NSE published before 8 July 2024; the whole market's history is not for the
+store, and `libraries/tipcheckmarket` loads it into a file of its own.
 
 ```sh
 bin/tipcheck-bhavcopy --data data --db data/tipcheck.sqlite --from 2026-09-07 --to 2026-09-11
@@ -20,15 +22,16 @@ cannot be used.
 ## The file
 
 `https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_<YYYYMMDD>_F_0000.csv.zip`, the
-"CM-UDiFF Common Bhavcopy Final" of NSE's all-reports page. Columns are found by name; a file without
-the ones needed is a failure, not a guess.
+"CM-UDiFF Common Bhavcopy Final" of NSE's all-reports page.
 
-**Not yet proven against a live file.** On 29 December 2026 NSE accepted the connection and sent no
-answer before the time limit, twice, so the address, the column names and the 404 for an absent day
-rest on published descriptions of the file and on the hand-made fixtures.
+NSE retired an older layout, `cm<DDMONYYYY>bhav.csv`, on 8 July 2024. `parse_csv` reads both, and tells
+them apart by the header. Columns are found by name; a file without the ones needed is a failure, not a
+guess. **The fetch asks only for the newer one**: dates before 2024-07-08 are refused, in words, before
+any request.
 
-NSE retired the older layout (`cm<date>bhav.csv`) on 8 July 2024. **Dates before 2024-07-08 are
-refused**, in words, before any request.
+The parser has been run over NSE's real files of both layouts, 2018 to November 2026, with no row it
+could not read. **The fetch has never succeeded live.** On 29 December 2026 NSE accepted its connection and
+sent no answer before the time limit, twice.
 
 ## Which rows become bars
 

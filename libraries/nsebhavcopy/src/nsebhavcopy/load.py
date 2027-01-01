@@ -61,8 +61,8 @@ def load_range(
         raise ValueError(f"the from date {first} is after the to date {last}")
     if first < FIRST_DATE:
         raise ValueError(
-            f"{first} is before {FIRST_DATE}, when NSE retired its older bhavcopy layout; "
-            "this reads only the current one"
+            f"{first} is before {FIRST_DATE}, when NSE retired its older bhavcopy layout; the fetch "
+            "asks only for the current one. Files already held are loaded with tipcheck-market"
         )
     if last > now().date():
         raise ValueError(f"{last} has not happened yet")

@@ -7,7 +7,7 @@ filings and prices, run the checks, read the report.
 Built in this order, checks last: **the store and its seed**, then the screens (here now: the
 Electron shell, its Python sidecar, the first screen, Upstox sign-in and "Pull the data"), then day
 data (here now: Upstox's in `libraries/upstoxday` and the sidecar's refresh routes, NSE's in
-`libraries/nsebhavcopy`), then the recompute of the 550's releases (its first, price-free steps are
+`libraries/nsebhavcopy`, and the average stock made from them in `libraries/tipcheckmarket`), then the recompute of the 550's releases (its first, price-free steps are
 here now, with step 5 in `libraries/tipcheckxbrl`), then the checks themselves (here now: the runner
 and results quality, in `libraries/tipcheckchecks`).
 
@@ -15,11 +15,11 @@ and results quality, in `libraries/tipcheckchecks`).
 
 | Directory | What lives there |
 |---|---|
-| `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/`. `tipcheckstore` is the store; `tipcheckseed` is the one-time seed builder; `upstoxday` pulls Upstox day candles; `nsebhavcopy` fetches NSE's daily files into the store; `tipcheckrecompute` is the recompute of the 550's releases, one module per step; `tipcheckxbrl` is its step 5, from the results XBRL; `tipcheckchecks` is the checks as the app runs them for one company |
+| `libraries/` | One Python package per directory, each with its own `pyproject.toml`, `README.md`, `src/<package>/` and `tests/`. `tipcheckstore` is the store; `tipcheckseed` is the one-time seed builder; `upstoxday` pulls Upstox day candles; `nsebhavcopy` fetches NSE's daily files into the store; `tipcheckmarket` loads the whole market's files from a folder and works out the average and median stock; `tipcheckrecompute` is the recompute of the 550's releases, one module per step; `tipcheckxbrl` is its step 5, from the results XBRL; `tipcheckchecks` is the checks as the app runs them for one company |
 | `bin/` | Command-line entry points. They put the libraries on `sys.path` themselves, so no install step is needed |
 | `seed/<version>/` | The committed seed pack: one CSV per table, `MANIFEST.json`, `SHA256SUMS`. Rebuilt by `bin/tipcheck-seed`, never edited by hand |
 | `docs/` | `store.md` is the store's rules — read it before changing anything under `libraries/tipcheckstore/` |
-| `data/` | **Gitignored and runtime-owned.** `tipcheck.sqlite`, `raw/` (every API answer as served), `exports/`. Nothing under it is ever tracked |
+| `data/` | **Gitignored and runtime-owned.** `tipcheck.sqlite`, `market.sqlite`, `raw/` (every API answer as served), `exports/`. Nothing under it is ever tracked |
 
 ## Conventions
 
@@ -40,7 +40,7 @@ and results quality, in `libraries/tipcheckchecks`).
 ```sh
 bin/tipcheck-load-seed --db data/tipcheck.sqlite --seed seed/2026-12-v2
 bin/tipcheck-seed --staged <staged-tree> --recovered <recovered-tree> --out seed/2026-12-v2
-python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy libraries/tipcheckrecompute libraries/tipcheckxbrl libraries/tipcheckchecks
+python -m pytest libraries/tipcheckstore libraries/tipcheckseed libraries/upstoxday libraries/nsebhavcopy libraries/tipcheckmarket libraries/tipcheckrecompute libraries/tipcheckxbrl libraries/tipcheckchecks
 ```
 
 Rebuilding the seed needs the fleet's study output files, which are not in this repository. The

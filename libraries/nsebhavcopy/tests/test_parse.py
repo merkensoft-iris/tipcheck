@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
-from bhavtest import ALPHA, BETA, GAMMA, HEADER, MON, TUE, bhav, row
+from bhavtest import ALPHA, BETA, GAMMA, HEADER, MON, TUE, bhav, older, older_row, row
 from nsebhavcopy import BadFile, parse_csv
 
 
@@ -76,3 +78,39 @@ def test_columns_are_found_by_name():
     lines = bhav(row(MON, ALPHA, "ALPHA")).decode().splitlines()
     moved = "\n".join(",".join(reversed(line.split(","))) for line in lines).encode()
     assert parse_csv(moved, MON).bars == parse_csv(bhav(row(MON, ALPHA, "ALPHA")), MON).bars
+
+
+OLD = date(2020, 7, 13)
+
+
+def test_the_older_layout_gives_the_same_bars():
+    rows = [(ALPHA, "ALPHA", "EQ"), (BETA, "BETA", "BE"), ("IN0020260011", "GOVBOND", "GS")]
+    then = parse_csv(older(*(older_row(OLD, *r) for r in rows)), OLD)
+    now = parse_csv(bhav(*(row(OLD, *r) for r in rows)), OLD)
+    assert then == now
+    assert set(then.bars) == {ALPHA, BETA} and then.bars[ALPHA].previous_close == 100
+
+
+def test_the_older_layouts_odd_file_reads_too():
+    """One real file has no trailing comma, Windows line ends and dates with two-digit years."""
+    lines = older(older_row(OLD, ALPHA, "ALPHA")).decode().replace("13-JUL-2020", "13-Jul-20").splitlines()
+    odd = "\r\n".join(line.removesuffix(",") for line in lines).encode()
+    assert parse_csv(odd, OLD).bars == parse_csv(older(older_row(OLD, ALPHA, "ALPHA")), OLD).bars
+
+
+@pytest.mark.parametrize("dated", ["14-JUL-2020", "13-JUX-2020", "13072020"])
+def test_an_older_file_for_another_date_is_not_data(dated):
+    data = older(older_row(OLD, ALPHA, "ALPHA")).replace(b"13-JUL-2020", dated.encode())
+    with pytest.raises(BadFile, match=f"asked for 2020-07-13, but line 2 is dated {dated}"):
+        parse_csv(data, OLD)
+
+
+def test_an_older_file_without_a_column_says_which():
+    with pytest.raises(BadFile, match="not the older layout: no column CLOSE"):
+        parse_csv(older(older_row(OLD, ALPHA, "ALPHA")).replace(b"CLOSE,LAST", b"SHUT,LAST"), OLD)
+
+
+@pytest.mark.parametrize("said", ["", "-", "0"])
+def test_a_bar_is_kept_without_a_previous_close(said):
+    line = older_row(OLD, ALPHA, "ALPHA").replace("105,105,100,1000", f"105,105,{said},1000")
+    assert parse_csv(older(line), OLD).bars[ALPHA].previous_close is None
