@@ -27,6 +27,12 @@ Every answer is a `source` row (a failed fetch is a row, never silence, `docs/st
 | a transient failure | `failed`, with the reason | nothing; the next run asks again |
 | a refusal | `refused`, and the fetch **stops** | nothing |
 
+The company's shareholding XBRL files come the same way (`wanted_shareholding`), from the same
+archive directory, and land at `raw/nse/shp-xbrl/<SYMBOL>/<file>.xml`, each answer a `source` row of
+kind `nse_shp_xbrl`. The seed kept their file names but not their URLs (the source row's detail is
+the filing's taxonomy), so the URL is the archive's XBRL directory and the file name, as the
+harvest's `shareholding.csv` listed every one of them.
+
 The full fetch (13,734 files) is not something this module decides to do: it fetches what it is
 asked for, and asking for every company takes `--all`.
 """
@@ -49,6 +55,10 @@ from typing import Callable, Sequence
 from .run import IST, SOURCE_KIND, in_quiet_hours, now_ist
 
 EXIT_OK, EXIT_TRANSIENT, EXIT_MARKET_HOURS, EXIT_REFUSED, EXIT_LOCKED = 0, 2, 3, 4, 5
+SHP_SOURCE_KIND = "nse_shp_xbrl"
+ARCHIVE = "https://nsearchives.nseindia.in/corporate/xbrl/"
+"""NSE's public archive's XBRL directory (nsefilings' `ARCHIVE_PREFIX`), where the harvest listed every
+shareholding file. `archive_url_ok` is still asked before each request."""
 
 
 @dataclass(frozen=True)
@@ -60,6 +70,7 @@ class Wanted:
     locator: str
     url: str
     published_at: str | None
+    kind: str = SOURCE_KIND
 
 
 @dataclass
@@ -120,7 +131,7 @@ def wanted(
             continue
         if (since and r["period_end"] < since) or (until and r["period_end"] > until):
             continue
-        if (data_dir / r["locator"]).is_file() or _known_absent(conn, r["locator"]):
+        if (data_dir / r["locator"]).is_file() or _known_absent(conn, r["locator"], SOURCE_KIND):
             continue
         out.append(Wanted(r["source_id"], r["symbol"], r["locator"], r["url"] or "", r["published_at"]))
         if limit is not None and len(out) >= limit:
@@ -128,11 +139,43 @@ def wanted(
     return out
 
 
-def _known_absent(conn: sqlite3.Connection, locator: str) -> bool:
+def wanted_shareholding(
+    conn: sqlite3.Connection,
+    data_dir: str | Path,
+    symbols: Sequence[str],
+    *,
+    since: str | None = None,
+) -> list[Wanted]:
+    """The company's listed shareholding files not yet on disk, oldest first, as `wanted` finds the
+    results files: a 404 is not asked for again, a transient failure is. Every filing since `since`
+    is wanted, the ones between quarter ends too, since the share count is read from all of them."""
+    data_dir = Path(data_dir)
+    keep = {s.upper() for s in symbols}
+    rows = conn.execute(
+        "SELECT s.source_id, a.value AS symbol, s.locator, s.published_at, f.period_end"
+        "  FROM filing f JOIN source s USING (source_id)"
+        "  JOIN company_alias a ON a.company_id = f.company_id AND a.kind = 'nse_symbol'"
+        "   AND s.locator LIKE 'raw/nse/shp-xbrl/' || a.value || '/%'"
+        " WHERE f.kind = 'shareholding' AND s.kind = ? AND s.outcome = 'content'"
+        " ORDER BY f.period_end, ifnull(f.broadcast_at, ''), s.locator",
+        (SHP_SOURCE_KIND,),
+    ).fetchall()
+    out: list[Wanted] = []
+    for r in rows:
+        if r["symbol"].upper() not in keep or (since and r["period_end"] < since):
+            continue
+        if (data_dir / r["locator"]).is_file() or _known_absent(conn, r["locator"], SHP_SOURCE_KIND):
+            continue
+        url = ARCHIVE + r["locator"].rsplit("/", 1)[-1]
+        out.append(Wanted(r["source_id"], r["symbol"], r["locator"], url, r["published_at"], SHP_SOURCE_KIND))
+    return out
+
+
+def _known_absent(conn: sqlite3.Connection, locator: str, kind: str) -> bool:
     row = conn.execute(
         "SELECT outcome FROM source WHERE kind = ? AND locator = ? AND outcome <> 'content'"
         " ORDER BY fetched_at DESC, source_id DESC LIMIT 1",
-        (SOURCE_KIND, locator),
+        (kind, locator),
     ).fetchone()
     return row is not None and row["outcome"] == "absent"
 
@@ -239,5 +282,5 @@ def _record(conn: sqlite3.Connection, want: Wanted, at: str, outcome: str, sha: 
         conn.execute(
             "INSERT OR IGNORE INTO source (kind, locator, sha256, published_at, fetched_at, outcome, detail)"
             " VALUES (?,?,?,?,?,?,?)",
-            (SOURCE_KIND, want.locator, sha, want.published_at, at, outcome, detail),
+            (want.kind, want.locator, sha, want.published_at, at, outcome, detail),
         )

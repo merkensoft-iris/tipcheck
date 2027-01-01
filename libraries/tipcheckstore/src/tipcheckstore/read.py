@@ -195,8 +195,8 @@ CARD_LINES = {
     "valuation": "val-pe",
     "risks_news": "news-bad-item",
 }
-"""The line a card shows until its own check picks the one for its finding, as results quality and
-the balance sheet do: the study's plain answer for the card as a whole."""
+"""The line a card shows until its own check picks the one for its finding, as results quality,
+shareholding and the balance sheet do: the study's plain answer for the card as a whole."""
 
 
 def evidence_pack(conn: sqlite3.Connection) -> dict[str, str | None]:
@@ -280,6 +280,17 @@ def balance_sheet_meant_before(conn: sqlite3.Connection, latest: dict[str, Any] 
         return meant_before(
             conn, None, none_because=f"borrowings over equity is not known for the latest release: {why}")
     return meant_before(conn, "bs-de")
+
+
+def shareholding_meant_before(conn: sqlite3.Connection, pledged_pct_of_promoter: float | None) -> dict[str, Any]:
+    """The line for the latest quarter's pledge. The study measured two pledge bands, a quarter or
+    more of the promoters' holding and 10-25% (results-reaction-18-v5); below 10%, or with no pledge
+    read, the line is the promoters' holding's own, which holds whatever the pledge."""
+    if pledged_pct_of_promoter is not None and pledged_pct_of_promoter >= 25:
+        return meant_before(conn, "shp-pledge-heavy")
+    if pledged_pct_of_promoter is not None and pledged_pct_of_promoter >= 10:
+        return meant_before(conn, "shp-pledge-band")
+    return meant_before(conn, CARD_LINES["shareholding"])
 
 
 # --- the eight cards ------------------------------------------------------
@@ -369,11 +380,12 @@ def card_shareholding(conn: sqlite3.Connection, company_id: int) -> dict[str, An
     quarter_ends = [r for r in rows if _is_quarter_end(r["period_end"])]
     latest = quarter_ends[-1] if quarter_ends else None
     previous = quarter_ends[-2] if len(quarter_ends) > 1 else None
+    pledged = _pct(latest, "enc_shares", "promoter_shares") if latest else None
     return {
         "filings": rows,
         "latest": latest,
         "previous": previous,
-        "pledged_pct_of_promoter": _pct(latest, "enc_shares", "promoter_shares") if latest else None,
+        "pledged_pct_of_promoter": pledged,
         "pledged_pct_of_all": _pct(latest, "enc_shares", "total_shares") if latest else None,
         "promoter_change_pp": (
             None
@@ -382,7 +394,8 @@ def card_shareholding(conn: sqlite3.Connection, company_id: int) -> dict[str, An
             else latest["promoter_pct"] - previous["promoter_pct"]
         ),
         "run": latest_run(conn, company_id, "shareholding"),
-        "meant_before": meant_before(conn, CARD_LINES["shareholding"]),
+        "meant_before": shareholding_meant_before(conn, pledged) if latest else meant_before(
+            conn, None, none_because="there is no quarter-end shareholding filing to read"),
     }
 
 

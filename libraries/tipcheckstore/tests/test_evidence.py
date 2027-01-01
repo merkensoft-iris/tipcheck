@@ -1,6 +1,6 @@
 """The evidence pack: its lines checked against its header before anything is written, loaded with
-its version and date, and the line each card shows — results quality's and the balance sheet's
-chosen by what they found."""
+its version and date, and the line each card shows — results quality's, shareholding's and the
+balance sheet's chosen by what they found."""
 
 from __future__ import annotations
 
@@ -115,6 +115,22 @@ def test_a_reaction_picks_its_line_by_what_the_sector_did_that_day(empty, sector
     assert shown["line"]["evidence_id"] == line and shown["line"]["n"] > 500
     assert (shown["against"] and shown["against"]["evidence_id"]) == against
     assert read.price_reaction_meant_before(empty, None)["line"]["evidence_id"] == "pr-base-rate"
+
+
+@pytest.mark.parametrize("pledged, line, n", [
+    (87.7, "shp-pledge-heavy", 118),   # NAZARA, Jul-Sep 2026
+    (25.0, "shp-pledge-heavy", 118),
+    (11.1, "shp-pledge-band", 119),    # PVRINOX, Jul-Sep 2026
+    (10.0, "shp-pledge-band", 119),
+    (9.9, "shp-promoter-no-signal", 3152),
+    (0.0, "shp-promoter-no-signal", 3152),
+    (None, "shp-promoter-no-signal", 3152),
+])
+def test_shareholding_shows_the_line_for_its_pledge(empty, pledged, line, n):
+    evidence.load_pack(empty, evidence.read_pack(SEED_DIR))
+    shown = read.shareholding_meant_before(empty, pledged)
+    assert (shown["line"]["evidence_id"], shown["line"]["n"]) == (line, n)
+    assert shown["pack"] == {"version": "dec-2026", "dated": "2026-12-14"}
 
 
 def test_every_card_carries_its_line(empty):
