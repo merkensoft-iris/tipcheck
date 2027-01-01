@@ -125,7 +125,7 @@ first refusal, with nsefilings' run lock held.
 The card's "what this has meant before" line is picked by what the check found
 (`tipcheckstore.read.risks_news_meant_before`): a bad item before the latest results, a pledge in the
 study's 25%-and-over or 10-25% band, a surveillance stage (which no study measured, and the card says
-so), the latest window read, or else that only one quarter's news could be read. "The latest" is the
+so), a pledge below 10% (which the studies did not measure either), the latest window read, or else that only one quarter's news could be read. "The latest" is the
 window of the company's newest results release in the store; an older release's window, when the
 newest one's is not written, has no line of its own.
 
