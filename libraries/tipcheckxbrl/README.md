@@ -4,8 +4,8 @@ Step 5 of the recompute of the 550's releases (design report §2.10): the qualit
 its balance sheet, its share count and its valuation, read from the results XBRL files themselves
 with v4's method (`xq.py`, `bs.py`, `bsval.py`), the share count taken from the company's own
 shareholding filing. Answers are saved through `tipcheckstore`'s `save.py`, labelled
-`origin = recomputed`, study `recompute:v3v4`, version `recompute-v3v4/2` (`results_quality`: step
-1's version), one `check_run` per check.
+`origin = recomputed`, study `recompute:v3v4`, version `recompute-v3v4/2` (`balance_sheet`:
+`recompute-v3v4/3`; `results_quality`: step 1's version), one `check_run` per check.
 
 ```sh
 # what would be fetched, asking NSE nothing
@@ -70,6 +70,12 @@ is not written, except where an earlier recompute's `balance_sheet` or `valuatio
 current one: that one is replaced by the reason, with no figures (`results_quality` is step 1's to
 replace, by the same rule). Version 1 went by the dates alone, so the version is 2.
 
+`balance_sheet` is version 3: version 2 took capex off operating cash flow with the sign it was
+filed with, so a filing that tags its purchases of fixed and intangible assets as negative got a
+free cash flow raised by them instead of lowered. Each purchase now counts as money spent, whatever
+its sign, as v4's `bsval.py` took the size of capex. The valuation reads no free cash flow and stays
+at version 2.
+
 ## Prices: how the price layer plugs in
 
 The valuation is struck on the last close before the release (the last session strictly before
@@ -129,7 +135,7 @@ files for all 3,662 releases in `events.csv` (offline; step 1's direction taken 
 and the close set so that the market value is the study's, so the ratios test everything but the
 share count). That count was made before the settled lengths were used: the 35 quarters above count
 there as having no figures, as in v4, and the 3 held-back filings as read by their dates. It has not
-been made again.
+been made again, nor since free cash flow took capex whatever its sign (`balance_sheet` version 3).
 
 | Check | Measure | Agree | Differ | Only v4 | Only recomputed | Neither |
 |---|---|---|---|---|---|---|

@@ -156,7 +156,8 @@ new measurement is a new header with its own version, date and lines; a pack is 
 
 Each card shows one line, with its `n` and the pack's version and date (`read.meant_before`). Results
 quality picks its line by what it found, and says why none applies where the studies measured
-nothing like it. How price took past results picks the line for a sector that moved with the results, or
+nothing like it; the balance sheet shows the line for its finding, borrowings over equity, and says
+why none applies where that is not known. How price took past results picks the line for a sector that moved with the results, or
 against them, on the latest judged release's reaction session, read beside the studies' base rate; the base rate
 alone where the sector did neither. Breakouts shows two, how many held and how they did against the
 average stock, and says why neither applies to a stock that trades too thinly for the study. The other

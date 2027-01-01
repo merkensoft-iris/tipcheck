@@ -7,10 +7,10 @@ client. Pick a company from the seeded store (and, if you like, say what you wer
 held for it and pull its day prices from Upstox ([Pull the data](#pull-the-data)), run the checks
 ([Run the checks](#run-the-checks)), and read its report: the tip against the record, then eight
 cards, each with its history. The Upstox sign-in lives in main and the OS keychain
-([Upstox sign-in](#upstox-sign-in)). Four checks run in the app so far: results quality, which reads
-filings, and how price took past results, breakouts and base, and against the market, which read the
-prices held the next time the checks are run. **No live pull has ever been made:** every pull so far
-was a test's, against a fake Upstox.
+([Upstox sign-in](#upstox-sign-in)). Five checks run in the app so far: results quality and the balance
+sheet, which read filings, and how price took past results, breakouts and base, and against the
+market, which read the prices held the next time the checks are run. **No live pull has ever been
+made:** every pull so far was a test's, against a fake Upstox.
 
 It sits where trader-essence keeps its desktop apps (Zook is `incubation/zook/`) and uses Zook's
 toolchain: electron-vite 5 with a main / preload / renderer split, a plain TypeScript page with no
@@ -169,13 +169,15 @@ Not shown, because nothing can detect it yet:
 
 One row per card, in the report's order (`GET /companies/<id>/checks`). A check the app runs has a
 **Run the checks** button under the rows; the rest say the app does not run them yet and show the
-latest stored run, so their card is the studies' answer. Today four run
+latest stored run, so their card is the studies' answer. Today five run
 (`libraries/tipcheckchecks/README.md`): how price took past results, breakouts and base, and against
-the market, which read the prices held and fetch nothing, and results quality. Results quality
-fetches the company's results filings since 2017 that the store lists and this computer lacks, from
-NSE's public archive through nsefilings, then reads step 1 and step 5 for every quarter since 2018.
+the market, which read the prices held and fetch nothing, and results quality and the balance sheet.
+Results quality fetches the company's results filings since 2017 that the store lists and this
+computer lacks, from NSE's public archive through nsefilings, then reads step 1 and step 5 for every
+quarter since 2018; the balance sheet reads step 5's balance sheet for every release since 2018 from
+the same files, which a run fetches once.
 
-Results quality fetches only the results filings the store already lists — the seed's harvest, up to the Jul–Sep
+They fetch only the results filings the store already lists — the seed's harvest, up to the Jul–Sep
 2026 quarter. A company with none listed since 2018 cannot be run, and later quarters are not
 fetched: finding a company's filings on NSE (its `/api/` listing) is a later piece, not built now.
 
@@ -190,9 +192,10 @@ checks passed.
 | NSE refused | the row, in amber: the fetch stopped at the first refusal, and how many were fetched before it |
 | NSE not asked now | the row: 08:00-16:30 IST on a weekday, nsefilings' and this host's quiet hours |
 | No fetcher here | the row: nsefilings is not set up (`TIPCHECK_NSEFILINGS`), so only files already here are read |
-| Files that did not come | the row and card 1's run line: how many quarters were not read, and each reason with its count |
+| Files that did not come | the row and the card's run line: how many releases were not read, and each reason with its count |
 | Nothing to read | the row, could not run: no results filing since 2018 is listed for the company in this store |
 | A quarter with no quarterly figure | card 1: written with why, and not judged |
+| A bank, an NBFC or an insurer | card 7: each release written with every figure not applicable, and why; the row says so |
 | No prices for the company or the Nifty, or a split since they were pulled | the run lines and rows of cards 2 and 5, could not run; the stored answers stay |
 | Part of the market missing | the rows of cards 2 and 5, partial: no market file, no prices for the sector index, or releases that keep the studies' answer |
 | No prices, or a split since they were pulled | card 4 and its row, could not run: what to pull, and the day it stood at before |
@@ -214,7 +217,8 @@ saving a check is not built yet.
 meant before** — the evidence pack's line for that finding, with the number of cases behind it, the
 pack's version and the date it was measured (call 7; `docs/store.md`, "The evidence pack") — and a
 count of what the card rests on. Results quality picks its line by what it found and says why none
-applies where the studies measured nothing like it. No card, and nothing above them, adds up to a
+applies where the studies measured nothing like it; the balance sheet shows the line for its finding,
+borrowings over equity, and says why none applies where that is not known (a bank, say). No card, and nothing above them, adds up to a
 verdict.
 
 **How price took past results** (`src/renderer/reaction.ts`) says how many of the results judged the price

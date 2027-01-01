@@ -1,10 +1,11 @@
 """Card 1, results quality, live for the company the user picks.
 
 1. **Fetch.** The company's results XBRL files that the store lists and this computer does not hold
-   yet, from 2017 on, are asked for through `tipcheckxbrl.fetch` and so through nsefilings: its
-   pacing, the host's quiet hours (08:00-16:30 IST on a weekday) and its stop at NSE's first
-   refusal. The answers are from 2018 (Phase 1 call 5); 2017 is fetched too because a 2018 quarter is
-   read against the same quarter a year before, and against the quarter six months before.
+   yet, from 2017 on, are asked for through `..xbrlfetch` and so through nsefilings: its pacing, the
+   host's quiet hours (08:00-16:30 IST on a weekday) and its stop at NSE's first refusal. The answers
+   are from 2018 (Phase 1 call 5); 2017 is fetched too because a 2018 quarter is read against the
+   same quarter a year before, and against the quarter six months before. The balance sheet reads the
+   same files, and a run fetches them once.
 2. **Step 1**, results direction: `tipcheckrecompute.direction.compute_company`, over the profit,
    revenue and EPS the store holds for every one of the company's results filings, and the length
    the store settled for each (`docs/store.md`, `period_length_from_filing/1`).
@@ -31,17 +32,16 @@ from pathlib import PurePosixPath
 from tipcheckrecompute import answers as step1_answers
 from tipcheckrecompute.direction import compute_company
 from tipcheckrecompute.financials import NO_FILE_XBRL, FinancialsRow
-from tipcheckxbrl import fetch as fetching
 from tipcheckxbrl import method
 from tipcheckxbrl.run import Label, Step1Part, recompute_company
 
 from ..runner import ORIGIN, Context, Finished
+from ..xbrlfetch import FETCH_SINCE, fetch_missing
 
 CHECK_ID = "results_quality"
 VERSION = "1.0.0"
 """The app's own version: step 1 (`recompute-v3v4/3`) and step 5's signs, for releases from 2018."""
 SINCE = "2018-01-01"
-FETCH_SINCE = "2017-01-01"
 SYMBOL = "company"  # one key for every row of the company, whatever symbol it filed under
 
 PARAMS = json.dumps(
@@ -148,7 +148,7 @@ class ResultsQuality:
                 "on NSE is not part of this version",
             )
 
-        fetched, refused = self._fetch(ctx)
+        fetched, refused = fetch_missing(ctx)
 
         ctx.say("Working out each quarter's direction (step 1) from the figures in the store")
         step1 = StoreStep1(conn, ctx.company_id)
@@ -171,36 +171,6 @@ class ResultsQuality:
         if fetched:
             said.append(fetched)
         return Finished(status, " ".join(said), reason, outcome, nse_refused=refused)
-
-    def _fetch(self, ctx: Context) -> tuple[str | None, str | None]:
-        """Ask NSE for what is missing: the words for the screen, and NSE's refusal if it met one."""
-        files = fetching.wanted(ctx.conn, ctx.data_dir, ctx.symbols(), since=FETCH_SINCE)
-        if not files:
-            return None, None
-        if ctx.nse is None:
-            return (f"{len(files)} filings are not on this computer and were not fetched: "
-                    f"{ctx.nse_missing or 'NSE is not asked from here'}."), None
-        ctx.say(f"Fetching {len(files)} results filings from NSE's archive, one every 1.5 s or more")
-        done = [0]
-
-        def log(line: str) -> None:
-            done[0] += 0 if line.startswith("STOP") else 1
-            ctx.say(f"Fetching results filings from NSE's archive: {done[0]} of {len(files)}")
-
-        fetch = fetching.fetch(ctx.conn, ctx.data_dir, files, ctx.nse, cli=ctx.nse_cli,
-                               now=ctx.now, clock=ctx.clock, log=log)
-        if fetch.refused:
-            return (f"NSE refused a request, so the fetch stopped there, as it always does at the "
-                    f"first refusal ({fetch.refused}); {len(fetch.fetched)} of {len(files)} were fetched."), fetch.refused
-        if fetch.stopped:
-            return (f"{len(files) - len(fetch.fetched)} filings were not fetched: {fetch.stopped}. "
-                    "What is already on this computer was read."), None
-        words = [f"{len(fetch.fetched)} of {len(files)} filings fetched from NSE."]
-        if fetch.absent:
-            words.append(f"{len(fetch.absent)} are not in NSE's archive (404).")
-        if fetch.failed:
-            words.append(f"{len(fetch.failed)} could not be fetched this time; the next run asks again.")
-        return " ".join(words), None
 
 
 CHECK = ResultsQuality()

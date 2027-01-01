@@ -144,7 +144,9 @@ def test_before_a_run_the_checks_are_listed_with_no_progress(served):
                                   {"check_id": "breakouts", "title": "Breakouts out of a base, and whether they held",
                                    "card_order": 4, "version": "1.0.0"},
                                   {"check_id": "vs_market", "title": "How it has done against the market",
-                                   "card_order": 5, "version": "1.0.0"}]
+                                   "card_order": 5, "version": "1.0.0"},
+                                  {"check_id": "balance_sheet", "title": "Borrowings, cash and receivables",
+                                   "card_order": 7, "version": "1.0.0"}]
     assert body["progress"] is None
     assert body["latest_runs"]["results_quality"]["origin"] == "study_import"
 
@@ -152,14 +154,16 @@ def test_before_a_run_the_checks_are_listed_with_no_progress(served):
 def test_a_run_is_started_followed_and_lands_in_the_report(served):
     status, body = served.call(f"/companies/{served.nazara}/checks/run", "POST")
     assert status == 200
-    assert [s["check_id"] for s in body["progress"]["steps"]] == ["results_quality", "price_reaction", "breakouts", "vs_market"]
+    assert [s["check_id"] for s in body["progress"]["steps"]] == ["results_quality", "price_reaction", "breakouts", "vs_market", "balance_sheet"]
     done = served.wait(served.nazara)
-    step, *priced = done["progress"]["steps"]
+    quality, *priced, balance = done["progress"]["steps"]
     for check in priced:
         assert check["state"] == "cant_run" and check["reason"] == "no day prices are held for this company"
-    assert step["state"] == "partial" and step["said"].startswith("1 of 23 quarters since 2018 read.")
+    assert quality["state"] == "partial" and quality["said"].startswith("1 of 23 quarters since 2018 read.")
+    assert balance["state"] == "partial" and balance["said"].startswith("5 of 23 releases since 2018 read.")
     assert done["latest_runs"]["results_quality"]["origin"] == "app"
-    assert len(served.nse.asked) == 23
+    assert done["latest_runs"]["balance_sheet"]["origin"] == "app"
+    assert len(served.nse.asked) == 23  # fetched once in the run, though both checks read the files
     assert all(url.startswith(PREFIX) for url in served.nse.urls)  # NSE's public archive, never its /api/
     assert (served.db.parent / "raw/nse/results-xbrl/NAZARA").is_dir()  # the data folder beside the store
 
@@ -168,7 +172,7 @@ def test_a_run_is_started_followed_and_lands_in_the_report(served):
     assert card["run"]["version"] == "1.0.0"
     answered = next(a for a in card["releases"] if a["result"]["subject"] == "release/2025-09-30/C")
     assert answered["result"]["version"] == "1.0.0"
-    assert served.log and "results_quality partial, price_reaction cant_run, breakouts cant_run, vs_market cant_run" in served.log[-1]
+    assert served.log and "results_quality partial, price_reaction cant_run, breakouts cant_run, vs_market cant_run, balance_sheet partial" in served.log[-1]
 
 
 def test_a_second_run_while_one_goes_is_turned_away(served):
@@ -195,8 +199,11 @@ def test_without_nsefilings_the_run_says_so(tmp_path, template):
     served = Served(tmp_path, template, None)
     try:
         served.call(f"/companies/{served.nazara}/checks/run", "POST")
-        step = served.wait(served.nazara)["progress"]["steps"][0]
-        assert step["state"] == "cant_run" and NO_NSEFILINGS in step["said"]
+        steps = served.wait(served.nazara)["progress"]["steps"]
+        fetching = [s for s in steps if s["check_id"] in ("results_quality", "balance_sheet")]
+        assert len(fetching) == 2
+        for step in fetching:  # results quality and the balance sheet, which fetch
+            assert step["state"] == "cant_run" and NO_NSEFILINGS in step["said"]
     finally:
         served.close()
 

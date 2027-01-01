@@ -62,7 +62,8 @@ class Finished:
 
 @dataclass
 class Context:
-    """What a check is given: the store, the company, the data folder, the clock, the fetchers."""
+    """What a check is given: the store, the company, the data folder, the clock, the fetchers, and
+    what the run's earlier checks left for it."""
 
     conn: sqlite3.Connection
     company_id: int
@@ -75,6 +76,9 @@ class Context:
     it is not set up here, and then `nse_missing` says why."""
     nse_missing: str | None = None
     nse_cli: Any = None  # nsefilings' client; None builds the real one (tests hand in a stand-in)
+    shared: dict[str, Any] = field(default_factory=dict)
+    """One dict for every check in a run: what an earlier check did that a later one reuses, such as
+    the results XBRL fetch (`xbrlfetch`), which a run makes once."""
 
     def symbols(self) -> list[str]:
         """Every NSE symbol the company has had: its files are listed under each."""
@@ -178,12 +182,13 @@ def run_checks(
     """Run `checks` (every registered one by default) for the company, in card order."""
     checks = list(registered().values()) if checks is None else list(checks)
     progress = progress or plan(company_id, checks, now())
+    shared: dict[str, Any] = {}
     for check, step in zip(checks, progress.steps):
         started = now()
         progress.update(step, state="running", started_at=started, doing="starting")
         ctx = Context(conn, company_id, Path(data_dir), now, clock,
                       say=lambda words, step=step: progress.update(step, doing=words),
-                      nse=nse, nse_missing=nse_missing, nse_cli=nse_cli)
+                      nse=nse, nse_missing=nse_missing, nse_cli=nse_cli, shared=shared)
         try:
             ensure_definition(conn, check)
             finished = check.run(ctx)

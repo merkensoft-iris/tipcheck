@@ -193,11 +193,10 @@ CARD_LINES = {
     "breakouts": "bo-held",
     "vs_market": "vm-good-opposed-21",
     "valuation": "val-pe",
-    "balance_sheet": "bs-ocf",
     "risks_news": "news-bad-item",
 }
-"""The line a card shows until its own check picks the one for its finding, as results quality does:
-the study's plain answer for the card as a whole."""
+"""The line a card shows until its own check picks the one for its finding, as results quality and
+the balance sheet do: the study's plain answer for the card as a whole."""
 
 
 def evidence_pack(conn: sqlite3.Connection) -> dict[str, str | None]:
@@ -267,6 +266,20 @@ def price_reaction_meant_before(conn: sqlite3.Connection, judged: dict[str, Any]
     line = {"with the results": "pr-sector-with", "against the results": "pr-sector-against"}.get(
         sector["text"] if sector is not None and sector["status"] == "ok" else None)
     return meant_before(conn, line, against="pr-base-rate") if line else meant_before(conn, "pr-base-rate")
+
+
+def balance_sheet_meant_before(conn: sqlite3.Connection, latest: dict[str, Any] | None) -> dict[str, Any]:
+    """The line for the card's finding, borrowings over equity at the latest release (`bs-de`, with
+    the cases behind it). Where that is not known for the latest release (a bank, no borrowings line,
+    equity not positive), no line applies, and it says why."""
+    if latest is None:
+        return meant_before(conn, None, none_because="there is no release to read")
+    de = latest["measures"].get("de")
+    if de is None or de["status"] != "ok" or de["value"] is None:
+        why = de["reason"] if de is not None and de["reason"] else "it was not measured"
+        return meant_before(
+            conn, None, none_because=f"borrowings over equity is not known for the latest release: {why}")
+    return meant_before(conn, "bs-de")
 
 
 # --- the eight cards ------------------------------------------------------
@@ -514,11 +527,12 @@ def card_valuation(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
 def card_balance_sheet(conn: sqlite3.Connection, company_id: int) -> dict[str, Any]:
     """Card 7: borrowings, cash and what the receivables are doing."""
     rows = answers(conn, company_id, "balance_sheet", subject_like="release/%")
+    latest = rows[-1] if rows else None
     return {
-        "latest": rows[-1] if rows else None,
+        "latest": latest,
         "releases": rows,
         "run": latest_run(conn, company_id, "balance_sheet"),
-        "meant_before": meant_before(conn, CARD_LINES["balance_sheet"]),
+        "meant_before": balance_sheet_meant_before(conn, latest),
     }
 
 

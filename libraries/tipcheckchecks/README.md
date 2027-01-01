@@ -2,7 +2,7 @@
 
 TipCheck's checks as the app runs them for the company the user picks: the runner every check plugs
 into, and the checks themselves. So far: **results quality** (card 1), **how price took past results**
-(card 2), **breakouts and base** (card 4) and **against the market** (card 5).
+(card 2), **breakouts and base** (card 4), **against the market** (card 5) and **the balance sheet** (card 7).
 The app's sidecar starts a run and relays its progress (`sidecar/README.md`); this package writes
 every answer and run through `tipcheckstore.save_run`, the only writer (`docs/store.md`).
 
@@ -11,7 +11,7 @@ from tipcheckchecks import registered, run_checks
 from tipcheckxbrl.fetch import load_nsefilings
 
 progress = run_checks(conn, company_id, "data", nse=load_nsefilings("<trader-essence>/libraries/nsefilings/src"))
-progress.snapshot()   # {"running": False, "steps": [{"check_id": "results_quality", "state": "partial", "said": ...}]}
+progress.snapshot()   # {"running": False, "steps": [{"check_id": "results_quality", "state": "partial", "said": ...}, ...]}
 ```
 
 | Module | What it is |
@@ -19,10 +19,12 @@ progress.snapshot()   # {"running": False, "steps": [{"check_id": "results_quali
 | `runner.py` | Finds the checks, runs them in card order, and keeps the one-`check_run`-per-check rule and the progress the screen reads |
 | `benchmarks.py` | What a stock is measured against over the same days, for any check to import: the Nifty, its sector's index, the average and the median stock |
 | `releases.py` | What the checks that follow the price after a release share: which releases, what stops them, and the studies' answers they must not write over with a gap |
+| `xbrlfetch.py` | The results XBRL fetch results quality and the balance sheet read from, made once in a run whichever asks first |
 | `checks/results_quality.py` | Card 1, live: fetch, step 1, step 5, one answer per release since 2018 |
 | `checks/price_reaction.py` | Card 2, live from the prices held: one answer per release since 2018 |
 | `checks/breakouts.py` | Card 4, live from the day prices held: one answer per breakout since 2018, and one for where the stock stands |
 | `checks/vs_market.py` | Card 5, live from the prices held: one answer per release since 2018 |
+| `checks/balance_sheet.py` | Card 7, live: the same fetch, step 5's balance sheet, one answer per release since 2018 |
 
 ## The runner
 
@@ -44,7 +46,8 @@ For every check, whatever it does, the runner:
   so another thread can read `snapshot()`.
 
 `Context` gives a check the store, the company, the data folder, the clock, and nsefilings when it is
-set up (`nse`; else `nse_missing` says why). There is no overall result: the runner keeps each
+set up (`nse`; else `nse_missing` says why), and `shared`, one dict for every check in the run, so a
+later check can reuse what an earlier one did (the results XBRL fetch). There is no overall result: the runner keeps each
 check's own status and words, and nothing adds them up.
 
 ## Results quality
@@ -52,7 +55,7 @@ check's own status and words, and nothing adds them up.
 Labelled `origin = app`, version `1.0.0`, no study. For the company:
 
 1. **Fetch** the results XBRL files the store lists and the data folder lacks, from 2017 on, with
-   `tipcheckxbrl.fetch`: **NSE's public archive only, never its `/api/`**, through nsefilings' client,
+   `tipcheckxbrl.fetch` (through `xbrlfetch`, so a run fetches them once for both checks): **NSE's public archive only, never its `/api/`**, through nsefilings' client,
    so GET only, one request every 1.5 s or more host-wide, only the archive's XBRL directory, not
    during 08:00-16:30 IST on a weekday, and **stopped at NSE's first refusal**. 2017 is fetched
    because a 2018 quarter is read against the same quarter a year earlier and the quarter six months
@@ -226,6 +229,39 @@ check's own that prices pulled again no longer show becomes `not_applicable`, wi
 
 **Not computed here:** the return against the sector (`from_breakout_*_x_sec`), and against the Nifty
 (`_x_nb`, from the stored NIFTYBEES series) while the store holds none.
+
+## The balance sheet
+
+Labelled `origin = app`, version `1.0.0`, no study. For the company:
+
+1. **Fetch** the same files as results quality, through `xbrlfetch`. The first check in a run that
+   asks fetches them; a later ask fetches nothing and says how many are still missing and why
+   ("this run asked NSE for them once already, and does not ask twice", or that the earlier fetch
+   stopped with an error, naming it), so after results quality this
+   check asks NSE for nothing. 2017 is fetched because a 2018 balance sheet is read against the one a
+   year before. On its own, it fetches them the same way, under the same terms.
+2. **Step 5**, the balance sheet, with `tipcheckxbrl.run.recompute_company(..., checks=("balance_sheet",),
+   label=<the app's>, since="2018-01-01")` and `tipcheckxbrl.method.balance_sheet` unchanged: each
+   release since 2018 read off the latest March or September filing on its basis and that filing a
+   year earlier — borrowings over equity and its change, goodwill over assets, operating cash flow
+   over profit, free cash flow and the receivables gap. One answer per release.
+
+A release whose own file, or whose balance-sheet filing, is not here yet is not written, so its answer
+stays as it was, and the run is `partial` with each reason and its count; a held-back balance-sheet
+filing is named the same way. A figure that needs the year-earlier balance sheet when that one is not
+fetched yet is `unavailable` with why, not 0. A bank's, an NBFC's or an insurer's balance sheet is
+not read this way (Phase 1 screen 19, state c): each release is written with every measure
+`not_applicable` and why, and the run says so. A company with no results filing since 2018 in the
+store gets a `cant_run` run saying so.
+
+The card's "what this has meant before" is the evidence pack's line for its finding, borrowings over
+equity (`bs-de`, with its `n`), and says why none applies where that is not known for the latest
+release (`tipcheckstore.read.balance_sheet_meant_before`).
+
+On NAZARA's Jul-Sep 2025 release it reads the same borrowings over equity, its change, free cash
+flow, goodwill share and operating cash flow over profit as the study did
+(`tests/test_balance_sheet.py`); where step 5 differs from the study elsewhere it is for the reasons
+`libraries/tipcheckxbrl/README.md` lists. Prices are not read.
 
 ```sh
 python -m pytest libraries/tipcheckchecks

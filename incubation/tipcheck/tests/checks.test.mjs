@@ -106,6 +106,9 @@ test("every card has a finding, its facts, what it has meant before with its sam
   }
   assert.match(card("price_reaction").querySelector("p.meant").textContent, /\(3,152 cases, 550 stocks, 2018-2026\)/);
   assert.equal(card("price_reaction").querySelector("p.finding").textContent, "Of 8 results judged, the price followed 1, ignored 5 and went against 2.");
+  // The balance sheet's line is the one for its finding, borrowings over equity.
+  assert.equal(card("balance_sheet").querySelector("p.finding").textContent, "Borrowings are 0.02 times equity.");
+  assert.match(card("balance_sheet").querySelector("p.meant").textContent, /^What this has meant before: Borrowings over equity did not separate: 32% to 36% across the buckets\. \(3,152 cases, 550 stocks, 2018-2026\)\./);
   // There is no overall verdict anywhere: "overall" is only ever said to say there is none.
   const page = $("main").textContent;
   for (const said of page.matchAll(/(\S+) overall/gi)) assert.equal(said[1].toLowerCase(), "no", `"${said[0]}" is not a verdict`);
@@ -157,11 +160,12 @@ test("a claim whose card has nothing stored says so, rather than calling it the 
   assert.equal($("section.tip"), null);
 });
 
-test("Run the checks lists the eight in order, runs results quality live, and the card then shows the app's run", async () => {
+test("Run the checks lists the eight in order, runs results quality and the balance sheet live, and their cards then show the app's run", async () => {
   await pick("NAZARA", "NAZARA");
   await waitFor(() => $$("#checks .stp").length === 8, 10_000, "the checks");
   assert.deepEqual($$("#checks .stp").map((r) => r.dataset.check), ["results_quality", "price_reaction", "shareholding", "breakouts", "vs_market", "valuation", "balance_sheet", "risks_news"]);
   assert.match(row("results_quality").textContent, /The app runs this check/);
+  assert.match(row("balance_sheet").textContent, /The app runs this check/);
   assert.match(row("price_reaction").textContent, /it reads the day prices held on this computer, and fetches nothing\./);
   assert.doesNotMatch(row("price_reaction").textContent, /fetches what is missing from NSE/);
   assert.match(row("valuation").textContent, /The app does not run this check yet: its card shows the answers stored in this copy\./);
@@ -170,7 +174,7 @@ test("Run the checks lists the eight in order, runs results quality live, and th
   button.click();
   await waitFor(async () => {
     await app.idle();
-    return /partial/.test(row("results_quality").querySelector(".s").textContent);
+    return ["results_quality", "balance_sheet"].every((c) => /partial/.test(row(c).querySelector(".s").textContent));
   }, 120_000, "the run to end");
   await app.idle();
   const said = row("results_quality").textContent;
@@ -181,6 +185,11 @@ test("Run the checks lists the eight in order, runs results quality live, and th
   assert.match(said, /Wrote run \d+: added 0, overwrote 0, kept 1 earlier answer in the history\./);
   assert.ok(row("results_quality").classList.contains("amber"), "a partial run is drawn amber, with why");
   assert.match(card("results_quality").querySelector("p.run").textContent, /^partial .* · run in the app, 1\.0\.0 · data to 30 Sep 2026 · added 0, overwrote 0, kept 1 · 22 of 23 releases not answered/);
+  // The balance sheet read the files results quality fetched, and asked NSE for nothing itself.
+  const balance = row("balance_sheet").textContent;
+  assert.match(balance, /5 of 23 releases since 2018 read\. 18 were not\. 18 filings are not on this computer: this run asked NSE for them once already, and does not ask twice\./);
+  assert.match(balance, /Wrote run \d+: added 1, overwrote 0, kept 4 earlier answers in the history\./);
+  assert.match(card("balance_sheet").querySelector("p.run").textContent, /^partial .* · run in the app, 1\.0\.0 · data to 30 Sep 2026 · added 1, overwrote 0, kept 4 · 18 of 23 releases not answered/);
   // The rest were not run and still say what they show.
   assert.match(card("valuation").querySelector("p.run").textContent, /imported from the study/);
   const asked = readFileSync(join(userData, "nse-asked.txt"), "utf8").trim().split("\n");
